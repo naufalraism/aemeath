@@ -133,7 +133,7 @@ type HelloOut struct {
 
 func main() {
 	app := aemeath.New()
-	app.Use(aemeath.Logger(), aemeath.Recover(), aemeath.CORS())
+	app.Use(aemeath.Logger(), aemeath.Recover())
 
 	aemeath.GET(app, "/hello/{name}", func(c *aemeath.Ctx, in HelloIn) (HelloOut, error) {
 		greeting := "Hello"
@@ -266,10 +266,12 @@ app.Use(
 	aemeath.RequestID(),
 	aemeath.Logger(),          // outside Recover, so it logs the final status (a recovered panic shows as 500)
 	aemeath.Recover(),
-	aemeath.CORS(),
 	aemeath.Gzip(),
 	aemeath.MaxBodySize(2<<20),
 )
+
+// Only when a frontend on another origin calls this API, and only for it:
+app.Use(aemeath.CORS(aemeath.CORSConfig{AllowOrigins: []string{"https://app.example.com"}}))
 ```
 
 | Middleware | What it does |
@@ -277,7 +279,7 @@ app.Use(
 | `Logger()` / `SlogLogger(l)` | access log, one structured record per request (method, path, status, duration_ms, request_id), to the app's logger (`app.SetLogger`) / to `l`, for example a file of its own; keeps `http.Flusher`/`Hijacker` working |
 | `Recover()` | recovers panics, logs the stack, answers `500` |
 | `RequestID()` | reads a safe `X-Request-Id` or makes one; echoed in the response and the logs |
-| `CORS(cfg...)` | CORS headers and preflight; `CORS()` allows any origin without credentials. One `CORSConfig` at most; an empty `AllowOrigins`, or credentials with the `*` origin, panics at startup |
+| `CORS(cfg...)` | CORS headers and preflight. Not needed when the pages come from the same origin (or a dev server's proxy); otherwise list the origins in `CORSConfig.AllowOrigins`. `CORS()` allows any origin without credentials, which on an internal network lets any page a visitor opens read the API. One `CORSConfig` at most; an empty `AllowOrigins`, or credentials with the `*` origin, panics at startup |
 | `SecurityHeaders()` | `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, HSTS (only over TLS) |
 | `Gzip(min...)` | compresses JSON/text for clients that accept it; leaves streams, tiny bodies and WebSockets alone. Keep it off pages that hold a secret next to what a visitor typed ([BREACH](docs/guide/auth.md#compression-and-secrets-breach)) |
 | `Timeout(d)` | deadline on `c.Context()`; `504` when a handler that honors the context runs out |

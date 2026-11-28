@@ -57,10 +57,9 @@ func main() {
 		aemeath.SecurityHeaders(),
 		aemeath.RequestID(),
 		aemeath.MaxBodySize(2<<20), // 2 MiB
+		aemeath.Logger(),           // outside Recover, so a recovered panic is logged as 500
 		aemeath.Recover(),
-		aemeath.Logger(),
-		aemeath.CORS(),
-		aemeath.Gzip(),
+		aemeath.Gzip(), // no CORS: the page and the API share one origin
 	)
 
 	// Liveness (/healthz) and readiness (/readyz) for load balancers; the

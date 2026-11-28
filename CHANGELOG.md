@@ -11,6 +11,7 @@ All notable changes to this project are documented here.
 ### Changed
 
 - **Every Go example in the README and the docs is compiled by a test** (`internal/docclaims`), against the current API, so an example cannot keep a renamed or removed name. Fragments may use `app`, `c`, `ctx` and names you supply (`User`, `handler`); a wrong Aemeath name, field or argument fails the test. It found three examples that did not compile, now fixed: `session.Middleware(/* ... */)` in the CSRF section, the `ping` method of the plugin example, and the `json:"id,string"` field of the large-integer section.
+- **The README Quick Start, the middleware example and `examples/basic` no longer call `aemeath.CORS()`**, which lets every origin read the answers; the CLI stopped generating it in v0.7.0. The middleware example shows CORS for one named origin, the middleware table says when CORS is not needed, and `examples/basic` puts `Logger` outside `Recover`, as the README advises. A test fails when an example enables CORS for every origin.
 
 ## [0.17.0] - 2026-11-26
 

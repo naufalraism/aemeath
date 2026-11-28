@@ -243,3 +243,33 @@ func TestDocsGoSnippetsCompile(t *testing.T) {
 		t.Fatalf("the blocks could not be built:\n%s", out)
 	}
 }
+
+// CORS() lets every origin read the answers. The examples are copied into
+// real projects, so none of them turns it on: an app whose pages come from
+// its own origin needs no CORS at all, and one that does names its origins.
+func TestExamplesDoNotAllowEveryOrigin(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := []string{"README.md", "doc.go", "examples/basic/main.go", "examples/notes/main.go"}
+	for _, s := range docSnippets(t, root) {
+		files = append(files, s.file)
+	}
+	seen := map[string]bool{}
+	for _, f := range files {
+		if seen[f] {
+			continue
+		}
+		seen[f] = true
+		b, err := os.ReadFile(filepath.Join(root, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(b), "\n") {
+			if strings.Contains(line, "aemeath.CORS()") {
+				t.Errorf("%s:%d enables CORS for every origin: %s", f, i+1, strings.TrimSpace(line))
+			}
+		}
+	}
+}
