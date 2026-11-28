@@ -15,6 +15,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -29,12 +30,11 @@ import (
 
 var servers = []struct {
 	name string
-	port int
 	make func() http.Handler
 }{
-	{"net/http", 18081, netHTTPServer},
-	{"Aemeath", 18082, aemeathServer},
-	{"Gin", 18083, func() http.Handler { return ginMaker() }},
+	{"net/http", netHTTPServer},
+	{"Aemeath", aemeathServer},
+	{"Gin", func() http.Handler { return ginMaker() }},
 }
 
 // ginMaker is set by server_gin.go; nil when built with -tags nogin.
@@ -95,45 +95,111 @@ func runAll(dur, warm time.Duration, concList string, runs int) {
 	fmt.Printf("CPU: %d cores, %s/%s, %s · each measurement %v (+%v warm-up), %d runs, median\n\n",
 		runtime.NumCPU(), runtime.GOOS, runtime.GOARCH, runtime.Version(), dur, warm, runs)
 
-	var all []result
+	var names []string
 	for _, s := range servers {
 		if s.name == "Gin" && ginMaker == nil {
 			fmt.Println("  (Gin skipped: built with -tags nogin)")
 			continue
 		}
-		addr := fmt.Sprintf("127.0.0.1:%d", s.port)
-		cmd := exec.Command(self, "server", s.name, addr)
-		cmd.Stderr = os.Stderr
-		if err := cmd.Start(); err != nil {
-			panic(err)
-		}
-		base := "http://" + addr
-		if err := waitReady(base + "/hello"); err != nil {
-			_ = cmd.Process.Kill()
-			panic(fmt.Sprintf("%s did not start: %v", s.name, err))
-		}
-		if err := sanity(base); err != nil {
-			_ = cmd.Process.Kill()
-			panic(fmt.Sprintf("%s: correctness check failed: %v", s.name, err))
-		}
-		for _, route := range []string{"GET /hello", "POST /users"} {
+		names = append(names, s.name)
+	}
+	start := func(name string) (string, func(), error) { return startServer(self, name) }
+	measure := func(base, route string, conc int) result { return load(base, route, conc, warm, dur) }
+	logRun := func(r result, run int) {
+		fmt.Printf("  %-8s %-12s c=%-4d run %d: %8.0f req/s  p50 %-9v p99 %-9v err %d\n", r.Server, r.Route, r.Conc, run, r.RPS, r.P50, r.P99, r.Errors)
+	}
+	all, err := measureRows(plan(names, routes, concs), runs, start, measure, memOf, logRun)
+	if err != nil {
+		panic(err)
+	}
+	report(all, dur, runs)
+}
+
+var routes = []string{"GET /hello", "POST /users"}
+
+// row is one line of the report: one server, one route, one number of connections.
+type row struct {
+	server, route string
+	conc          int
+}
+
+func plan(servers, routes []string, concs []int) []row {
+	var rows []row
+	for _, s := range servers {
+		for _, r := range routes {
 			for _, c := range concs {
-				var rs []result
-				for i := 0; i < runs; i++ {
-					r := load(base, route, c, warm, dur)
-					r.Server = s.name
-					rs = append(rs, r)
-					fmt.Printf("  %-8s %-12s c=%-4d run %d: %8.0f req/s  p50 %-9v p99 %-9v err %d\n", s.name, route, c, i+1, r.RPS, r.P50, r.P99, r.Errors)
-				}
-				m := median(rs)
-				m.SysMiB, m.HeapMiB, m.Goroutines = memOf(base)
-				all = append(all, m)
+				rows = append(rows, row{s, r, c})
 			}
 		}
+	}
+	return rows
+}
+
+// measureRows measures every row on a server process of its own. The memory a
+// process reports (runtime Sys) never shrinks, so a process that had served an
+// earlier, heavier row would report that row's peak instead of this one's.
+func measureRows(rows []row, runs int,
+	start func(server string) (base string, stop func(), err error),
+	measure func(base, route string, conc int) result,
+	mem func(base string) (sysMiB, heapMiB float64, goroutines uint64),
+	logRun func(r result, run int),
+) ([]result, error) {
+	var all []result
+	for _, rw := range rows {
+		base, stop, err := start(rw.server)
+		if err != nil {
+			return all, err
+		}
+		var rs []result
+		for i := 0; i < runs; i++ {
+			r := measure(base, rw.route, rw.conc)
+			r.Server = rw.server
+			rs = append(rs, r)
+			logRun(r, i+1)
+		}
+		m := median(rs)
+		m.SysMiB, m.HeapMiB, m.Goroutines = mem(base)
+		stop()
+		all = append(all, m)
+	}
+	return all, nil
+}
+
+// startServer starts one server as a separate process on a free port of
+// 127.0.0.1, waits until it answers and checks that it refuses bad input.
+func startServer(self, name string) (base string, stop func(), err error) {
+	addr, err := freeAddr()
+	if err != nil {
+		return "", nil, err
+	}
+	cmd := exec.Command(self, "server", name, addr)
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		return "", nil, err
+	}
+	stop = func() {
 		_ = cmd.Process.Kill()
 		_, _ = cmd.Process.Wait()
 	}
-	report(all, dur, runs)
+	base = "http://" + addr
+	if err := waitReady(base + "/hello"); err != nil {
+		stop()
+		return "", nil, fmt.Errorf("%s did not start: %w", name, err)
+	}
+	if err := sanity(base); err != nil {
+		stop()
+		return "", nil, fmt.Errorf("%s: correctness check failed: %w", name, err)
+	}
+	return base, stop, nil
+}
+
+func freeAddr() (string, error) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = l.Close() }()
+	return l.Addr().String(), nil
 }
 
 func waitReady(url string) error {
@@ -256,7 +322,7 @@ func memOf(base string) (sysMiB, heapMiB float64, goroutines uint64) {
 	if err != nil {
 		return 0, 0, 0
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var m map[string]uint64
 	_ = json.NewDecoder(resp.Body).Decode(&m)
 	return float64(m["sys"]) / (1 << 20), float64(m["heap_inuse"]) / (1 << 20), m["goroutines"]
@@ -264,7 +330,7 @@ func memOf(base string) (sysMiB, heapMiB float64, goroutines uint64) {
 
 func report(all []result, dur time.Duration, runs int) {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Load test results\n\n%s, %d CPU cores, %s/%s. Each row: median of %d measurements of %v. Servers and load generator run on the same machine.\n\n",
+	fmt.Fprintf(&b, "# Load test results\n\n%s, %d CPU cores, %s/%s. Each row: median of %d measurements of %v on a server process of its own, whose peak memory is shown. Servers and load generator run on the same machine.\n\n",
 		runtime.Version(), runtime.NumCPU(), runtime.GOOS, runtime.GOARCH, runs, dur)
 	b.WriteString("| Route | Connections | Server | req/s | p50 | p95 | p99 | Errors | Process memory (Sys) |\n|---|---|---|---|---|---|---|---|---|\n")
 	sort.SliceStable(all, func(i, j int) bool {

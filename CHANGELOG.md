@@ -8,6 +8,10 @@ All notable changes to this project are documented here.
 
 - **The database log no longer contains the values of a statement.** GORM logs failed and slow statements; with the values filled in, a sign-up with an e-mail address already taken wrote that address and the new password hash to stderr (reproduced against PostgreSQL). The SQL is now logged with its placeholders only (`VALUES ($1,$2)`). Apps that pass their own GORM configuration with `db.WithConfig` are not affected.
 
+### Fixed
+
+- **`benchmarks/load`: every row is measured on a server process of its own.** The tool used one process per server for all its rows, and the memory it reports (the runtime's `Sys`) never shrinks, so every `POST /users` row showed the peak of `GET /hello` at the highest number of connections (103 MiB at 50 connections in the November stress test). Each row now starts its own server on a free port, measures it and stops it; reproduced with `-c 50,800`, `POST /users` at 50 connections went from 46.0 to 16.8 MiB for `net/http` and from 41.9 to 12.6 MiB for Aemeath.
+
 ### Changed
 
 - **Every Go example in the README and the docs is compiled by a test** (`internal/docclaims`), against the current API, so an example cannot keep a renamed or removed name. Fragments may use `app`, `c`, `ctx` and names you supply (`User`, `handler`); a wrong Aemeath name, field or argument fails the test. It found three examples that did not compile, now fixed: `session.Middleware(/* ... */)` in the CSRF section, the `ping` method of the plugin example, and the `json:"id,string"` field of the large-integer section.
