@@ -14,6 +14,7 @@ All notable changes to this project are documented here.
 - **The README Quick Start, the middleware example and `examples/basic` no longer call `aemeath.CORS()`**, which lets every origin read the answers; the CLI stopped generating it in v0.7.0. The middleware example shows CORS for one named origin, the middleware table says when CORS is not needed, and `examples/basic` puts `Logger` outside `Recover`, as the README advises. A test fails when an example enables CORS for every origin.
 - **The `Every` examples in the README and the jobs guide check its error** (`jobs.ErrClosed` once the runner has stopped) instead of dropping it. A test fails when a docs example drops it again.
 - **Getting Started explains who reads `.env`:** not the framework, but `aemeath dev` and `aemeath ts` from CLI v0.7.0 on; `godotenv` remains the way for `go run .` and debuggers. It used to say only that Aemeath does not read `.env`.
+- **New docs section "What Aemeath logs"** (Logging, metrics and tracing): every message Aemeath writes and its fields, what is never logged (query string, bodies, headers, cookies), and how secrets still leak (a token in the path, the text of an error, a panic value). The README's middleware table lists the `remote` field it left out. A test checks the access log's fields.
 
 ## [0.17.0] - 2026-11-26
 

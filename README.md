@@ -276,7 +276,7 @@ app.Use(aemeath.CORS(aemeath.CORSConfig{AllowOrigins: []string{"https://app.exam
 
 | Middleware | What it does |
 | :--- | :--- |
-| `Logger()` / `SlogLogger(l)` | access log, one structured record per request (method, path, status, duration_ms, request_id), to the app's logger (`app.SetLogger`) / to `l`, for example a file of its own; keeps `http.Flusher`/`Hijacker` working |
+| `Logger()` / `SlogLogger(l)` | access log, one structured record per request (method, path without the query string, status, duration_ms, remote address, request_id; never bodies, headers or cookies, see [What Aemeath logs](docs/guide/observability.md#what-aemeath-logs)), to the app's logger (`app.SetLogger`) / to `l`, for example a file of its own; keeps `http.Flusher`/`Hijacker` working |
 | `Recover()` | recovers panics, logs the stack, answers `500` |
 | `RequestID()` | reads a safe `X-Request-Id` or makes one; echoed in the response and the logs |
 | `CORS(cfg...)` | CORS headers and preflight. Not needed when the pages come from the same origin (or a dev server's proxy); otherwise list the origins in `CORSConfig.AllowOrigins`. `CORS()` allows any origin without credentials, which on an internal network lets any page a visitor opens read the API. One `CORSConfig` at most; an empty `AllowOrigins`, or credentials with the `*` origin, panics at startup |
