@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-11-29
+
 ### Security
 
 - **The database log no longer contains the values of a statement.** GORM logs failed and slow statements; with the values filled in, a sign-up with an e-mail address already taken wrote that address and the new password hash to stderr (reproduced against PostgreSQL). The SQL is now logged with its placeholders only (`VALUES ($1,$2)`). Apps that pass their own GORM configuration with `db.WithConfig` are not affected.
