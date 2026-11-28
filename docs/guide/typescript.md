@@ -66,7 +66,9 @@ On a 64-bit server `int` and `uint` are 64 bits too, and the same limit applies,
 If a field can hold values that large, send it as a string:
 
 ```go
-ID uint64 `json:"id,string"`
+type Order struct {
+	ID uint64 `json:"id,string"`
+}
 ```
 
 The client, the Zod schemas and OpenAPI then type it as a string.

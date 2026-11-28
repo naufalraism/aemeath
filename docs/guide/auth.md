@@ -74,7 +74,7 @@ Cookies are sent by the browser even when a hostile page triggers the request. `
 ```go
 import "github.com/naufalraism/aemeath/csrf"
 
-app.Use(session.Middleware(/* ... */), csrf.Middleware(csrf.Config{}))
+app.Use(session.Middleware(session.Config{Store: store}), csrf.Middleware(csrf.Config{}))
 
 aemeath.GET(app, "/api/csrf", func(c *aemeath.Ctx, _ struct{}) (map[string]string, error) {
 	return map[string]string{"token": csrf.Token(c)}, nil
