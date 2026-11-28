@@ -40,6 +40,7 @@ Use `sslmode=require` (or stricter) for PostgreSQL and `tls=true` for MySQL when
 - **Connection pool** of 25 open and 5 idle connections, recycled every 30 minutes. Change it with `db.WithPool(maxOpen, maxIdle, maxLifetime)`.
 - **Real error types.** GORM runs with `TranslateError`, so a duplicate key is `gorm.ErrDuplicatedKey` on every database. `db.Translate(err, "user")` turns the common ones into HTTP errors: not found becomes 404, a duplicate becomes 409, and anything else is passed through (and logged as a 500 by the server).
 - **MySQL times** are scanned into `time.Time` (`parseTime` is forced on).
+- **A log of failed and slow statements** (over 200 ms) on stderr, a missing row excepted. The SQL is written with its placeholders (`$1`, `?`) and **without the values**, so e-mail addresses, password hashes and tokens stay out of the log. `db.WithConfig` replaces this along with the rest of the GORM configuration.
 
 ```go
 aemeath.POST(app, "/users", func(c *aemeath.Ctx, in CreateUser) (User, error) {

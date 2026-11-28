@@ -77,15 +77,7 @@ func New(d gorm.Dialector, opts ...Option) (*Plugin, error) {
 	}
 	cfg := o.gormCfg
 	if cfg == nil {
-		cfg = &gorm.Config{
-			TranslateError: true,
-			// A missing row is a normal 404, not something to log in red on every request.
-			Logger: logger.New(log.New(os.Stderr, "\r\n", log.LstdFlags), logger.Config{
-				SlowThreshold:             200 * time.Millisecond,
-				LogLevel:                  logger.Warn,
-				IgnoreRecordNotFoundError: true,
-			}),
-		}
+		cfg = &gorm.Config{TranslateError: true, Logger: defaultLogger()}
 	}
 	if aemeath.GeneratingTypeScript() {
 		cfg, o.pool = typeScriptMode(d, cfg)
@@ -114,6 +106,19 @@ func New(d gorm.Dialector, opts ...Option) (*Plugin, error) {
 }
 
 var tsModeNotice sync.Once
+
+// defaultLogger is GORM's logger when WithConfig is not used: failed and slow
+// (over 200 ms) statements, to stderr. A missing row is a normal 404 and is
+// not logged. The SQL is logged with placeholders and without its values,
+// which hold e-mail addresses, password hashes and tokens.
+func defaultLogger() logger.Interface {
+	return logger.New(log.New(os.Stderr, "\r\n", log.LstdFlags), logger.Config{
+		SlowThreshold:             200 * time.Millisecond,
+		LogLevel:                  logger.Warn,
+		IgnoreRecordNotFoundError: true,
+		ParameterizedQueries:      true,
+	})
+}
 
 // typeScriptMode keeps the dialector but switches GORM to dry-run mode: it
 // builds statements and never executes them, so AutoMigrate and queries made
