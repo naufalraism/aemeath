@@ -15,6 +15,7 @@ All notable changes to this project are documented here.
 - **The `Every` examples in the README and the jobs guide check its error** (`jobs.ErrClosed` once the runner has stopped) instead of dropping it. A test fails when a docs example drops it again.
 - **Getting Started explains who reads `.env`:** not the framework, but `aemeath dev` and `aemeath ts` from CLI v0.7.0 on; `godotenv` remains the way for `go run .` and debuggers. It used to say only that Aemeath does not read `.env`.
 - **New docs section "What Aemeath logs"** (Logging, metrics and tracing): every message Aemeath writes and its fields, what is never logged (query string, bodies, headers, cookies), and how secrets still leak (a token in the path, the text of an error, a panic value). The README's middleware table lists the `remote` field it left out. A test checks the access log's fields.
+- **The TypeScript guide says which file fits which frontend:** `client.ts` (no imports) and `schemas.ts` (Zod) work with Vue, Svelte, Angular, plain JS, Node and React Native; only `hooks.ts` is React. It also shows how to generate a Flutter, Kotlin or Swift client from `/openapi.json` with OpenAPI Generator. A test checks the imports of the generated files.
 
 ## [0.17.0] - 2026-11-26
 

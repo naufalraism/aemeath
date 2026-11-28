@@ -6,6 +6,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -58,5 +60,32 @@ func TestWhatTheAccessLogHolds(t *testing.T) {
 	app.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/boom", nil))
 	if !strings.Contains(buf.String(), "user-secret-in-error") {
 		t.Errorf("the 500's error text is not logged, so the guide's warning is wrong:\n%s", buf.String())
+	}
+}
+
+// The TypeScript guide says client.ts needs nothing and schemas.ts needs only
+// zod, so both work outside React; only hooks.ts imports React Query.
+func TestOnlyTheHooksNeedReact(t *testing.T) {
+	for file, allowed := range map[string][]string{
+		"client.ts":  nil,
+		"schemas.ts": {`"zod"`},
+		"hooks.ts":   {`"@tanstack/react-query"`, `"./client"`},
+	} {
+		b, err := os.ReadFile(filepath.Join("../../examples/tscheck/testdata/golden", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range strings.Split(string(b), "\n") {
+			if !strings.HasPrefix(line, "import ") {
+				continue
+			}
+			ok := false
+			for _, a := range allowed {
+				ok = ok || strings.Contains(line, a)
+			}
+			if !ok {
+				t.Errorf("%s: %s", file, line)
+			}
+		}
 	}
 }
