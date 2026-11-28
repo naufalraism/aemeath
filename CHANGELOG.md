@@ -20,6 +20,7 @@ All notable changes to this project are documented here.
 - **CONTRIBUTING describes how changes are proven:** a test that fails first (red), then passes (green), then fails again when the change is undone or turned around on purpose (mutations). It also lists golangci-lint and the checks CI runs, and the "Where things live" table covers every package.
 - **The CLI page of the docs covers CLI v0.7.0:** the framework version in new projects and the check in `generate`, CORS off by default, the paged list route, the SQLite volume in Docker, `.env` in `dev` and `ts`, and how `ts` writes its files.
 - **Website:** the version badge no longer says v0.3.1 (it shows no version that can go stale); the example checks the error of `app.Listen` instead of `log.Fatal(app.Listen(...))`, which the README advises against; sessions renew their id at login with `Login`, not `Renew`; Google goes through `oidc` and `oauth2` is for OAuth2-only providers; the mailer requires TLS. A test compiles the website's example.
+- The plugins page lists `jobs` and `storage`, and SECURITY.md and the README name `govulncheck` among the checks CI runs.
 
 ## [0.17.0] - 2026-11-26
 

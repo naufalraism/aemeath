@@ -2,7 +2,7 @@
 
 ## Security status
 
-Aemeath has **not been independently audited**. It is tested (race detector, fuzzing and static analysis run in CI) and aims to be secure by default, but it comes with no warranty (see the MIT licence), and secure configuration and deployment remain the responsibility of the application developer.
+Aemeath has **not been independently audited**. It is tested (race detector, fuzzing, static analysis and `govulncheck` run in CI) and aims to be secure by default, but it comes with no warranty (see the MIT licence), and secure configuration and deployment remain the responsibility of the application developer.
 
 ## Supported versions
 
