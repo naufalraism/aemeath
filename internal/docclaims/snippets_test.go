@@ -290,3 +290,46 @@ func TestExamplesCheckTheErrorOfEvery(t *testing.T) {
 		}
 	}
 }
+
+// The website shows a main.go too; it must compile and follow the README's
+// advice on Listen.
+func TestWebsiteExampleCompiles(t *testing.T) {
+	if testing.Short() {
+		t.Skip("compiles the website's example")
+	}
+	b, err := os.ReadFile("../../website/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := ""
+	for _, m := range regexp.MustCompile(`(?s)<pre><code[^>]*>(.*?)</code></pre>`).FindAllSubmatch(b, -1) {
+		text := regexp.MustCompile(`<[^>]+>`).ReplaceAllString(string(m[1]), "")
+		text = strings.NewReplacer("&quot;", `"`, "&lt;", "<", "&gt;", ">", "&amp;", "&", "&#39;", "'").Replace(text)
+		if strings.HasPrefix(text, "package main") {
+			code = text
+		}
+	}
+	if code == "" {
+		t.Fatal("no Go example found on the website")
+	}
+	if strings.Contains(code, "log.Fatal(app.Listen") {
+		t.Error("the website uses log.Fatal(app.Listen(...)), which exits with status 1 after a clean shutdown")
+	}
+	if _, err := os.Stat("testdata"); os.IsNotExist(err) {
+		if err := os.Mkdir("testdata", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Remove("testdata") })
+	}
+	dir, err := os.MkdirTemp("testdata", "website-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(code), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("go", "vet", "./"+filepath.ToSlash(dir)).CombinedOutput(); err != nil {
+		t.Fatalf("the website's example does not compile: %v\n%s\n%s", err, out, code)
+	}
+}

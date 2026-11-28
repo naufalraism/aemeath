@@ -221,7 +221,7 @@ h2.sh .ac-grad{background-image:linear-gradient(95deg,#db2777,#22d3ee);-webkit-b
         <div class="max-w-4xl mx-auto px-6 text-center relative z-10 w-full mt-10">
             <a href="https://github.com/naufalraism/aemeath/releases" class="reveal inline-flex items-center gap-2 bg-pink-100 dark:bg-pink-500/10 border border-pink-200 dark:border-pink-500/20 text-pink-700 dark:text-pink-300 text-xs font-semibold px-4 py-1.5 rounded-full mb-8 backdrop-blur-md">
                 <span class="flex h-2 w-2 relative"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-pink-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-pink-500"></span></span>
-                Aemeath v0.3.1 · pre-1.0 · release notes
+                Aemeath · pre-1.0 · release notes
             </a>
             <h1 class="reveal text-5xl md:text-7xl font-extrabold tracking-tight mb-6 leading-[1.1] text-slate-900 dark:text-white">
                 Write your API once. <br>
@@ -332,7 +332,9 @@ h2.sh .ac-grad{background-image:linear-gradient(95deg,#db2777,#22d3ee);-webkit-b
     app.<span class="text-teal-700 dark:text-teal-400 font-bold">EnableDocs</span>(aemeath.Info{Title: <span class="text-emerald-600 dark:text-emerald-400 font-bold">"Aemeath"</span>})
     app.<span class="text-teal-700 dark:text-teal-400 font-bold">EnableClient</span>()
 
-    log.<span class="text-teal-700 dark:text-teal-400 font-bold">Fatal</span>(app.<span class="text-teal-700 dark:text-teal-400 font-bold">Listen</span>(<span class="text-emerald-600 dark:text-emerald-400 font-bold">":3000"</span>))
+    <span class="text-pink-600 dark:text-pink-400 font-bold">if</span> err := app.<span class="text-teal-700 dark:text-teal-400 font-bold">Listen</span>(<span class="text-emerald-600 dark:text-emerald-400 font-bold">":3000"</span>); err != <span class="text-orange-500 dark:text-orange-400 font-bold">nil</span> {
+        log.<span class="text-teal-700 dark:text-teal-400 font-bold">Fatal</span>(err)
+    }
 }</code></pre>
                 </div>
             </div>
@@ -437,9 +439,9 @@ h2.sh .ac-grad{background-image:linear-gradient(95deg,#db2777,#22d3ee);-webkit-b
       <div class="chart reveal"><h3>Core</h3><div class="d">No third-party dependency</div><ul>
         <li><b>routing</b>typed binding and route groups</li><li><b>dependencies</b>typed, with <code>Get[T]</code></li><li><b>validation</b>required, min, oneof, email, pattern…; 422 with field errors</li><li><b>OpenAPI</b>and a <code>/docs</code> viewer</li><li><b>generators</b>TypeScript, Zod, hooks</li><li><b>forms</b>and file uploads</li><li><b>middleware</b>Logger, Recover, CORS, Gzip, RateLimiter</li><li><b>aetest</b>in-process typed test client</li></ul></div>
       <div class="chart reveal"><h3>Identity</h3><div class="d">Sign-in and sessions</div><ul>
-        <li><b>jwt</b>secret, public key, JWKS</li><li><b>session</b>server-side, Redis optional</li><li><b>csrf</b>token and Origin checks</li><li><b>oidc</b>OpenID Connect login</li><li><b>oauth2</b>Google, GitHub, …</li></ul></div>
+        <li><b>jwt</b>secret, public key, JWKS</li><li><b>session</b>server-side, Redis optional</li><li><b>csrf</b>token and Origin checks</li><li><b>oidc</b>OpenID Connect login (Google, Microsoft, …)</li><li><b>oauth2</b>GitHub and other OAuth2-only providers</li></ul></div>
       <div class="chart reveal"><h3>Data</h3><div class="d">Storage and mail</div><ul>
-        <li><b>db</b>GORM plugin</li><li><b>sqlite</b>, <b>postgres</b>, <b>mysql</b> drivers</li><li><b>cache</b>Redis</li><li><b>mailer</b>SMTP</li></ul></div>
+        <li><b>db</b>GORM plugin</li><li><b>sqlite</b>, <b>postgres</b>, <b>mysql</b> drivers</li><li><b>cache</b>Redis</li><li><b>mailer</b>SMTP, TLS required</li></ul></div>
       <div class="chart reveal"><h3>Operations</h3><div class="d">Run it in production</div><ul>
         <li><b>metrics</b>Prometheus text format</li><li><b>tracing</b>W3C context, OTLP/HTTP</li><li><b>jobs</b>queue, retries, schedules</li><li><b>ops</b>request IDs, slog logging, timeouts, graceful shutdown</li><li><b>health</b><code>/healthz</code>, <code>/readyz</code></li><li><b>ws</b>same-origin WebSockets</li></ul></div>
     </div>
@@ -599,9 +601,10 @@ h2.sh .ac-grad{background-image:linear-gradient(95deg,#db2777,#22d3ee);-webkit-b
       <div class="panel reveal"><h3>What the defaults do</h3>
         <ul class="checks">
           <li>JWT middleware rejects an empty secret, non-HMAC algorithms for secrets, and tokens without an expiry.</li>
-          <li>Sessions use random 43-character ids, never adopt an unknown id, and rotate the id at login with <code>Renew</code>.</li>
+          <li>Sessions use random 43-character ids, never adopt an unknown id, and give the session a new id at login (<code>Login</code>).</li>
           <li>WebSockets accept same-origin browser connections unless you list other origins.</li>
           <li>CORS refuses to combine credentials with the <code>*</code> origin.</li>
+          <li>The mailer refuses to send without TLS to a remote server, and the database log leaves the values of statements out.</li>
           <li>Static files never list directories; the in-memory session store is capped.</li>
         </ul></div>
       <div class="panel status reveal"><h3>Pre-1.0, not independently audited</h3>
