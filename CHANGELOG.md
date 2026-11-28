@@ -18,6 +18,7 @@ All notable changes to this project are documented here.
 - **The TypeScript guide says which file fits which frontend:** `client.ts` (no imports) and `schemas.ts` (Zod) work with Vue, Svelte, Angular, plain JS, Node and React Native; only `hooks.ts` is React. It also shows how to generate a Flutter, Kotlin or Swift client from `/openapi.json` with OpenAPI Generator. A test checks the imports of the generated files.
 - **New docs page "Mobile apps":** the three ways an app calls the API (React Native with the generated TypeScript files, Flutter/Kotlin/Swift with a client generated from `/openapi.json`, plain HTTP), logging in with `jwt` and a Bearer token, and why CSRF and CORS are browser matters: `csrf.Middleware` answers `403` to a client without a session, so register it on the browser's group only.
 - **CONTRIBUTING describes how changes are proven:** a test that fails first (red), then passes (green), then fails again when the change is undone or turned around on purpose (mutations). It also lists golangci-lint and the checks CI runs, and the "Where things live" table covers every package.
+- **The CLI page of the docs covers CLI v0.7.0:** the framework version in new projects and the check in `generate`, CORS off by default, the paged list route, the SQLite volume in Docker, `.env` in `dev` and `ts`, and how `ts` writes its files.
 
 ## [0.17.0] - 2026-11-26
 
