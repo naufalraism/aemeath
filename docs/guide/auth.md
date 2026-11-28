@@ -5,7 +5,7 @@ Aemeath does not choose for you. Pick what fits the client:
 | Client | Use |
 | :--- | :--- |
 | Browser app on your own domain | **Sessions** + **CSRF** |
-| Mobile app, other servers, third-party API users | **JWT** (shared secret or public key) |
+| Mobile app, other servers, third-party API users | **JWT** (shared secret or public key); see [Mobile apps](./mobile.md) |
 | "Log in with Google/Microsoft/Okta/Keycloak" | **OpenID Connect**, which ends in a session |
 
 ## Sessions

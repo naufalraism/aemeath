@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/naufalraism/aemeath"
+	"github.com/naufalraism/aemeath/csrf"
+	"github.com/naufalraism/aemeath/session"
 )
 
 // "What Aemeath logs": the access log has exactly these fields, and neither
@@ -87,5 +89,28 @@ func TestOnlyTheHooksNeedReact(t *testing.T) {
 				t.Errorf("%s: %s", file, line)
 			}
 		}
+	}
+}
+
+// "Mobile apps": csrf.Middleware answers 403 to an app that sends a Bearer
+// token and no session, and session.Middleware alone lets it through.
+func TestMobileClaimsAboutCSRF(t *testing.T) {
+	post := func(mws ...aemeath.Middleware) int {
+		app := aemeath.New()
+		app.Use(mws...)
+		aemeath.POST(app, "/api/m/notes", func(c *aemeath.Ctx, _ struct{}) (struct{}, error) { return struct{}{}, nil })
+		req := httptest.NewRequest("POST", "/api/m/notes", strings.NewReader(`{}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer token")
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	sess := session.Middleware(session.Config{Store: session.NewMemoryStore()})
+	if code := post(sess); code != 200 {
+		t.Errorf("session.Middleware alone: %d, want 200", code)
+	}
+	if code := post(sess, csrf.Middleware(csrf.Config{})); code != 403 {
+		t.Errorf("with csrf.Middleware: %d, want 403", code)
 	}
 }

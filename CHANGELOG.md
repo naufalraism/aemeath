@@ -16,6 +16,7 @@ All notable changes to this project are documented here.
 - **Getting Started explains who reads `.env`:** not the framework, but `aemeath dev` and `aemeath ts` from CLI v0.7.0 on; `godotenv` remains the way for `go run .` and debuggers. It used to say only that Aemeath does not read `.env`.
 - **New docs section "What Aemeath logs"** (Logging, metrics and tracing): every message Aemeath writes and its fields, what is never logged (query string, bodies, headers, cookies), and how secrets still leak (a token in the path, the text of an error, a panic value). The README's middleware table lists the `remote` field it left out. A test checks the access log's fields.
 - **The TypeScript guide says which file fits which frontend:** `client.ts` (no imports) and `schemas.ts` (Zod) work with Vue, Svelte, Angular, plain JS, Node and React Native; only `hooks.ts` is React. It also shows how to generate a Flutter, Kotlin or Swift client from `/openapi.json` with OpenAPI Generator. A test checks the imports of the generated files.
+- **New docs page "Mobile apps":** the three ways an app calls the API (React Native with the generated TypeScript files, Flutter/Kotlin/Swift with a client generated from `/openapi.json`, plain HTTP), logging in with `jwt` and a Bearer token, and why CSRF and CORS are browser matters: `csrf.Middleware` answers `403` to a client without a session, so register it on the browser's group only.
 
 ## [0.17.0] - 2026-11-26
 

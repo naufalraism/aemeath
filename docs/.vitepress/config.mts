@@ -29,6 +29,7 @@ export default defineConfig({
           { text: 'Plugins', link: '/guide/plugins' },
           { text: 'Background jobs', link: '/guide/jobs' },
           { text: 'TypeScript, Zod & hooks', link: '/guide/typescript' },
+          { text: 'Mobile apps', link: '/guide/mobile' },
           { text: 'Testing', link: '/guide/testing' },
           { text: 'Comparison', link: '/guide/comparison' }
         ]
