@@ -273,3 +273,20 @@ func TestExamplesDoNotAllowEveryOrigin(t *testing.T) {
 		}
 	}
 }
+
+// Runner.Every returns ErrClosed once the runner has stopped; an example
+// that drops the error teaches dropping it.
+func TestExamplesCheckTheErrorOfEvery(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range docSnippets(t, root) {
+		for i, line := range strings.Split(s.code, "\n") {
+			code := strings.TrimSpace(line)
+			if strings.HasPrefix(code, "runner.Every(") || strings.HasPrefix(code, "_ = runner.Every(") {
+				t.Errorf("%s:%d drops the error of Every: %s", s.file, s.line+i, code)
+			}
+		}
+	}
+}

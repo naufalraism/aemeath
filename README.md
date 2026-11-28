@@ -388,7 +388,9 @@ if err := jobs.From(c).Enqueue(&SendWelcomeEmail{To: user.Email}); err != nil { 
 	return err // jobs.ErrQueueFull when there is no room
 }
 
-runner.Every(time.Hour, &CleanupExpiredSessions{})  // skipped while the previous run is unfinished
+if err := runner.Every(time.Hour, &CleanupExpiredSessions{}); err != nil { // a tick is skipped while the previous run is unfinished
+	log.Fatal(err) // jobs.ErrClosed: the runner has stopped
+}
 ```
 
 A job that returns an error or panics is retried (3 attempts by default); the final failure is logged with `slog`. **The queue is in memory**: jobs that are waiting when the process crashes are lost, so use a durable queue for work that must never be lost. `aemeath generate job SendEmail` creates the job and registers the runner in `main.go`.
