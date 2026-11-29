@@ -383,9 +383,14 @@ func (a *App) ListenTLS(addr, certFile, keyFile string) error {
 }
 
 // Serve runs a custom http.Server with graceful shutdown on SIGINT/SIGTERM.
-// The server's Handler is replaced with the application.
+// The server's Handler is replaced with the application. A server whose
+// TLSConfig has certificates (Certificates, GetCertificate or
+// GetConfigForClient, as autocert sets) is served over HTTPS.
 func (a *App) Serve(srv *http.Server) error {
 	srv.Handler = a
+	if c := srv.TLSConfig; c != nil && (len(c.Certificates) > 0 || c.GetCertificate != nil || c.GetConfigForClient != nil) {
+		return a.run(srv, func() error { return srv.ListenAndServeTLS("", "") })
+	}
 	return a.run(srv, srv.ListenAndServe)
 }
 

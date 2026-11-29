@@ -18,6 +18,7 @@ All notable changes to this project are documented here.
 - **CORS answers only real preflights itself.** Every `OPTIONS` request from an allowed origin was answered 204 by `CORS`, so an `OPTIONS` handler of the app never ran. Only a preflight (an `OPTIONS` request with `Access-Control-Request-Method`, which browsers always send) is answered now; a plain `OPTIONS` request reaches the app, with the CORS headers.
 - **`RealIP` reads an address that carries a port** in `X-Forwarded-For` or `X-Real-IP` (`203.0.113.7:51234`, `[2001:db8::7]:443`), as Azure App Service, Front Door and IIS ARR send it. Such an entry was taken for garbage, so the proxy's address stayed: every client shared one rate limit and the logs showed only the proxy.
 - **`Endpoint.Call` returns every response outside 2xx as `*HTTPError`**, as its documentation says. A 3xx the `http.Client` does not follow (a 304, or a redirect its `CheckRedirect` stops) counted as success with an empty result.
+- **`Serve` serves HTTPS when the server has certificates.** A server whose `TLSConfig` has `Certificates`, `GetCertificate` (as autocert sets) or `GetConfigForClient` was started with `ListenAndServe`: plain HTTP on the port meant for HTTPS, without a word. It now uses `ListenAndServeTLS`.
 
 ## [0.19.1] - 2026-11-29
 
