@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`Gzip` keeps the final status after 103 Early Hints.** It took the 103 for the status: the handler's 201 was dropped and the client got 200. Informational statuses now go out at once.
+
 ## [0.20.0] - 2026-11-29
 
 ### Breaking changes
