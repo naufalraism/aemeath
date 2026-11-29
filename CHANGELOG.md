@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-11-30
+
 ### Security
 
 - **Made-up HTTP methods can no longer fill the `metrics` series limit.** Each method on an unmatched path got its own series, so about 2,000 requests with invented methods (`M1`, `M2`, ...) used up the limit, and from then on every new route, method or status was lumped into the `overflow` series: anyone could blind the request metrics. Unmatched requests with a non-standard method are now labelled `OTHER`; registered and standard methods keep their names.
