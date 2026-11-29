@@ -26,7 +26,7 @@ aemeath new my-app --template fullstack  # + a React + TypeScript app in web/
 
 The fullstack template generates the typed client, the Zod schemas and the React Query hooks into `web/src/api`, so `npm run dev` works right away.
 
-The new project's `go.mod` requires the framework release the CLI was tested with (v0.17.0 for CLI v0.7.0) instead of the newest one; upgrade later with `go get github.com/naufalraism/aemeath@latest`. CORS is not enabled: no generated project needs it, and `main.go` shows how to allow one origin if a frontend elsewhere calls the API.
+The new project's `go.mod` requires the framework release the CLI was tested with (v0.19.0 for CLI v0.7.1) instead of the newest one; upgrade later with `go get github.com/naufalraism/aemeath@latest`. CORS is not enabled: no generated project needs it, and `main.go` shows how to allow one origin if a frontend elsewhere calls the API.
 
 ### `aemeath generate`
 
