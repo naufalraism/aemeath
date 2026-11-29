@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -79,7 +80,9 @@ func parseSize(s string) (int64, error) {
 		}
 	}
 	n, err := strconv.ParseInt(s, 10, 64)
-	if err != nil || n < 0 {
+	if err != nil || n < 0 || n > math.MaxInt64/mult {
+		// Too large for an int64 would wrap around to a negative size,
+		// which means no limit at all.
 		return 0, fmt.Errorf("invalid size")
 	}
 	return n * mult, nil
