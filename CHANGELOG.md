@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-11-29
+
 ### Security
 
 - **Large integers are validated exactly.** Numbers were compared as `float64`, which holds integers exactly only up to 2^53, so `max=9007199254740992` let `9007199254740993` through, `lt` refused a value just below its bound, and an `oneof` list of large ids accepted a neighbouring id. Integer fields are now compared exactly when the value or the bound is beyond 2^53; smaller numbers take the same fast path as before.
