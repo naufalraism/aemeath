@@ -7,6 +7,7 @@ All notable changes to this project are documented here.
 ### Breaking changes
 
 - **A `form` field of a type no text value can fill is refused when the route is registered** (a map, a struct without `UnmarshalText`, `[]byte`, a slice of slices), as path, query, header and cookie fields are since v0.20.0. Every request that sent such a field got 400 "invalid value". Strings, numbers, bools, types with `UnmarshalText`, pointers and slices of them, and `*multipart.FileHeader` files are accepted as before.
+- **`validate` rules that no value can pass together are refused when the route is registered**: `min=10,max=5`, `gt=5,lt=5`, `len=8,max=5`, or `oneof` values that all break another rule (`oneof=1 2 3,min=10`). Such a field failed for every request that sent it.
 
 ### Fixed
 

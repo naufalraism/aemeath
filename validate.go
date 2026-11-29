@@ -285,7 +285,68 @@ func parseRules(owner reflect.Type, f reflect.StructField) (required bool, rules
 		}
 		rules = append(rules, r)
 	}
+	if why := unsatisfiable(rules, class); why != "" {
+		panic(fmt.Sprintf("aemeath: field %s.%s: validate:%q: no value can pass these rules (%s)", owner.Name(), f.Name, tag, why))
+	}
 	return required, rules
+}
+
+// unsatisfiable explains why no value can pass rules together (min above
+// max, gt=5 with lt=5, oneof values all outside the bounds), or returns "".
+// For numbers min and max mean gte and lte; for strings, slices and maps they
+// bound the length, as len does.
+func unsatisfiable(rules []rule, class kindClass) string {
+	lo, hi := math.Inf(-1), math.Inf(1)
+	loOpen, hiOpen := false, false
+	var oneof *rule
+	for i, r := range rules {
+		switch r.name {
+		case "min", "gte":
+			if r.num > lo || (r.num == lo && loOpen) {
+				lo, loOpen = r.num, false
+			}
+		case "gt":
+			if r.num >= lo {
+				lo, loOpen = r.num, true
+			}
+		case "max", "lte":
+			if r.num < hi || (r.num == hi && hiOpen) {
+				hi, hiOpen = r.num, false
+			}
+		case "lt":
+			if r.num <= hi {
+				hi, hiOpen = r.num, true
+			}
+		case "len":
+			if r.num > lo {
+				lo, loOpen = r.num, false
+			}
+			if r.num < hi {
+				hi, hiOpen = r.num, false
+			}
+		case "oneof":
+			oneof = &rules[i]
+		}
+	}
+	inside := func(x float64) bool {
+		return (x > lo || (x == lo && !loOpen)) && (x < hi || (x == hi && !hiOpen))
+	}
+	if lo > hi || (lo == hi && (loOpen || hiOpen)) {
+		return "the lower bound is not below the upper one"
+	}
+	if oneof != nil {
+		for i, o := range oneof.set {
+			x := float64(utf8.RuneCountInString(o))
+			if class == kindNumber {
+				x = oneof.nums[i]
+			}
+			if inside(x) {
+				return ""
+			}
+		}
+		return "every oneof value breaks another rule"
+	}
+	return ""
 }
 
 // isAbsent decides whether a field counts as "not sent", based on its type.
