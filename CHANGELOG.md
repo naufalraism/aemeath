@@ -4,6 +4,25 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-11-29
+
+### Security
+
+- **`db.WithConfig` no longer brings back values in the SQL log.** A GORM configuration passed with `db.WithConfig` replaced Aemeath's logger with GORM's own, which writes a failed statement with its values (`VALUES ('ana@example.com')`), so v0.18.0's fix did not reach those apps. A configuration without a `Logger` now gets Aemeath's logger, which leaves the values out; a `Logger` the app sets is kept, and the configuration the app passed is not changed.
+
+### Breaking changes
+
+- **An `example` tag that is not a value of its field's type is refused when the route is registered**, like a wrong `validate` rule: a word for a number (`example:"abc"` on an `int`), a fraction for an integer, a number outside the type (`300` for a `uint8`), `NaN` or an infinity, or invalid JSON for a list or an object. It used to be written into `/openapi.json` as it was, so the document contradicted its own schema. The panic names the field and the example.
+
+### Fixed
+
+- **Every `operationId` in `/openapi.json` is unique**, as OpenAPI requires. An `OperationID` used on two routes, or two paths with the same generated id (`/users/{id}` and `/users/by-id` both gave `getUsersById`), produced the same `operationId` twice, which client generators such as openapi-generator reject or resolve by dropping a method. The first route keeps its id and the next ones get a number (`getUsersById2`), as the functions of `client.ts` already did.
+- **The `example` of a field in `/openapi.json` has the type the field has on the wire.** A `json:",string"` number was shown as a number although it travels as a string, an `int64` example above 2^53 lost its last digits (`9007199254740993` became `…992`), and a list or an object (`example:"[1,2]"`) was shown as a string. Lists, objects and types with their own JSON are now decoded from the example's JSON.
+
+### Changed
+
+- **Every public function is now called by a test**, except the deprecated `GroupPATCH` (removed before v1.0): `Ctx.Param`, `Ctx.Authenticated`, the error helpers, `PATCH`, `OperationID`, `db.WithConfig`, `jwt.Verifier.Verify` and the WebSocket writer's `Unwrap` had none. Each new test was checked by breaking the code it covers. Statement coverage 92.9% → 93.6%.
+
 ## [0.18.0] - 2026-11-29
 
 ### Security

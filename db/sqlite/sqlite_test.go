@@ -1,6 +1,7 @@
 package sqlite_test
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 
 	"github.com/naufalraism/aemeath"
 	"github.com/naufalraism/aemeath/db"
@@ -185,5 +187,42 @@ func TestMissingRowsAreNotLoggedByGORM(t *testing.T) {
 	}
 	if !strings.Contains(string(logged), "no_such_table") {
 		t.Fatalf("real errors must still be logged, got:\n%s", logged)
+	}
+}
+
+// db.WithConfig replaces the GORM configuration. A configuration without a
+// Logger must still log SQL without its values: with GORM's own logger, a
+// failed sign-up wrote the e-mail address into the log again, as before
+// v0.18.0. A Logger the app sets itself is kept, and the app's configuration
+// is not changed.
+func TestWithConfigKeepsValuesOutOfTheSQLLog(t *testing.T) {
+	cfg := &gorm.Config{TranslateError: true}
+	p, err := sqlite.Open(filepath.Join(t.TempDir(), "cfg.db"), db.WithConfig(cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+
+	// GORM asks its logger to filter the values of a statement before it
+	// writes the SQL; without a filter they are written into the SQL.
+	f, ok := p.DB.Logger.(gorm.ParamsFilter)
+	if !ok {
+		t.Fatal("with WithConfig the logger does not filter values: a failed INSERT logs VALUES ('ana@example.com')")
+	}
+	if _, params := f.ParamsFilter(context.Background(), "INSERT INTO accounts (email) VALUES (?)", "ana@example.com"); len(params) != 0 {
+		t.Fatalf("with WithConfig the logger keeps the values %v", params)
+	}
+	if cfg.Logger != nil {
+		t.Error("WithConfig changed the configuration the app passed in")
+	}
+
+	own := logger.Discard
+	p2, err := sqlite.Open(filepath.Join(t.TempDir(), "own.db"), db.WithConfig(&gorm.Config{Logger: own}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p2.Close() })
+	if p2.DB.Logger != own {
+		t.Error("a Logger the app set itself was replaced")
 	}
 }
