@@ -7,6 +7,7 @@ All notable changes to this project are documented here.
 ### Fixed
 
 - **`Gzip` keeps the final status after 103 Early Hints.** It took the 103 for the status: the handler's 201 was dropped and the client got 200. Informational statuses now go out at once.
+- **`Gzip` reads the quality value of `Accept-Encoding`.** Any `q` starting with 0 (`gzip;q=0.8`) was read as a refusal and the response went out uncompressed; only `q=0` (or `0.0`, `0.00`, `0.000`) refuses gzip now.
 
 ## [0.20.0] - 2026-11-29
 
