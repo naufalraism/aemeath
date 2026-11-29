@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-11-29
+
 ### Breaking changes
 
 - **CORS refuses an `AllowOrigins` entry no browser sends**, at startup, like the other configurations that cannot work: a trailing slash (`"https://app.example.com/"`, the usual slip), a path, a query, a user name, uppercase, the default port (`:443`, `:80`) or a wildcard (`"https://*.example.com"`). A browser sends `scheme://host[:port]` in lowercase, so such an entry never matched and CORS silently refused the frontend it was meant for. The panic names the entry and the reason.
