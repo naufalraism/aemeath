@@ -133,6 +133,10 @@ func (a *App) runShutdownHooks() {
 	}
 }
 
+// notifySignals is signal.Notify (a variable so a test can watch when the
+// stop signals start being caught).
+var notifySignals = signal.Notify
+
 // shutdownHookTimeout is the time each shutdown hook gets (a variable so
 // tests can shorten it).
 var shutdownHookTimeout = 10 * time.Second
@@ -419,17 +423,20 @@ func (a *App) run(srv *http.Server, start func() error) error {
 		return nil
 	}
 	defer a.runShutdownHooks()
+
+	// Catch Ctrl+C or SIGTERM (Docker/Kubernetes) before the server starts:
+	// a signal that arrived in between would kill the process, with no
+	// graceful shutdown and no shutdown hooks.
+	shutdown := make(chan os.Signal, 1)
+	notifySignals(shutdown, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(shutdown)
+
 	// Capture errors from the server goroutine.
 	serverErrors := make(chan error, 1)
 	go func() {
 		a.Logger().Info("aemeath: server listening", "addr", srv.Addr)
 		serverErrors <- start()
 	}()
-
-	// Catch Ctrl+C or SIGTERM (Docker/Kubernetes).
-	shutdown := make(chan os.Signal, 1)
-	signal.Notify(shutdown, os.Interrupt, syscall.SIGTERM)
-	defer signal.Stop(shutdown)
 
 	select {
 	case err := <-serverErrors:

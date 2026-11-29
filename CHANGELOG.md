@@ -19,6 +19,7 @@ All notable changes to this project are documented here.
 - **`RealIP` reads an address that carries a port** in `X-Forwarded-For` or `X-Real-IP` (`203.0.113.7:51234`, `[2001:db8::7]:443`), as Azure App Service, Front Door and IIS ARR send it. Such an entry was taken for garbage, so the proxy's address stayed: every client shared one rate limit and the logs showed only the proxy.
 - **`Endpoint.Call` returns every response outside 2xx as `*HTTPError`**, as its documentation says. A 3xx the `http.Client` does not follow (a 304, or a redirect its `CheckRedirect` stops) counted as success with an empty result.
 - **`Serve` serves HTTPS when the server has certificates.** A server whose `TLSConfig` has `Certificates`, `GetCertificate` (as autocert sets) or `GetConfigForClient` was started with `ListenAndServe`: plain HTTP on the port meant for HTTPS, without a word. It now uses `ListenAndServeTLS`.
+- **A stop signal at startup no longer kills the process.** `Listen`, `ListenTLS` and `Serve` started the server before catching SIGINT and SIGTERM, so a signal that arrived in between (Kubernetes stopping a pod that had just started, a test sending it as soon as the server answered) ended the process at once: no graceful shutdown, no shutdown hooks. It made a shutdown test fail on CI on macOS. The signals are now caught first.
 
 ### Changed
 
