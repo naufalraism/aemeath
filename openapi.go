@@ -552,7 +552,11 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 				lo.offer(r, false)
 				hi.offer(r, false)
 			case "oneof":
-				out["enum"] = r.set
+				var enum []string
+				for _, i := range oneofAllowed(f.Type, rules) {
+					enum = append(enum, r.set[i])
+				}
+				out["enum"] = enum
 			case "email":
 				out["format"], out["pattern"] = "email", emailPattern
 			case "url":
@@ -579,9 +583,9 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 			case "lt":
 				hi.offer(r, true)
 			case "oneof":
-				enum := make([]any, len(r.nums))
-				for i, n := range r.nums {
-					enum[i] = jsonNum(n, r.exactSet[i])
+				var enum []any
+				for _, i := range oneofAllowed(f.Type, rules) {
+					enum = append(enum, jsonNum(r.nums[i], r.exactSet[i]))
 				}
 				out["enum"] = enum
 			}

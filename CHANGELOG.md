@@ -14,6 +14,7 @@ All notable changes to this project are documented here.
 - **`metrics` refuses metric and label names Prometheus cannot read**, with a panic when the metric is created: `Counter("jobs total", ...)`, a label `user-id`, a label given twice, or a histogram label `le`. Such a name made Prometheus reject the whole `/metrics` response, so every metric was lost, not only the bad one.
 - **A `path` field must name a wildcard of its route**, or the route panics when it is registered: `path:"id"` on `/users/{userId}` was accepted, the field was always empty, and the OpenAPI document listed a path parameter the URL does not have. A wildcard in a group prefix counts.
 - **`oneof` refuses `Inf` and `NaN` among numbers** when the route is registered, as `min`, `max`, `gt` and `lt` already do. Neither can be written in JSON or in the TypeScript client.
+- **A field whose `oneof` values all break one of its other rules is refused at registration**, now also for formats and patterns (`oneof=a b,email`), not only for bounds. No request could pass it.
 
 ### Added
 
@@ -29,6 +30,7 @@ All notable changes to this project are documented here.
 - **`client.ts` compiles with numeric `oneof` values written in any spelling.** They were copied as written: `oneof=007` produced the octal literal `007`, which TypeScript refuses, and `+5` is not a literal type. The union now holds plain decimals (`7 | 5`), and large integers exactly as validated.
 - **OpenAPI, Zod and the TypeScript doc comments state large-integer bounds exactly**, as the server has checked them since v0.21.0: `max=9007199254740993` was documented as `9007199254740992`, and an `oneof` of large ids listed neighbouring numbers.
 - **OpenAPI and the TypeScript doc comments show the tightest of several bounds on one side.** The last rule won: `gt=5,min=3` was documented as "more than 3" while the server refuses everything up to 5, and `len=5,min=3` as "3 to 5 characters" for a field that must have exactly 5.
+- **`schemas.ts` compiles when `oneof` is combined with other rules**, and lists what the server accepts. `oneof=a bbbbbb,max=5` produced `z.enum([...]).max(5)` (a Zod enum has no `max`), rules written before `oneof` were dropped, and the client, Zod and OpenAPI listed values the other rules refuse. All three now list only the `oneof` values that pass every rule of the field.
 
 ### Changed
 

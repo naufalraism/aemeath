@@ -245,6 +245,11 @@ func zodRules(expr string, f reflect.StructField) string {
 			expr += mapSize(">=", 1)
 		}
 	}
+	if hasRule(rules, "oneof") {
+		// The values that pass every rule, listed: the other rules only take
+		// values away, and a ZodEnum or literal has no .max or .gte anyway.
+		return zodOneof(f.Type, rules, class)
+	}
 	for _, r := range rules {
 		switch class {
 		case kindString:
@@ -271,12 +276,6 @@ func zodRules(expr string, f reflect.StructField) string {
 						expr += ".regex(new RegExp(" + jsString(p) + "))"
 					}
 				}
-			case "oneof":
-				quoted := make([]string, len(r.set))
-				for i, v := range r.set {
-					quoted[i] = jsString(v)
-				}
-				expr = "z.enum([" + strings.Join(quoted, ", ") + "])"
 			}
 		case kindNumber:
 			switch r.name {
@@ -288,16 +287,6 @@ func zodRules(expr string, f reflect.StructField) string {
 				expr += ".gt(" + numText(r.num, r.exact) + ")"
 			case "lt":
 				expr += ".lt(" + numText(r.num, r.exact) + ")"
-			case "oneof":
-				lits := make([]string, len(r.nums))
-				for i, v := range r.nums {
-					lits[i] = "z.literal(" + numText(v, r.exactSet[i]) + ")"
-				}
-				if len(lits) == 1 {
-					expr = lits[0]
-				} else {
-					expr = "z.union([" + strings.Join(lits, ", ") + "])"
-				}
 			}
 		case kindList:
 			if isMap {
@@ -323,6 +312,32 @@ func zodRules(expr string, f reflect.StructField) string {
 		}
 	}
 	return expr
+}
+
+// zodOneof is the Zod schema of a oneof field: an enum of the allowed
+// strings, or a literal (or union of literals) of the allowed numbers.
+func zodOneof(t reflect.Type, rules []rule, class kindClass) string {
+	var one rule
+	for _, r := range rules {
+		if r.name == "oneof" {
+			one = r
+		}
+	}
+	var vals []string
+	for _, i := range oneofAllowed(t, rules) {
+		if class == kindNumber {
+			vals = append(vals, "z.literal("+numText(one.nums[i], one.exactSet[i])+")")
+		} else {
+			vals = append(vals, jsString(one.set[i]))
+		}
+	}
+	switch {
+	case class != kindNumber:
+		return "z.enum([" + strings.Join(vals, ", ") + "])"
+	case len(vals) == 1:
+		return vals[0]
+	}
+	return "z.union([" + strings.Join(vals, ", ") + "])"
 }
 
 // ReactQueryHooks generates TanStack Query (v5) hooks on top of the typed

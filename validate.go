@@ -310,10 +310,48 @@ func parseRules(owner reflect.Type, f reflect.StructField) (required bool, rules
 		}
 		rules = append(rules, r)
 	}
-	if why := unsatisfiable(rules, class); why != "" {
+	why := unsatisfiable(rules, class)
+	if why == "" && hasRule(rules, "oneof") && len(oneofAllowed(f.Type, rules)) == 0 {
+		why = "every oneof value breaks another rule"
+	}
+	if why != "" {
 		panic(fmt.Sprintf("aemeath: field %s.%s: validate:%q: no value can pass these rules (%s)", owner.Name(), f.Name, tag, why))
 	}
 	return required, rules
+}
+
+// oneofAllowed returns the indexes of the oneof values that also pass the
+// other rules of a field of type t: the values the server can accept. The
+// generators list only those (oneof=a bbbbbb,max=5 allows "a"), and a field
+// with none is refused at registration.
+func oneofAllowed(t reflect.Type, rules []rule) []int {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	var one rule
+	for _, r := range rules {
+		if r.name == "oneof" {
+			one = r
+		}
+	}
+	var allowed []int
+values:
+	for i, s := range one.set {
+		v := reflect.New(t).Elem()
+		if one.nums != nil {
+			s = numText(one.nums[i], one.exactSet[i]) // "1e3" as 1000, which an int reads
+		}
+		if setField(v, s) != nil {
+			continue // 2.5 for an int: never sent
+		}
+		for _, r := range rules {
+			if r.name != "oneof" && r.check(v) != "" {
+				continue values
+			}
+		}
+		allowed = append(allowed, i)
+	}
+	return allowed
 }
 
 // unsatisfiable explains why no value can pass rules together (min above
