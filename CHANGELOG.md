@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Security
+
+- **Made-up HTTP methods can no longer fill the `metrics` series limit.** Each method on an unmatched path got its own series, so about 2,000 requests with invented methods (`M1`, `M2`, ...) used up the limit, and from then on every new route, method or status was lumped into the `overflow` series: anyone could blind the request metrics. Unmatched requests with a non-standard method are now labelled `OTHER`; registered and standard methods keep their names.
+
 ### Fixed
 
 - **`session` keeps the final status after 103 Early Hints.** The middleware took the 103 for the response: it saved the session there, so values set after the hint were lost and the session cookie was missing from the final response, and the handler's 201 arrived as 200. Informational statuses now go out at once; 101 Switching Protocols still counts as final, so a WebSocket upgrade carries the cookie.

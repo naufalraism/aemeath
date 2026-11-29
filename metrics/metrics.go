@@ -235,8 +235,9 @@ func (r *Registry) Middleware() aemeath.Middleware {
 					status = aemeath.AsHTTPError(err).Code
 				}
 				route := routeOf(c.R)
-				r.requests.Inc(c.R.Method, route, strconv.Itoa(status))
-				r.duration.Observe(time.Since(start).Seconds(), c.R.Method, route)
+				method := methodOf(c.R, route)
+				r.requests.Inc(method, route, strconv.Itoa(status))
+				r.duration.Observe(time.Since(start).Seconds(), method, route)
 			}()
 			err = next(c)
 			returned = true
@@ -256,6 +257,21 @@ func routeOf(r *http.Request) string {
 		return rest
 	}
 	return p
+}
+
+// methodOf returns the method label: the request's method when a route
+// matched (it was registered) or it is a standard one, "OTHER" otherwise.
+// Clients choose the method, so made-up ones must not each get a series.
+func methodOf(r *http.Request, route string) string {
+	if route != "unmatched" {
+		return r.Method
+	}
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch,
+		http.MethodDelete, http.MethodOptions, http.MethodConnect, http.MethodTrace:
+		return r.Method
+	}
+	return "OTHER"
 }
 
 type statusCapture struct {
