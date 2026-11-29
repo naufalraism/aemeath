@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Security
+
+- **`db.WithConfig` no longer brings back values in the SQL log.** A GORM configuration passed with `db.WithConfig` replaced Aemeath's logger with GORM's own, which writes a failed statement with its values (`VALUES ('ana@example.com')`), so v0.18.0's fix did not reach those apps. A configuration without a `Logger` now gets Aemeath's logger, which leaves the values out; a `Logger` the app sets is kept, and the configuration the app passed is not changed.
+
 ## [0.18.0] - 2026-11-29
 
 ### Security

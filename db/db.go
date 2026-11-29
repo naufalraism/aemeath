@@ -63,7 +63,9 @@ func WithPool(maxOpen, maxIdle int, maxLifetime time.Duration) Option {
 // WithConfig replaces the GORM configuration. The default is
 // &gorm.Config{TranslateError: true}, which makes a duplicate key look the same
 // in every database (gorm.ErrDuplicatedKey, see Translate); keep it unless you
-// have a reason not to.
+// have a reason not to. A configuration without a Logger gets Aemeath's, which
+// logs failed and slow statements without their values; set Logger to choose
+// your own.
 func WithConfig(cfg *gorm.Config) Option {
 	return func(o *options) { o.gormCfg = cfg }
 }
@@ -77,7 +79,12 @@ func New(d gorm.Dialector, opts ...Option) (*Plugin, error) {
 	}
 	cfg := o.gormCfg
 	if cfg == nil {
-		cfg = &gorm.Config{TranslateError: true, Logger: defaultLogger()}
+		cfg = &gorm.Config{TranslateError: true}
+	}
+	if cfg.Logger == nil {
+		c := *cfg // a copy: the app's configuration stays as it was
+		c.Logger = defaultLogger()
+		cfg = &c
 	}
 	if aemeath.GeneratingTypeScript() {
 		cfg, o.pool = typeScriptMode(d, cfg)
@@ -107,7 +114,7 @@ func New(d gorm.Dialector, opts ...Option) (*Plugin, error) {
 
 var tsModeNotice sync.Once
 
-// defaultLogger is GORM's logger when WithConfig is not used: failed and slow
+// defaultLogger is GORM's logger unless the app sets one: failed and slow
 // (over 200 ms) statements, to stderr. A missing row is a normal 404 and is
 // not logged. The SQL is logged with placeholders and without its values,
 // which hold e-mail addresses, password hashes and tokens.
