@@ -38,6 +38,7 @@ All notable changes to this project are documented here.
 ### Changed
 
 - **The session docs say when a session is saved**: when the response starts. A value set after the first write of a streamed response is not saved; set values before writing.
+- **Every exported name has a doc comment for `go doc` and pkg.go.dev**: `jwt.Middleware` (its comment had slid onto an internal function), the `BadRequest`/`NotFound`/... helpers and `MemoryStore.Load`, `Save` and `Delete` had none. A test keeps it that way.
 
 ## [0.21.0] - 2026-11-29
 

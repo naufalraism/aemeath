@@ -571,6 +571,8 @@ func (s *MemoryStore) sweep(now time.Time) {
 	s.lastSweep = now
 }
 
+// Load implements Store: the data of a live session, or false when it
+// does not exist or has expired.
 func (s *MemoryStore) Load(_ context.Context, id string) (map[string]any, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -586,6 +588,8 @@ func (s *MemoryStore) Load(_ context.Context, id string) (map[string]any, bool, 
 	return data, true, nil
 }
 
+// Save implements Store. It returns ErrStoreFull when the store holds the
+// most sessions it may (see WithMaxSessions) and id is a new one.
 func (s *MemoryStore) Save(_ context.Context, id string, d map[string]any, ttl time.Duration) error {
 	raw, err := json.Marshal(d)
 	if err != nil {
@@ -623,6 +627,7 @@ func (s *MemoryStore) Update(_ context.Context, id string, d map[string]any, ttl
 	return true, nil
 }
 
+// Delete implements Store.
 func (s *MemoryStore) Delete(_ context.Context, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
