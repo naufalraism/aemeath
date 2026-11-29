@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/naufalraism/aemeath"
@@ -27,5 +29,19 @@ func TestCanceledIsClientClosedRequest(t *testing.T) {
 		if got := aemeath.AsHTTPError(tc.err).Code; got != tc.want {
 			t.Errorf("AsHTTPError(%v).Code = %d, want %d", tc.err, got, tc.want)
 		}
+	}
+}
+
+// What the comments of AsHTTPError and StatusClientClosedRequest say.
+func TestAsHTTPErrorAndTheClientClosedStatusDoWhatTheirCommentsSay(t *testing.T) {
+	if he := aemeath.AsHTTPError(&http.MaxBytesError{Limit: 10}); he.Code != 413 {
+		t.Errorf("a MaxBytesError became %d, want 413", he.Code)
+	}
+	app := aemeath.New()
+	app.Handle("GET", "/x", func(c *aemeath.Ctx) error { return context.Canceled })
+	rec := httptest.NewRecorder()
+	app.ServeHTTP(rec, httptest.NewRequest("GET", "/x", nil))
+	if rec.Code != aemeath.StatusClientClosedRequest || !strings.Contains(rec.Body.String(), "client closed request") {
+		t.Errorf("a cancelled handler with the client still there: %d %q, want 499", rec.Code, rec.Body.String())
 	}
 }
