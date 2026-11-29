@@ -8,6 +8,7 @@ All notable changes to this project are documented here.
 
 - **CORS refuses an `AllowOrigins` entry no browser sends**, at startup, like the other configurations that cannot work: a trailing slash (`"https://app.example.com/"`, the usual slip), a path, a query, a user name, uppercase, the default port (`:443`, `:80`) or a wildcard (`"https://*.example.com"`). A browser sends `scheme://host[:port]` in lowercase, so such an entry never matched and CORS silently refused the frontend it was meant for. The panic names the entry and the reason.
 - **A route whose method is not uppercase is refused when it is registered** (`Route(app, "get", ...)`, `Handle("Post", ...)`, an empty method). HTTP methods are case-sensitive, so such a route never matched a request: `GET` got 405.
+- **A path, query, header or cookie field of a type no text value can fill is refused when the route is registered** (a map, a struct without `UnmarshalText`, `[]byte`, a slice outside a query parameter). It used to be accepted, and every request that sent the parameter got 400 "invalid value", a bug in the code reported as the client's fault. Strings, numbers, bools, types with `UnmarshalText` (such as `time.Time`), pointers to them and, for a query parameter, slices of them are accepted as before.
 
 ### Fixed
 
