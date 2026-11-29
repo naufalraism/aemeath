@@ -31,6 +31,11 @@ func (d rootDir) Open(name string) (http.File, error) {
 		// Outside the root, or not there: both are a plain 404.
 		return nil, fs.ErrNotExist
 	}
+	if rel != "." && hiddenOnDisk(string(d), filepath.FromSlash(rel)) {
+		// A Windows short name (ENV~1) reached a dotfile (.env).
+		_ = f.Close()
+		return nil, fs.ErrNotExist
+	}
 	return f, nil
 }
 

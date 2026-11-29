@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Security
+
+- **`Static` no longer serves dotfiles on Windows under their 8.3 short names.** Windows also knows each file by a short name without the dot (`.env` is `ENV~1`, `.git` is `GIT~1`), and `Static` refused `/public/.env` but served the same file as `/public/ENV~1`, and `.git/config` as `/public/GIT~1/config` (reproduced on Windows 11). On Windows the opened path is now turned back into its long names and refused when a segment starts with a dot; ordinary files are still served under either name. Linux and macOS have no short names and are not affected.
+
 ## [0.19.0] - 2026-11-29
 
 ### Security
