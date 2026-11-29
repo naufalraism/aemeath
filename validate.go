@@ -4,6 +4,7 @@ import (
 	"encoding"
 	"fmt"
 	"math"
+	"math/big"
 	"mime/multipart"
 	"reflect"
 	"regexp"
@@ -49,6 +50,27 @@ type rule struct {
 	set  []string
 	nums []float64
 	re   *regexp.Regexp
+
+	// exact holds a numeric bound float64 cannot hold exactly (beyond
+	// 2^53), and exactSet the oneof values that need it, so integers are
+	// compared exactly (see checkInteger).
+	exact    *big.Rat
+	exactSet []*big.Rat
+}
+
+// float64 holds every integer up to 2^53 exactly.
+const exactFloatLimit = 1 << 53
+
+// exactRat returns s as an exact number when float64 would round it, else nil.
+func exactRat(s string, f float64) *big.Rat {
+	if math.Abs(f) < exactFloatLimit {
+		return nil
+	}
+	r, ok := new(big.Rat).SetString(s)
+	if !ok {
+		return nil
+	}
+	return r
 }
 
 type fieldPlan struct {
@@ -242,6 +264,7 @@ func parseRules(owner reflect.Type, f reflect.StructField) (required bool, rules
 				fail("the value must be a non-negative integer")
 			}
 			r.num = n
+			r.exact = exactRat(arg, n)
 		case "gt", "gte", "lt", "lte":
 			needArg()
 			onlyFor(class == kindNumber, "numbers")
@@ -250,6 +273,7 @@ func parseRules(owner reflect.Type, f reflect.StructField) (required bool, rules
 				fail("the value must be a number")
 			}
 			r.num = n
+			r.exact = exactRat(arg, n)
 		case "oneof":
 			needArg()
 			onlyFor(class == kindString || class == kindNumber, "strings and numbers")
@@ -264,6 +288,7 @@ func parseRules(owner reflect.Type, f reflect.StructField) (required bool, rules
 						fail("every value must be a number, got " + strconv.Quote(s))
 					}
 					r.nums = append(r.nums, n)
+					r.exactSet = append(r.exactSet, exactRat(s, n))
 				}
 			}
 		case "email", "url", "uuid":
@@ -285,7 +310,68 @@ func parseRules(owner reflect.Type, f reflect.StructField) (required bool, rules
 		}
 		rules = append(rules, r)
 	}
+	if why := unsatisfiable(rules, class); why != "" {
+		panic(fmt.Sprintf("aemeath: field %s.%s: validate:%q: no value can pass these rules (%s)", owner.Name(), f.Name, tag, why))
+	}
 	return required, rules
+}
+
+// unsatisfiable explains why no value can pass rules together (min above
+// max, gt=5 with lt=5, oneof values all outside the bounds), or returns "".
+// For numbers min and max mean gte and lte; for strings, slices and maps they
+// bound the length, as len does.
+func unsatisfiable(rules []rule, class kindClass) string {
+	lo, hi := math.Inf(-1), math.Inf(1)
+	loOpen, hiOpen := false, false
+	var oneof *rule
+	for i, r := range rules {
+		switch r.name {
+		case "min", "gte":
+			if r.num > lo || (r.num == lo && loOpen) {
+				lo, loOpen = r.num, false
+			}
+		case "gt":
+			if r.num >= lo {
+				lo, loOpen = r.num, true
+			}
+		case "max", "lte":
+			if r.num < hi || (r.num == hi && hiOpen) {
+				hi, hiOpen = r.num, false
+			}
+		case "lt":
+			if r.num <= hi {
+				hi, hiOpen = r.num, true
+			}
+		case "len":
+			if r.num > lo {
+				lo, loOpen = r.num, false
+			}
+			if r.num < hi {
+				hi, hiOpen = r.num, false
+			}
+		case "oneof":
+			oneof = &rules[i]
+		}
+	}
+	inside := func(x float64) bool {
+		return (x > lo || (x == lo && !loOpen)) && (x < hi || (x == hi && !hiOpen))
+	}
+	if lo > hi || (lo == hi && (loOpen || hiOpen)) {
+		return "the lower bound is not below the upper one"
+	}
+	if oneof != nil {
+		for i, o := range oneof.set {
+			x := float64(utf8.RuneCountInString(o))
+			if class == kindNumber {
+				x = oneof.nums[i]
+			}
+			if inside(x) {
+				return ""
+			}
+		}
+		return "every oneof value breaks another rule"
+	}
+	return ""
 }
 
 // isAbsent decides whether a field counts as "not sent", based on its type.
@@ -373,11 +459,73 @@ func (r rule) check(v reflect.Value) string {
 			}
 		}
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return r.checkNumber(float64(v.Int()))
+		x := v.Int()
+		if x <= -exactFloatLimit || x >= exactFloatLimit || r.needsExact() {
+			return r.checkInteger(new(big.Rat).SetInt64(x))
+		}
+		return r.checkNumber(float64(x))
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return r.checkNumber(float64(v.Uint()))
+		x := v.Uint()
+		if x >= exactFloatLimit || r.needsExact() {
+			return r.checkInteger(new(big.Rat).SetUint64(x))
+		}
+		return r.checkNumber(float64(x))
 	case reflect.Float32, reflect.Float64:
 		return r.checkNumber(v.Float())
+	}
+	return ""
+}
+
+// needsExact reports whether a bound of the rule is beyond what float64
+// holds exactly.
+func (r rule) needsExact() bool {
+	if r.exact != nil {
+		return true
+	}
+	for _, e := range r.exactSet {
+		if e != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// checkInteger is checkNumber for an integer that float64 cannot hold
+// exactly, or a bound that it cannot: compared as exact numbers, so
+// max=9007199254740992 refuses 9007199254740993.
+func (r rule) checkInteger(x *big.Rat) string {
+	bound, shown := r.exact, r.arg
+	if bound == nil {
+		bound, shown = new(big.Rat).SetFloat64(r.num), num(r.num)
+	}
+	switch r.name {
+	case "min", "gte":
+		if x.Cmp(bound) < 0 {
+			return "must be at least " + shown
+		}
+	case "max", "lte":
+		if x.Cmp(bound) > 0 {
+			return "must be at most " + shown
+		}
+	case "gt":
+		if x.Cmp(bound) <= 0 {
+			return "must be greater than " + shown
+		}
+	case "lt":
+		if x.Cmp(bound) >= 0 {
+			return "must be less than " + shown
+		}
+	case "oneof":
+		for i, o := range r.nums {
+			e := r.exactSet[i]
+			if e == nil {
+				e = new(big.Rat).SetFloat64(o)
+			}
+			if x.Cmp(e) == 0 {
+				return ""
+			}
+		}
+		return "must be one of: " + strings.Join(r.set, ", ")
 	}
 	return ""
 }

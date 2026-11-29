@@ -4,6 +4,25 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-11-29
+
+### Security
+
+- **Large integers are validated exactly.** Numbers were compared as `float64`, which holds integers exactly only up to 2^53, so `max=9007199254740992` let `9007199254740993` through, `lt` refused a value just below its bound, and an `oneof` list of large ids accepted a neighbouring id. Integer fields are now compared exactly when the value or the bound is beyond 2^53; smaller numbers take the same fast path as before.
+
+### Breaking changes
+
+- **A `form` field of a type no text value can fill is refused when the route is registered** (a map, a struct without `UnmarshalText`, `[]byte`, a slice of slices), as path, query, header and cookie fields are since v0.20.0. Every request that sent such a field got 400 "invalid value". Strings, numbers, bools, types with `UnmarshalText`, pointers and slices of them, and `*multipart.FileHeader` files are accepted as before.
+- **`validate` rules that no value can pass together are refused when the route is registered**: `min=10,max=5`, `gt=5,lt=5`, `len=8,max=5`, or `oneof` values that all break another rule (`oneof=1 2 3,min=10`). Such a field failed for every request that sent it.
+
+### Fixed
+
+- **`Gzip` keeps the final status after 103 Early Hints.** It took the 103 for the status: the handler's 201 was dropped and the client got 200. Informational statuses now go out at once.
+- **`Gzip` reads the quality value of `Accept-Encoding`.** Any `q` starting with 0 (`gzip;q=0.8`) was read as a refusal and the response went out uncompressed; only `q=0` (or `0.0`, `0.00`, `0.000`) refuses gzip now.
+- **A response compressed by `Gzip` no longer offers ranges.** It kept `Accept-Ranges: bytes`, but a `Range` request is answered uncompressed, so a client resuming a compressed download glued uncompressed bytes onto compressed ones: a corrupt file (text, CSV or JSON served by `Static` or `c.File`). The header is now removed, and a strong `ETag` set by the handler becomes weak, as it names the uncompressed bytes.
+- **A `maxsize` too large for an int64 is refused at registration.** `maxsize:"9999999999GB"` wrapped around to a negative number, and a negative maximum meant no size limit at all: the check meant to limit uploads was off.
+- **File names in upload validation messages lose invisible format characters**, as `storage` already does when it stores them: a right-to-left override made `evil‮gnp.exe` read `evilexe.png` in the message.
+
 ## [0.20.0] - 2026-11-29
 
 ### Breaking changes

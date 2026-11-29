@@ -4,12 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"mime/multipart"
 	"net/http"
 	"reflect"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // DefaultMaxMultipartBytes is the default limit for a whole multipart/form-data
@@ -40,6 +42,18 @@ func formName(f reflect.StructField) string {
 
 func isFileType(t reflect.Type) bool { return t == fileHeaderPtrType || t == fileHeaderSliceType }
 
+// formFillable reports whether bindForm can fill a field of type t: what a
+// parameter can hold, or a slice (or pointer to a slice) of it.
+func formFillable(t reflect.Type) bool {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t.Kind() == reflect.Slice && t.Elem().Kind() != reflect.Uint8 && !isTextType(t) {
+		return paramFillable(t.Elem(), false)
+	}
+	return paramFillable(t, false)
+}
+
 // hasForm reports whether any field of the input is bound from a form.
 func (i *inputInfo) hasForm() bool { return len(i.forms) > 0 }
 
@@ -67,7 +81,9 @@ func parseSize(s string) (int64, error) {
 		}
 	}
 	n, err := strconv.ParseInt(s, 10, 64)
-	if err != nil || n < 0 {
+	if err != nil || n < 0 || n > math.MaxInt64/mult {
+		// Too large for an int64 would wrap around to a negative size,
+		// which means no limit at all.
 		return 0, fmt.Errorf("invalid size")
 	}
 	return n * mult, nil
@@ -81,6 +97,9 @@ func checkFormTags(t reflect.Type, f reflect.StructField) {
 	}
 	if src, _ := paramSource(f); src != "" {
 		panic(fmt.Sprintf("aemeath: field %s.%s has both `form` and `%s` tags", t.Name(), f.Name, src))
+	}
+	if !isFileType(f.Type) && !formFillable(f.Type) {
+		panic(fmt.Sprintf("aemeath: field %s.%s is a %s, which a form field cannot fill; use a string, number or bool, a type with UnmarshalText (time.Time), a pointer or slice of them, or *multipart.FileHeader for a file", t.Name(), f.Name, f.Type))
 	}
 	if ms := f.Tag.Get("maxsize"); ms != "" {
 		if !isFileType(f.Type) {
@@ -252,10 +271,13 @@ func acceptsType(accept []string, got string) bool {
 	return false
 }
 
-// safeName strips control characters so a file name cannot forge log or error text.
+// safeName strips control characters and invisible format characters (a
+// right-to-left override, a zero-width space) so a file name cannot forge log
+// or error text, nor read as another name ("evil\u202Egnp.exe" shows as
+// "evilexe.png").
 func safeName(s string) string {
 	return strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
 			return -1
 		}
 		return r

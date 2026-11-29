@@ -234,7 +234,20 @@ func acceptsGzip(r *http.Request) bool {
 	for _, part := range strings.Split(r.Header.Get("Accept-Encoding"), ",") {
 		name, params, _ := strings.Cut(strings.TrimSpace(part), ";")
 		if strings.EqualFold(strings.TrimSpace(name), "gzip") {
-			return !strings.Contains(strings.ReplaceAll(params, " ", ""), "q=0")
+			return !zeroQuality(params)
+		}
+	}
+	return false
+}
+
+// zeroQuality reports whether the parameters of an Accept-Encoding entry
+// refuse it: q=0, q=0.0, q=0.00 or q=0.000. Any other q (0.8, 0.001) accepts.
+func zeroQuality(params string) bool {
+	for _, p := range strings.Split(params, ";") {
+		k, v, _ := strings.Cut(strings.TrimSpace(p), "=")
+		if strings.EqualFold(strings.TrimSpace(k), "q") {
+			v = strings.TrimSpace(v)
+			return v == "0" || (strings.HasPrefix(v, "0.") && strings.Trim(v[2:], "0") == "")
 		}
 	}
 	return false
@@ -251,6 +264,12 @@ type gzipWriter struct {
 }
 
 func (w *gzipWriter) WriteHeader(code int) {
+	if code < 200 && code != http.StatusSwitchingProtocols {
+		// An informational status (103 Early Hints) goes out at once; the
+		// final one comes later and decides the compression.
+		w.ResponseWriter.WriteHeader(code)
+		return
+	}
 	if w.status == 0 {
 		w.status = code
 	}
@@ -286,6 +305,13 @@ func (w *gzipWriter) decide(allowCompress bool) error {
 	if w.compress {
 		h.Set("Content-Encoding", "gzip")
 		h.Del("Content-Length")
+		// A range of the compressed bytes cannot be served (a Range request
+		// gets the uncompressed ones), so do not offer ranges; and a strong
+		// ETag names the uncompressed bytes, so it becomes weak.
+		h.Del("Accept-Ranges")
+		if et := h.Get("ETag"); et != "" && !strings.HasPrefix(et, "W/") {
+			h.Set("ETag", "W/"+et)
+		}
 		w.gz = gzipPool.Get().(*gzip.Writer)
 		w.gz.Reset(w.ResponseWriter)
 	}
