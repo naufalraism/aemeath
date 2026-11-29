@@ -31,6 +31,7 @@ All notable changes to this project are documented here.
 - **OpenAPI, Zod and the TypeScript doc comments state large-integer bounds exactly**, as the server has checked them since v0.21.0: `max=9007199254740993` was documented as `9007199254740992`, and an `oneof` of large ids listed neighbouring numbers.
 - **OpenAPI and the TypeScript doc comments show the tightest of several bounds on one side.** The last rule won: `gt=5,min=3` was documented as "more than 3" while the server refuses everything up to 5, and `len=5,min=3` as "3 to 5 characters" for a field that must have exactly 5.
 - **`schemas.ts` compiles when `oneof` is combined with other rules**, and lists what the server accepts. `oneof=a bbbbbb,max=5` produced `z.enum([...]).max(5)` (a Zod enum has no `max`), rules written before `oneof` were dropped, and the client, Zod and OpenAPI listed values the other rules refuse. All three now list only the `oneof` values that pass every rule of the field.
+- **A Go type named like a TypeScript global no longer breaks `client.ts` and `schemas.ts`.** A type called `Record` became `export interface Record`, which shadows TypeScript's `Record<K, V>` that the generated code uses for maps ("Type Record is not generic"), and likewise `Blob`, `Promise`, `Array`, `Error` and others. Such types are now numbered (`Record2`), as two Go types with the same name already were.
 
 ### Changed
 
