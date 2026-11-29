@@ -207,6 +207,7 @@ func (g *Group) target(path string, opts []RouteOption) (*App, string, []RouteOp
 // group's middlewares and options apply.
 func Route[In, Out any](r Router, method, path string, fn func(*Ctx, In) (Out, error), opts ...RouteOption) Endpoint[In, Out] {
 	a, full, merged := r.target(path, opts)
+	checkMethod(method, full)
 	cfg := newRouteConfig(merged)
 	if cfg.status < 200 || cfg.status > 599 {
 		panic(fmt.Sprintf("aemeath: %s %s: Status(%d) is not a status a successful response can have; use 200 to 599", method, full, cfg.status))

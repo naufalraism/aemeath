@@ -262,6 +262,7 @@ func (a *App) wrap(h HandlerFunc) HandlerFunc {
 
 // Handle registers a plain route (no automatic JSON binding).
 func (a *App) Handle(method, path string, h HandlerFunc) {
+	checkMethod(method, path)
 	var once sync.Once
 	var wrapped HandlerFunc
 	a.mux.HandleFunc(method+" "+path, func(w http.ResponseWriter, r *http.Request) {
@@ -271,6 +272,20 @@ func (a *App) Handle(method, path string, h HandlerFunc) {
 			a.writeError(c, err)
 		}
 	})
+}
+
+// checkMethod refuses a method no client sends. Methods are case-sensitive,
+// so a route registered as "get" never matched a GET request (405).
+func checkMethod(method, path string) {
+	ok := method != ""
+	for _, r := range method {
+		if (r < 'A' || r > 'Z') && r != '-' {
+			ok = false
+		}
+	}
+	if !ok {
+		panic(fmt.Sprintf("aemeath: route %q: method %q is not an HTTP method; methods are uppercase (GET, POST, ...)", path, method))
+	}
 }
 
 // probeWriter captures the status code and headers that the standard
