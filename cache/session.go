@@ -51,6 +51,16 @@ func (s *SessionStore) Save(ctx context.Context, id string, data map[string]any,
 	return s.client.Set(ctx, s.prefix+id, raw, ttl).Err()
 }
 
+// Update implements session.Updater with SET ... XX: it saves only a
+// session that is still stored, in one command.
+func (s *SessionStore) Update(ctx context.Context, id string, data map[string]any, ttl time.Duration) (bool, error) {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return false, err
+	}
+	return s.client.SetXX(ctx, s.prefix+id, raw, ttl).Result()
+}
+
 // Delete implements session.Store.
 func (s *SessionStore) Delete(ctx context.Context, id string) error {
 	return s.client.Del(ctx, s.prefix+id).Err()

@@ -23,3 +23,7 @@ func TestMemoryStoreConcurrentRequests(t *testing.T) {
 func TestMemoryStoreValueTypes(t *testing.T) {
 	storetest.RunValueTypes(t, func(*testing.T) session.Store { return session.NewMemoryStore() })
 }
+
+func TestMemoryStoreEndedSessionStaysEnded(t *testing.T) {
+	storetest.RunEndedSessionStaysEnded(t, func(*testing.T) session.Store { return session.NewMemoryStore() })
+}

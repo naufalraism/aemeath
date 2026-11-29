@@ -29,6 +29,18 @@ type Store interface {
 	Delete(ctx context.Context, id string) error
 }
 
+// Updater is an optional Store method. When the store has it, the session
+// middleware saves the changes of a session it loaded with Update, so that
+// a logout or Renew landing between its reload and its save cannot be undone:
+// without it the session comes back, and an old cookie works again.
+// MemoryStore and cache.SessionStore implement it.
+type Updater interface {
+	// Update stores data under id like Save, but only if id is still
+	// stored (not deleted and not expired), checked and written in one
+	// step. It reports whether it stored anything.
+	Update(ctx context.Context, id string, data map[string]any, ttl time.Duration) (bool, error)
+}
+
 // Config configures Middleware.
 type Config struct {
 	Store Store
@@ -299,6 +311,17 @@ func (s *Session) commit(c *aemeath.Ctx) error {
 	ttl := s.cfg.TTL
 	if s.ttl > 0 {
 		ttl = s.ttl
+	}
+	if u, ok := s.cfg.Store.(Updater); ok && s.loaded && !s.renewed {
+		stored, err := u.Update(ctx, s.id, s.data, ttl)
+		if err != nil {
+			c.Logger().Error("aemeath/session: saving the session failed", "error", err)
+			return err
+		}
+		if stored {
+			http.SetCookie(c.W, s.cookie(s.id, int(ttl.Seconds())))
+		}
+		return nil // not stored: ended meanwhile (logout, Renew, expiry)
 	}
 	if err := s.cfg.Store.Save(ctx, s.id, s.data, ttl); err != nil {
 		if errors.Is(err, ErrStoreFull) {
@@ -577,6 +600,22 @@ func (s *MemoryStore) Save(_ context.Context, id string, d map[string]any, ttl t
 	}
 	s.m[id] = entry{data: raw, expires: now.Add(ttl)}
 	return nil
+}
+
+// Update implements Updater: it saves only a session that is still stored.
+func (s *MemoryStore) Update(_ context.Context, id string, d map[string]any, ttl time.Duration) (bool, error) {
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return false, fmt.Errorf("session: a value cannot be stored: %w", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	if e, ok := s.m[id]; !ok || !e.expires.After(now) {
+		return false, nil
+	}
+	s.m[id] = entry{data: raw, expires: now.Add(ttl)}
+	return true, nil
 }
 
 func (s *MemoryStore) Delete(_ context.Context, id string) error {
