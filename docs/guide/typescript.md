@@ -7,6 +7,23 @@ app.WriteTypeScript("web/src/api")   // or write the files to disk
 
 `admin.EnableClient()` on a group serves the same files under the group's prefix, behind its middlewares (see [API docs in production](./auth.md#api-docs-in-production)).
 
+## Which file for which frontend
+
+| File | Imports | Works with |
+| :--- | :--- | :--- |
+| `client.ts` | nothing (the platform's `fetch`) | any TypeScript or JavaScript code: React, Vue, Svelte, Angular, Solid, plain JS, Node 18+, Deno, Bun, React Native |
+| `schemas.ts` | `zod` | the same; any form library that takes a Zod schema |
+| `hooks.ts` | `@tanstack/react-query` | React and React Native only |
+
+So with Vue or Svelte, use `client.ts` (and `schemas.ts` for forms) and leave `hooks.ts` out.
+
+For a client in another language (a Flutter, Kotlin or Swift app, another backend), generate it from `/openapi.json` with [OpenAPI Generator](https://openapi-generator.tech), which reads OpenAPI 3.0.3:
+
+```bash
+npx @openapitools/openapi-generator-cli generate -i http://localhost:3000/openapi.json -g dart-dio -o client   # Flutter
+# -g kotlin (Android), -g swift5 (iOS), and many more
+```
+
 ## With the CLI
 
 ```bash
@@ -66,7 +83,9 @@ On a 64-bit server `int` and `uint` are 64 bits too, and the same limit applies,
 If a field can hold values that large, send it as a string:
 
 ```go
-ID uint64 `json:"id,string"`
+type Order struct {
+	ID uint64 `json:"id,string"`
+}
 ```
 
 The client, the Zod schemas and OpenAPI then type it as a string.

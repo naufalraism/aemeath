@@ -44,9 +44,11 @@ Open `http://localhost:3000/hello` in your browser.
 
 ## Configuration and secrets
 
-Aemeath does not read `.env` files and does not decide how you configure your app. Your `main.go` reads environment variables with `os.Getenv`, and you choose how they get there.
+The framework does not read `.env` files and does not decide how you configure your app. Your `main.go` reads environment variables with `os.Getenv`, and you choose how they get there.
 
-During development, a `.env` file plus the small [`godotenv`](https://github.com/joho/godotenv) package is the usual choice:
+During development, a `.env` file is the usual choice. The [Aemeath CLI](/cli/overview) reads it for you: `aemeath dev` and `aemeath ts` (v0.7.0 and later) pass the variables of `.env` in the project folder to your program, and a variable already set in your shell wins. Projects made with `aemeath new` ship a `.env.example` to copy.
+
+Without the CLI (`go run .`, your IDE's debugger), load it with the small [`godotenv`](https://github.com/joho/godotenv) package:
 
 ```bash
 go get github.com/joho/godotenv

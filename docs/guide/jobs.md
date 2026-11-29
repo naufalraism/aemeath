@@ -60,7 +60,9 @@ Go cannot stop a function from outside, so the limit only frees the worker when 
 ## Periodic jobs
 
 ```go
-runner.Every(time.Hour, &CleanupExpiredSessions{})
+if err := runner.Every(time.Hour, &CleanupExpiredSessions{}); err != nil {
+	log.Fatal(err) // jobs.ErrClosed: the runner has stopped
+}
 ```
 
 The first run is one interval from now. If the previous run has not finished when the next tick arrives, that tick is skipped, so a slow job never piles up behind itself.

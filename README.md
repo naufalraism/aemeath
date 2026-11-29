@@ -42,18 +42,18 @@ Aemeath adds typed binding and validation on top of `net/http` for a small fixed
 
 ### Under load
 
-Requests per second as a share of plain `net/http` (higher is better), with the p99 latency. Median of three 30-second runs, 0 errors in about 21 million requests. `POST /users` validates a name (3 to 50 characters) and an email.
+Requests per second as a share of plain `net/http` (higher is better), with the p99 latency. Median of three 30-second runs, 0 errors in about 20 million requests. `POST /users` validates a name (3 to 50 characters) and an email.
 
 | Route | Connections | `net/http` | **Aemeath** | Gin |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET /hello` | 50 | 61,122 req/s · p99 3.8 ms | **96% · p99 4.0 ms** | 99% · p99 3.8 ms |
-| `GET /hello` | 200 | 69,378 req/s · p99 11.9 ms | **97% · p99 12.3 ms** | 100% · p99 11.6 ms |
-| `POST /users` | 50 | 50,677 req/s · p99 4.6 ms | **99% · p99 4.7 ms** | 100% · p99 4.5 ms |
-| `POST /users` | 200 | 58,854 req/s · p99 14.0 ms | **96% · p99 15.6 ms** | 95% · p99 17.5 ms |
+| `GET /hello` | 50 | 56,573 req/s · p99 4.1 ms | **97% · p99 4.3 ms** | 100% · p99 4.0 ms |
+| `GET /hello` | 200 | 65,074 req/s · p99 12.2 ms | **96% · p99 13.0 ms** | 99% · p99 12.4 ms |
+| `POST /users` | 50 | 47,446 req/s · p99 5.0 ms | **98% · p99 5.0 ms** | 98% · p99 5.0 ms |
+| `POST /users` | 200 | 53,463 req/s · p99 15.6 ms | **98% · p99 16.4 ms** | 98% · p99 18.6 ms |
 
-**Stress test** (50 up to 1,600 connections, one 15-second run each): throughput stops growing at about 200 connections (around 68,000 to 71,000 req/s for `GET /hello` and 58,000 to 61,000 for `POST /users`), after which latency grows instead, for all three servers. None of them returned a single error up to 1,600 connections; memory grew to about 100 MiB (Aemeath 132 MiB on the last `POST` step, a single run). Under heavy `POST` load Aemeath's p99 stayed between `net/http` and Gin (68 ms against 61 ms and 85 ms at 1,600 connections).
+**Stress test** (50 up to 1,600 connections, one 15-second run each): throughput stops growing at 200 to 400 connections (around 63,000 to 66,000 req/s for `GET /hello` and 51,000 to 55,000 for `POST /users`), after which latency grows instead, for all three servers. None of them returned a single error in about 31 million requests; memory grew to about 100 MiB at 1,600 connections for all three (Aemeath 103 MiB). Under heavy `POST` load Aemeath's p99 stayed between `net/http` and Gin up to 800 connections (52.6 ms against 45.6 and 56.3 ms) and matched Gin at 1,600 (78.9 against 78.4 ms; `net/http` 71.1 ms). For `GET /hello` at 1,600 connections its p99 was the highest of the three (56.6 ms against 49.3 and 50.7 ms), in a single run.
 
-Measured on 23 November 2026 with Aemeath v0.4.2, Go 1.27 on Windows, Intel i7-10750H (12 threads). The servers and the load generator share that machine, so the absolute numbers are lower than on a real server; the comparison is what matters. Reproduce with `cd benchmarks && go run ./load all` (stress: `go run ./load all -c 50,100,200,400,800,1600 -d 15s -runs 1`).
+Measured on 29 November 2026 with Aemeath v0.18.0, Go 1.27.4 on Windows, Intel i7-10750H (12 threads), on mains power. Every row runs on a server process of its own, so its memory is that row's peak. The servers and the load generator share that machine, so the absolute numbers are lower than on a real server; the comparison is what matters. Reproduce with `cd benchmarks && go run ./load all` (stress: `go run ./load all -c 50,100,200,400,800,1600 -d 15s -runs 1`).
 
 ### Microbenchmark
 
@@ -61,13 +61,13 @@ Measured on 23 November 2026 with Aemeath v0.4.2, Go 1.27 on Windows, Intel i7-1
 
 | Framework | Time (ns/op) | Memory (B/op) | Allocations |
 | :--- | :--- | :--- | :--- |
-| `net/http` (baseline) | 1,126 | 1,040 B | 10 |
-| **Aemeath** | **2,120** | **1,152 B** | **13** |
-| Gin | 2,280 | 1,433 B | 16 |
+| `net/http` (baseline) | 1,210 | 1,040 B | 10 |
+| **Aemeath** | **1,880** | **1,153 B** | **12** |
+| Gin | 2,180 | 1,433 B | 16 |
 
-That table is one run of `go test -bench . -benchmem -count 5 -benchtime 2s` (median of five) on an Intel i7-10750H on Windows with Go 1.27, against the release of Aemeath current at the time. It is useful for the order of magnitude and for the comparison with Gin, and for nothing more: times vary by machine and Go version, and a microbenchmark says nothing about real-world throughput, where your handlers and database dominate.
+That table is the median of ten runs of `go test -run '^$' -bench 'NetHTTP|Gin|Aemeath' -benchmem -count 10 -benchtime 2s` on 29 November 2026, with Aemeath v0.18.0 and Go 1.27.4 on the same i7-10750H, on mains power. On battery power the same laptop gave times four to five times higher for all three, so only compare numbers from one run: here Aemeath takes about 1.55 times as long as `net/http` and 0.86 times as long as Gin. A microbenchmark says nothing about real-world throughput, where your handlers and database dominate.
 
-Allocation counts do not depend on the machine (they do depend on the Go version), so they are the part worth watching, and they have grown since that run. On the current code with Go 1.27, measured with the commands below:
+Allocation counts do not depend on the machine (they do depend on the Go version), so they are the part worth watching. The framework's own benchmarks, which also count building the test request, on the current code with Go 1.27:
 
 | Route | Allocations | Memory |
 | :--- | :--- | :--- |
@@ -133,7 +133,7 @@ type HelloOut struct {
 
 func main() {
 	app := aemeath.New()
-	app.Use(aemeath.Logger(), aemeath.Recover(), aemeath.CORS())
+	app.Use(aemeath.Logger(), aemeath.Recover())
 
 	aemeath.GET(app, "/hello/{name}", func(c *aemeath.Ctx, in HelloIn) (HelloOut, error) {
 		greeting := "Hello"
@@ -266,18 +266,20 @@ app.Use(
 	aemeath.RequestID(),
 	aemeath.Logger(),          // outside Recover, so it logs the final status (a recovered panic shows as 500)
 	aemeath.Recover(),
-	aemeath.CORS(),
 	aemeath.Gzip(),
 	aemeath.MaxBodySize(2<<20),
 )
+
+// Only when a frontend on another origin calls this API, and only for it:
+app.Use(aemeath.CORS(aemeath.CORSConfig{AllowOrigins: []string{"https://app.example.com"}}))
 ```
 
 | Middleware | What it does |
 | :--- | :--- |
-| `Logger()` / `SlogLogger(l)` | access log, one structured record per request (method, path, status, duration_ms, request_id), to the app's logger (`app.SetLogger`) / to `l`, for example a file of its own; keeps `http.Flusher`/`Hijacker` working |
+| `Logger()` / `SlogLogger(l)` | access log, one structured record per request (method, path without the query string, status, duration_ms, remote address, request_id; never bodies, headers or cookies, see [What Aemeath logs](docs/guide/observability.md#what-aemeath-logs)), to the app's logger (`app.SetLogger`) / to `l`, for example a file of its own; keeps `http.Flusher`/`Hijacker` working |
 | `Recover()` | recovers panics, logs the stack, answers `500` |
 | `RequestID()` | reads a safe `X-Request-Id` or makes one; echoed in the response and the logs |
-| `CORS(cfg...)` | CORS headers and preflight; `CORS()` allows any origin without credentials. One `CORSConfig` at most; an empty `AllowOrigins`, or credentials with the `*` origin, panics at startup |
+| `CORS(cfg...)` | CORS headers and preflight. Not needed when the pages come from the same origin (or a dev server's proxy); otherwise list the origins in `CORSConfig.AllowOrigins`. `CORS()` allows any origin without credentials, which on an internal network lets any page a visitor opens read the API. One `CORSConfig` at most; an empty `AllowOrigins`, or credentials with the `*` origin, panics at startup |
 | `SecurityHeaders()` | `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, HSTS (only over TLS) |
 | `Gzip(min...)` | compresses JSON/text for clients that accept it; leaves streams, tiny bodies and WebSockets alone. Keep it off pages that hold a secret next to what a visitor typed ([BREACH](docs/guide/auth.md#compression-and-secrets-breach)) |
 | `Timeout(d)` | deadline on `c.Context()`; `504` when a handler that honors the context runs out |
@@ -386,7 +388,9 @@ if err := jobs.From(c).Enqueue(&SendWelcomeEmail{To: user.Email}); err != nil { 
 	return err // jobs.ErrQueueFull when there is no room
 }
 
-runner.Every(time.Hour, &CleanupExpiredSessions{})  // skipped while the previous run is unfinished
+if err := runner.Every(time.Hour, &CleanupExpiredSessions{}); err != nil { // a tick is skipped while the previous run is unfinished
+	log.Fatal(err) // jobs.ErrClosed: the runner has stopped
+}
 ```
 
 A job that returns an error or panics is retried (3 attempts by default); the final failure is logged with `slog`. **The queue is in memory**: jobs that are waiting when the process crashes are lost, so use a durable queue for work that must never be lost. `aemeath generate job SendEmail` creates the job and registers the runner in `main.go`.
@@ -517,7 +521,7 @@ go test -run '^$' -fuzz '^FuzzBind$' -fuzztime 30s .   # fuzz the request binder
 
 ## 🤝 Contributing & security
 
-> **Security status:** Aemeath has not been independently audited. It is tested (including race, fuzz and static analysis in CI) and built to be secure by default, but you remain responsible for how you configure and deploy your app. Report problems privately, see [SECURITY.md](SECURITY.md).
+> **Security status:** Aemeath has not been independently audited. It is tested (including race, fuzz, static analysis and `govulncheck` in CI) and built to be secure by default, but you remain responsible for how you configure and deploy your app. Report problems privately, see [SECURITY.md](SECURITY.md).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). For an honest comparison with Huma, Fuego, Gin and others, see [docs/guide/comparison.md](docs/guide/comparison.md).
 

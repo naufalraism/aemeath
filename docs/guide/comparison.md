@@ -1,10 +1,10 @@
 # How Aemeath compares
 
-*Last checked October 2026 from each project's public documentation. Projects change quickly: verify before you decide, and tell us if something here is out of date.*
+*Last checked November 2026 from each project's public documentation. Projects change quickly: verify before you decide, and tell us if something here is out of date.*
 
 ## The short version
 
-- Pick **Huma** if you want the most mature, router-agnostic way to build an OpenAPI-first Go API, with RFC 9457 errors and content negotiation (JSON, CBOR).
+- Pick **Huma** if you want the most mature, router-agnostic way to build an OpenAPI-first Go API, with RFC 9457 errors and content negotiation (JSON, and CBOR as an option).
 - Pick **Fuego** if you like a NestJS-style API on `net/http`, `go-playground/validator`'s large rule set, or an adapter for an existing Gin/Echo server.
 - Pick **Gin / Echo / Fiber / chi** if you want a router and nothing else, or the largest ecosystem of middleware.
 - Pick **Aemeath** if your frontend is TypeScript and you want the validation rules, types, schemas and hooks to come from one Go struct, with a core that depends on nothing but the standard library.
@@ -21,7 +21,7 @@
 | Zod schemas, React Query hooks | built-in, same rules as the server | not built-in as far as we know | not built-in as far as we know | no |
 | Background jobs, metrics, tracing | built-in packages (`jobs`, `metrics`, `tracing`) | no | no | third-party |
 | Errors | `{"error", "errors"[]}` (replaceable) | RFC 9457 `problem+json` | JSON | your choice |
-| Content negotiation | JSON only | JSON, CBOR | JSON, XML, ... | your choice |
+| Content negotiation | JSON only | JSON, CBOR (by importing its `cbor` package) | JSON, XML, ... | your choice |
 | In-process test client | `aetest` | `humatest` | via `httptest` | via `httptest` |
 | Third-party deps in the core | none | few | `go-playground/validator` and others | varies |
 | Maturity | pre-1.0, single maintainer | mature, widely used | established | very mature |

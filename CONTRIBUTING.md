@@ -16,10 +16,20 @@ You need the Go version in `go.mod`. To check the generated TypeScript you also 
 
 - **The core package (`github.com/naufalraism/aemeath`) must not import third-party modules.** A feature that needs one belongs in its own sub-package (like `jwt`, `db`, `cache`).
 - Every behavior change comes with a test. A bug fix comes with a test that fails without the fix.
-- Run `gofmt -l .` (it must print nothing), `go vet ./...` and `go test -race ./...`.
+- Run `gofmt -l .` (it must print nothing), `go vet ./...`, `go test -race ./...` and [golangci-lint](https://golangci-lint.run) (`golangci-lint run`). CI also runs `govulncheck ./...`, fuzzing, the PostgreSQL and MySQL tests, and the tests of the load tool (`cd benchmarks && go test ./load`).
 - Add an entry under **Unreleased** in `CHANGELOG.md`, and mark breaking changes clearly.
 - Keep comments, messages and docs in English.
 - Misusing the API (an invalid `validate` rule, a `required` scalar without a pointer) should `panic` at startup with a clear message, never fail silently at runtime.
+
+## Red, then green
+
+A test that has never failed proves nothing: it may not reach the code it is meant to check. So every fix and every new rule is shown both ways:
+
+1. **Red.** Write the test first and run it against the code as it is. It must fail, and for the reason you expect (read the message).
+2. **Green.** Make the change. The test passes, and so does everything else.
+3. **Break it on purpose** (a mutation). Undo one part of your change at a time, or turn a condition around, and run the test again: it must fail each time. A test that still passes is too weak; make it stricter. A mutation that does not compile proves nothing, so write it in a form that does.
+
+Mention in the pull request what the test said when it was red, and which mutations you tried.
 
 ## Where things live
 
@@ -28,9 +38,16 @@ You need the Go version in `go.mod`. To check the generated TypeScript you also 
 | `route.go`, `validate.go`, `fields.go` | typed routes, input binding, the validation engine |
 | `openapi.go`, `typescript.go`, `zod.go` | the generators; they must stay in agreement with the server's rules |
 | `ops.go`, `middleware.go`, `cors.go`, `ratelimit.go`, ... | middleware and operations |
-| `jwt/`, `ws/`, `db/`, `cache/`, `mailer/`, `oauth2/` | plugins, one package each |
+| `jwt/`, `session/`, `csrf/`, `oidc/`, `oauth2/` | authentication, one package each |
+| `db/` (`db/sqlite`, `db/postgres`, `db/mysql`), `cache/`, `mailer/`, `storage/` | data plugins |
+| `metrics/`, `tracing/`, `jobs/`, `ws/` | operations and realtime |
 | `aetest/` | in-process test client |
+| `internal/docclaims` | tests for what the README and the docs claim, and a build of every Go example in them |
+| `internal/depcheck` | which packages may depend on what |
+| `internal/hostile`, `internal/securityaudit*`, `internal/streamtest` | the server under attack, slow clients, streams |
+| `examples/` | runnable programs; `examples/tscheck` checks the generated TypeScript |
 | `benchmarks/` | comparison with other frameworks (separate module) |
+| `docs/` | the documentation site (VitePress) |
 
 ## Changing a generator
 

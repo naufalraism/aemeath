@@ -168,3 +168,7 @@ jobs:
     - name: Vet
       working-directory: benchmarks
       run: go vet ./...
+
+    - name: Test the load tool
+      working-directory: benchmarks
+      run: go test -count=1 ./load

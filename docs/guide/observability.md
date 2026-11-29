@@ -28,6 +28,29 @@ c.Logger().Info("payment accepted", "order", in.ID, "amount", in.Amount)
 
 A tracer registered with `RegisterPlugin` logs through the app's logger too; `tracing.Config{Logger: ...}` sets one for a tracer used only as middleware. `SlogLogger(l)` writes the same access log to another logger, for example a file of its own.
 
+### What Aemeath logs
+
+So you know what ends up in your log files and in the log service you ship them to:
+
+| Source | When | Fields |
+| :--- | :--- | :--- |
+| `Logger()` / `SlogLogger(l)` (access log) | every request | `method`, `path` (without the query string), `status`, `duration_ms`, `remote` (the client address; behind a proxy, what `RealIP` restored), `request_id`. Level `ERROR` for 5xx, `WARN` for 4xx, `INFO` otherwise |
+| the error responder | a handler returns an error that is not an `*aemeath.HTTPError` (a `500`) | `method`, `path`, `request_id` and the error's text |
+| `Recover()` | a handler panics | the panic value and the stack trace |
+| `aemeath/jobs` | a job fails, is retried or dropped | the job's Go type, the attempt and the error's text |
+| `aemeath/session`, readiness checks, shutdown hooks | the store or a check fails | the error's text (and the check's name) |
+| the server | start, stop signal, shutdown | the address and the signal |
+| `aemeath/db` (GORM, to stderr) | a statement fails or takes over 200 ms | the SQL **with placeholders** (`$1`, `?`), never its values |
+
+Never logged by Aemeath: the query string, request and response bodies, headers (so neither `Authorization` nor cookies), form fields and uploaded files. Tracing records `url.path` only, for the same reason.
+
+What you can still leak, and how not to:
+
+- **A secret in the path** is logged with it, here and by every proxy on the way: `/reset/{token}` puts the token in the access log. Send tokens in a `POST` body (or a header) instead, and keep paths to ids that are not secret.
+- **An error's text** is logged as it is. `fmt.Errorf("login failed for %s with %s", email, password)` writes both; name what failed, not the data.
+- **A panic** logs its value: `panic(user)` prints the whole struct. Panic with a message, not with data.
+- Your own `c.Logger().Info(...)` calls log what you give them.
+
 ## Metrics (Prometheus)
 
 ```go

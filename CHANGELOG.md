@@ -4,6 +4,32 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-11-29
+
+### Security
+
+- **The database log no longer contains the values of a statement.** GORM logs failed and slow statements; with the values filled in, a sign-up with an e-mail address already taken wrote that address and the new password hash to stderr (reproduced against PostgreSQL). The SQL is now logged with its placeholders only (`VALUES ($1,$2)`). Apps that pass their own GORM configuration with `db.WithConfig` are not affected.
+
+### Fixed
+
+- **`benchmarks/load`: every row is measured on a server process of its own.** The tool used one process per server for all its rows, and the memory it reports (the runtime's `Sys`) never shrinks, so every `POST /users` row showed the peak of `GET /hello` at the highest number of connections (103 MiB at 50 connections in the November stress test). Each row now starts its own server on a free port, measures it and stops it; reproduced with `-c 50,800`, `POST /users` at 50 connections went from 46.0 to 16.8 MiB for `net/http` and from 41.9 to 12.6 MiB for Aemeath.
+
+### Changed
+
+- **Every Go example in the README and the docs is compiled by a test** (`internal/docclaims`), against the current API, so an example cannot keep a renamed or removed name. Fragments may use `app`, `c`, `ctx` and names you supply (`User`, `handler`); a wrong Aemeath name, field or argument fails the test. It found three examples that did not compile, now fixed: `session.Middleware(/* ... */)` in the CSRF section, the `ping` method of the plugin example, and the `json:"id,string"` field of the large-integer section.
+- **The README Quick Start, the middleware example and `examples/basic` no longer call `aemeath.CORS()`**, which lets every origin read the answers; the CLI stopped generating it in v0.7.0. The middleware example shows CORS for one named origin, the middleware table says when CORS is not needed, and `examples/basic` puts `Logger` outside `Recover`, as the README advises. A test fails when an example enables CORS for every origin.
+- **The `Every` examples in the README and the jobs guide check its error** (`jobs.ErrClosed` once the runner has stopped) instead of dropping it. A test fails when a docs example drops it again.
+- **Getting Started explains who reads `.env`:** not the framework, but `aemeath dev` and `aemeath ts` from CLI v0.7.0 on; `godotenv` remains the way for `go run .` and debuggers. It used to say only that Aemeath does not read `.env`.
+- **New docs section "What Aemeath logs"** (Logging, metrics and tracing): every message Aemeath writes and its fields, what is never logged (query string, bodies, headers, cookies), and how secrets still leak (a token in the path, the text of an error, a panic value). The README's middleware table lists the `remote` field it left out. A test checks the access log's fields.
+- **The TypeScript guide says which file fits which frontend:** `client.ts` (no imports) and `schemas.ts` (Zod) work with Vue, Svelte, Angular, plain JS, Node and React Native; only `hooks.ts` is React. It also shows how to generate a Flutter, Kotlin or Swift client from `/openapi.json` with OpenAPI Generator. A test checks the imports of the generated files.
+- **New docs page "Mobile apps":** the three ways an app calls the API (React Native with the generated TypeScript files, Flutter/Kotlin/Swift with a client generated from `/openapi.json`, plain HTTP), logging in with `jwt` and a Bearer token, and why CSRF and CORS are browser matters: `csrf.Middleware` answers `403` to a client without a session, so register it on the browser's group only.
+- **CONTRIBUTING describes how changes are proven:** a test that fails first (red), then passes (green), then fails again when the change is undone or turned around on purpose (mutations). It also lists golangci-lint and the checks CI runs, and the "Where things live" table covers every package.
+- **The CLI page of the docs covers CLI v0.7.0:** the framework version in new projects and the check in `generate`, CORS off by default, the paged list route, the SQLite volume in Docker, `.env` in `dev` and `ts`, and how `ts` writes its files.
+- **Website:** the version badge no longer says v0.3.1 (it shows no version that can go stale); the example checks the error of `app.Listen` instead of `log.Fatal(app.Listen(...))`, which the README advises against; sessions renew their id at login with `Login`, not `Renew`; Google goes through `oidc` and `oauth2` is for OAuth2-only providers; the mailer requires TLS. A test compiles the website's example.
+- The plugins page lists `jobs` and `storage`, and SECURITY.md and the README name `govulncheck` among the checks CI runs.
+- **The comparison page was checked again** (November 2026): Huma still defaults to RFC 9457 errors and plugs into Chi, Gin, Fiber and the standard library, with CBOR added by importing a package; Fuego still validates with `go-playground/validator` and plugs into Gin and Echo. The page now says CBOR is optional in Huma.
+- **README and website: benchmark numbers for v0.18.0 on Go 1.27.4**, measured on 29 November 2026 on mains power, with every load-test row on a server of its own. Under load Aemeath serves 96 to 98% of `net/http`'s requests per second, on a par with Gin, with 0 errors in about 50 million requests across the load and stress tests; in the microbenchmark it takes 1,880 ns and 12 allocations against 1,210 ns for `net/http` and 2,180 ns for Gin. The old table (2,120 ns, 13 allocations) came from an older release. A new test (`TestWebsiteBenchmarkMatchesTheReadme`) keeps the website's bars, p99 latencies and version in step with the README.
+
 ## [0.17.0] - 2026-11-26
 
 ### Security
