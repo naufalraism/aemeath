@@ -35,14 +35,20 @@ import (
 
 // Config configures a Tracer.
 type Config struct {
-	ServiceName   string            // required; reported as service.name
-	Endpoint      string            // OTLP/HTTP traces URL, e.g. http://localhost:4318/v1/traces; empty = trace but do not export
-	Headers       map[string]string // for example an API key for a hosted backend
-	SampleRatio   float64           // 0..1 for new traces (default 1); incoming sampled decisions are honored unless IgnoreIncomingSampling
-	QueueSize     int               // max buffered spans (default 2048)
-	BatchSize     int               // spans per export request (default 256)
-	FlushInterval time.Duration     // default 5s
-	HTTPClient    *http.Client      // sends the exports; default: a client with a 5s timeout
+	ServiceName string            // required; reported as service.name
+	Endpoint    string            // OTLP/HTTP traces URL, e.g. http://localhost:4318/v1/traces; empty = trace but do not export
+	Headers     map[string]string // for example an API key for a hosted backend
+	// SampleRatio is the share of new traces that are recorded, above 0 and
+	// up to 1. 0 (the zero value) and any value outside that range mean the
+	// default, 1: every trace, so 0 does not turn sampling off; to record
+	// almost none, use a small ratio such as 0.001. A request that
+	// carries a traceparent follows the caller's decision instead, unless
+	// IgnoreIncomingSampling is set.
+	SampleRatio   float64
+	QueueSize     int           // max buffered spans (default 2048)
+	BatchSize     int           // spans per export request (default 256)
+	FlushInterval time.Duration // default 5s
+	HTTPClient    *http.Client  // sends the exports; default: a client with a 5s timeout
 	// IgnoreIncomingSampling makes the sampling decision here even when the
 	// request carries a traceparent: the trace still continues (same trace
 	// ID, the caller as parent), but its "sampled" flag is ignored. Set it on

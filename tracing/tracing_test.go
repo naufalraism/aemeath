@@ -283,3 +283,26 @@ func TestIgnoreIncomingSampling(t *testing.T) {
 		t.Errorf("span: %+v", got)
 	}
 }
+
+// SampleRatio 0 is the zero value, so it means the default (every trace),
+// as documented, not "sample nothing".
+func TestZeroSampleRatioMeansEveryTrace(t *testing.T) {
+	col := newCollector(t, 200)
+	tr := tracing.New(tracing.Config{ServiceName: "svc", Endpoint: col.srv.URL, SampleRatio: 0})
+	app := newApp(tr)
+	for range 20 {
+		get(app, "/users/1", nil)
+	}
+	if err := tr.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	server := 0
+	for _, s := range col.spans() {
+		if s["name"] == "GET /users/{id}" {
+			server++
+		}
+	}
+	if server != 20 {
+		t.Errorf("SampleRatio 0: %d of 20 requests traced, want all", server)
+	}
+}
