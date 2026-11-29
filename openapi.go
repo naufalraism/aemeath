@@ -1,6 +1,8 @@
 package aemeath
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -428,7 +430,11 @@ func (sb *schemaBuilder) annotate(schema map[string]any, f reflect.StructField, 
 		extras["description"] = d
 	}
 	if ex := f.Tag.Get("example"); ex != "" {
-		extras["example"] = exampleValue(f.Type, ex)
+		v, err := exampleValue(f, ex)
+		if err != nil {
+			v = ex
+		}
+		extras["example"] = v
 	}
 	if input {
 		rc := ruleConstraints(f)
@@ -450,26 +456,65 @@ func (sb *schemaBuilder) annotate(schema map[string]any, f reflect.StructField, 
 	return schema
 }
 
-func exampleValue(t reflect.Type, raw string) any {
+// exampleValue turns the `example` tag of f into the value /openapi.json
+// shows, with the type the field has on the wire: a `json:",string"` number
+// stays a string, an integer keeps every digit, a list or an object is
+// decoded from its JSON. It fails when raw is not a value of that type.
+func exampleValue(f reflect.StructField, raw string) (any, error) {
+	t := f.Type
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
-	switch classOf(t) {
-	case kindNumber:
-		if n, err := strconv.ParseFloat(raw, 64); err == nil {
-			if t.Kind() != reflect.Float32 && t.Kind() != reflect.Float64 && n == float64(int64(n)) {
-				return int64(n)
-			}
-			return n
+	if jsonQuoted(f) {
+		if _, err := scalarExample(t, raw); err != nil {
+			return nil, err
 		}
-	case kindOther:
-		if t.Kind() == reflect.Bool {
-			if b, err := strconv.ParseBool(raw); err == nil {
-				return b
-			}
-		}
+		return raw, nil
 	}
-	return raw
+	if isCustomJSON(t) || isTextType(t) {
+		return jsonExample(t, raw)
+	}
+	switch t.Kind() {
+	case reflect.String, reflect.Interface:
+		return raw, nil
+	case reflect.Slice, reflect.Array, reflect.Map, reflect.Struct:
+		return jsonExample(t, raw)
+	}
+	return scalarExample(t, raw)
+}
+
+// scalarExample parses a number or a boolean of kind t.Kind().
+func scalarExample(t reflect.Type, raw string) (any, error) {
+	switch t.Kind() {
+	case reflect.Bool:
+		return strconv.ParseBool(raw)
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return strconv.ParseInt(raw, 10, t.Bits())
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return strconv.ParseUint(raw, 10, t.Bits())
+	case reflect.Float32, reflect.Float64:
+		n, err := strconv.ParseFloat(raw, t.Bits())
+		if err == nil && (math.IsNaN(n) || math.IsInf(n, 0)) {
+			err = errors.New("JSON has no NaN or infinity")
+		}
+		return n, err
+	}
+	return raw, nil
+}
+
+// jsonExample decodes raw as the JSON of a t (a list, an object, a type with
+// its own JSON). A value JSON writes as a string (a time, []byte) may be
+// written without the quotes.
+func jsonExample(t reflect.Type, raw string) (any, error) {
+	quoted, _ := json.Marshal(raw)
+	if json.Unmarshal(quoted, reflect.New(t).Interface()) == nil {
+		return raw, nil
+	}
+	v := reflect.New(t)
+	if err := json.Unmarshal([]byte(raw), v.Interface()); err != nil {
+		return nil, err
+	}
+	return v.Elem().Interface(), nil
 }
 
 // ruleConstraints maps `validate` rules to OpenAPI schema keywords.

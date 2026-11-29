@@ -11,6 +11,7 @@ All notable changes to this project are documented here.
 ### Fixed
 
 - **Every `operationId` in `/openapi.json` is unique**, as OpenAPI requires. An `OperationID` used on two routes, or two paths with the same generated id (`/users/{id}` and `/users/by-id` both gave `getUsersById`), produced the same `operationId` twice, which client generators such as openapi-generator reject or resolve by dropping a method. The first route keeps its id and the next ones get a number (`getUsersById2`), as the functions of `client.ts` already did.
+- **The `example` of a field in `/openapi.json` has the type the field has on the wire.** A `json:",string"` number was shown as a number although it travels as a string, an `int64` example above 2^53 lost its last digits (`9007199254740993` became `…992`), and a list or an object (`example:"[1,2]"`) was shown as a string. Lists, objects and types with their own JSON are now decoded from the example's JSON.
 
 ## [0.18.0] - 2026-11-29
 
