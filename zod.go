@@ -14,8 +14,10 @@ import (
 // headers, body). The `validate` rules become Zod checks, so a form can be
 // validated in the browser with exactly the rules the server enforces.
 //
-// Note: `pattern` rules are Go (RE2) regular expressions and are passed to
-// JavaScript's RegExp unchanged; stick to the common syntax.
+// `pattern` rules are Go (RE2) regular expressions. They are translated to
+// JavaScript's RegExp syntax where the two differ (see jsRegexp); a pattern
+// with no faithful translation gets no Zod check, and the server still
+// enforces it.
 func (a *App) ZodSchemas() string {
 	g := newTSGen()
 	for _, s := range a.specs {
