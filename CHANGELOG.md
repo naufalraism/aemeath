@@ -13,6 +13,7 @@ All notable changes to this project are documented here.
 
 - **`metrics` refuses metric and label names Prometheus cannot read**, with a panic when the metric is created: `Counter("jobs total", ...)`, a label `user-id`, a label given twice, or a histogram label `le`. Such a name made Prometheus reject the whole `/metrics` response, so every metric was lost, not only the bad one.
 - **A `path` field must name a wildcard of its route**, or the route panics when it is registered: `path:"id"` on `/users/{userId}` was accepted, the field was always empty, and the OpenAPI document listed a path parameter the URL does not have. A wildcard in a group prefix counts.
+- **`oneof` refuses `Inf` and `NaN` among numbers** when the route is registered, as `min`, `max`, `gt` and `lt` already do. Neither can be written in JSON or in the TypeScript client.
 
 ### Added
 
@@ -25,6 +26,7 @@ All notable changes to this project are documented here.
 - **`tracing` records the final status after 103 Early Hints**, not the 103. 101 Switching Protocols (a WebSocket upgrade) is still recorded as 101.
 - **`metrics` counts requests whose handler panics.** With `Recover()` placed before the metrics middleware, a panic skipped the bookkeeping: the request was never counted and `http_requests_in_flight` stayed one higher for good, so in-flight alerts drifted. It is now recorded (as 500 when nothing was written yet) while the panic goes on to `Recover`.
 - **`tracing` exports the span of a request whose handler panics.** With `Recover()` placed before the tracing middleware, the span was never ended, so the failing request, the one most worth looking at, was missing from the trace. It is now exported as failed (status 500 when nothing was written yet) while the panic goes on to `Recover`.
+- **`client.ts` compiles with numeric `oneof` values written in any spelling.** They were copied as written: `oneof=007` produced the octal literal `007`, which TypeScript refuses, and `+5` is not a literal type. The union now holds plain decimals (`7 | 5`), and large integers exactly as validated.
 
 ### Changed
 

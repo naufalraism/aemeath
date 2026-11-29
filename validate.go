@@ -284,8 +284,8 @@ func parseRules(owner reflect.Type, f reflect.StructField) (required bool, rules
 			if class == kindNumber {
 				for _, s := range r.set {
 					n, err := strconv.ParseFloat(s, 64)
-					if err != nil {
-						fail("every value must be a number, got " + strconv.Quote(s))
+					if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
+						fail("every value must be a finite number, got " + strconv.Quote(s))
 					}
 					r.nums = append(r.nums, n)
 					r.exactSet = append(r.exactSet, exactRat(s, n))
@@ -398,6 +398,20 @@ func deref(v reflect.Value) reflect.Value {
 }
 
 func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
+
+// numText is a rule's number written as a plain decimal for the generated
+// code and documents: exact when the rule kept the exact value (a large
+// integer), whatever spelling the tag used ("007", "+5", "1e3").
+func numText(f float64, exact *big.Rat) string {
+	switch {
+	case exact == nil:
+		return num(f)
+	case exact.IsInt():
+		return exact.Num().String()
+	default: // a fraction from the tag, written with up to 30 decimal places
+		return strings.TrimRight(exact.FloatString(30), "0")
+	}
+}
 
 // check returns an error message, or "" when the value satisfies the rule.
 func (r rule) check(v reflect.Value) string {

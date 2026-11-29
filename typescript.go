@@ -509,7 +509,9 @@ func oneofUnion(f reflect.StructField) string {
 		}
 		var parts []string
 		if classOf(f.Type) == kindNumber && !jsonQuoted(f) {
-			parts = append(parts, r.set...)
+			for i, n := range r.nums {
+				parts = append(parts, numText(n, r.exactSet[i]))
+			}
 		} else {
 			for _, s := range r.set {
 				parts = append(parts, jsString(s))
