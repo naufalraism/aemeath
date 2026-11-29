@@ -8,6 +8,7 @@ All notable changes to this project are documented here.
 
 - **Made-up HTTP methods can no longer fill the `metrics` series limit.** Each method on an unmatched path got its own series, so about 2,000 requests with invented methods (`M1`, `M2`, ...) used up the limit, and from then on every new route, method or status was lumped into the `overflow` series: anyone could blind the request metrics. Unmatched requests with a non-standard method are now labelled `OTHER`; registered and standard methods keep their names.
 - **A logout can no longer be undone by a request finishing at the same moment.** The session middleware reloads a session just before saving it, so a slow request does not bring back a session that was ended meanwhile; but a logout that landed between that reload and the save was still undone, and the old cookie (perhaps a stolen one) kept working. `MemoryStore` and the Redis `cache.SessionStore` now save a loaded session only if it is still stored, in one step (Redis `SET ... XX`). Stores of your own can do the same by implementing the new optional `session.Updater` interface.
+- **`ws.Upgrade` on an HTTPS server refuses a page of the same host served over plain http.** Only the host was compared, so a page on `http://` (which anyone on its network can alter) could open a WebSocket with the user's cookies, a check `csrf` already made.
 
 ### Breaking changes
 
