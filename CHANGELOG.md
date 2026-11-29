@@ -25,6 +25,10 @@ All notable changes to this project are documented here.
 - **`metrics` counts requests whose handler panics.** With `Recover()` placed before the metrics middleware, a panic skipped the bookkeeping: the request was never counted and `http_requests_in_flight` stayed one higher for good, so in-flight alerts drifted. It is now recorded (as 500 when nothing was written yet) while the panic goes on to `Recover`.
 - **`tracing` exports the span of a request whose handler panics.** With `Recover()` placed before the tracing middleware, the span was never ended, so the failing request, the one most worth looking at, was missing from the trace. It is now exported as failed (status 500 when nothing was written yet) while the panic goes on to `Recover`.
 
+### Changed
+
+- **The session docs say when a session is saved**: when the response starts. A value set after the first write of a streamed response is not saved; set values before writing.
+
 ## [0.21.0] - 2026-11-29
 
 ### Security

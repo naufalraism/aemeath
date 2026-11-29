@@ -114,7 +114,9 @@ func newID() string {
 
 func validID(s string) bool { return len(s) == 43 }
 
-// Middleware loads the session before the handler and persists it afterwards.
+// Middleware loads the session before the handler and persists it when the
+// response starts, so its cookie can go with the headers; changes made after
+// that are not saved (see Session.Set).
 //
 // Cookies are sent with requests that a hostile page triggers, so the
 // middleware refuses cross-origin writes (POST, PUT, PATCH, DELETE) with
@@ -370,7 +372,10 @@ func From(c *aemeath.Ctx) *Session {
 // ID returns the current session id ("" if none has been issued yet).
 func (s *Session) ID() string { s.mu.Lock(); defer s.mu.Unlock(); return s.id }
 
-// Set stores a value.
+// Set stores a value. The session is saved when the response starts (its
+// cookie goes with the headers), so a value set after the first Write or
+// WriteHeader, in a streamed response or server-sent events, is not saved:
+// set everything before writing.
 func (s *Session) Set(key string, v any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
