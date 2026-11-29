@@ -37,6 +37,7 @@ All notable changes to this project are documented here.
 - **`oidc` says when `session.Middleware` is missing**: `Begin` and `Complete` return an error that names it, as `oauth2` does, instead of panicking inside `session.From` (a 500 with only a stack trace in the log).
 - **`jobs.Exponential(0)` retries at once.** A base of 0 (handy in tests) waited a full minute before every retry.
 - **`mailer` checks a custom `TLSConfig` against `Host` when it has no `ServerName`.** A config that only added trusted roots (a company CA) could not connect at all ("either ServerName or InsecureSkipVerify must be specified").
+- **A long plain-ASCII subject stays within SMTP's line limit.** Only non-ASCII subjects were split; one of 1,200 ASCII characters made a header line over 998 bytes, which servers refuse. Such a subject is now sent as encoded words, one per line; short subjects are unchanged.
 
 ### Changed
 
