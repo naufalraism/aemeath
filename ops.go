@@ -305,6 +305,13 @@ func (w *gzipWriter) decide(allowCompress bool) error {
 	if w.compress {
 		h.Set("Content-Encoding", "gzip")
 		h.Del("Content-Length")
+		// A range of the compressed bytes cannot be served (a Range request
+		// gets the uncompressed ones), so do not offer ranges; and a strong
+		// ETag names the uncompressed bytes, so it becomes weak.
+		h.Del("Accept-Ranges")
+		if et := h.Get("ETag"); et != "" && !strings.HasPrefix(et, "W/") {
+			h.Set("ETag", "W/"+et)
+		}
 		w.gz = gzipPool.Get().(*gzip.Writer)
 		w.gz.Reset(w.ResponseWriter)
 	}
