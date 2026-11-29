@@ -8,6 +8,10 @@ All notable changes to this project are documented here.
 
 - **`db.WithConfig` no longer brings back values in the SQL log.** A GORM configuration passed with `db.WithConfig` replaced Aemeath's logger with GORM's own, which writes a failed statement with its values (`VALUES ('ana@example.com')`), so v0.18.0's fix did not reach those apps. A configuration without a `Logger` now gets Aemeath's logger, which leaves the values out; a `Logger` the app sets is kept, and the configuration the app passed is not changed.
 
+### Fixed
+
+- **Every `operationId` in `/openapi.json` is unique**, as OpenAPI requires. An `OperationID` used on two routes, or two paths with the same generated id (`/users/{id}` and `/users/by-id` both gave `getUsersById`), produced the same `operationId` twice, which client generators such as openapi-generator reject or resolve by dropping a method. The first route keeps its id and the next ones get a number (`getUsersById2`), as the functions of `client.ts` already did.
+
 ## [0.18.0] - 2026-11-29
 
 ### Security

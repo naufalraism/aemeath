@@ -51,6 +51,7 @@ func (a *App) OpenAPI(info Info) map[string]any {
 	sb := newSchemaBuilder()
 	paths := map[string]any{}
 	secured := false
+	usedIDs := map[string]bool{}
 	for _, s := range a.specs {
 		p := openAPIPath(s.path)
 		item, _ := paths[p].(map[string]any)
@@ -58,7 +59,17 @@ func (a *App) OpenAPI(info Info) map[string]any {
 			item = map[string]any{}
 			paths[p] = item
 		}
-		item[strings.ToLower(s.method)] = s.operation(sb)
+		op := s.operation(sb)
+		// An operationId must be unique; the next routes with the same one
+		// get a number, as the functions of client.ts do.
+		base, _ := op["operationId"].(string)
+		id := base
+		for n := 2; usedIDs[id]; n++ {
+			id = base + strconv.Itoa(n)
+		}
+		usedIDs[id] = true
+		op["operationId"] = id
+		item[strings.ToLower(s.method)] = op
 		secured = secured || s.cfg.secure
 	}
 
