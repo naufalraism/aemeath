@@ -332,6 +332,10 @@ type statusCapture struct {
 }
 
 func (w *statusCapture) WriteHeader(code int) {
+	if code < 200 && code != http.StatusSwitchingProtocols {
+		w.ResponseWriter.WriteHeader(code) // 103 Early Hints: the status is still to come
+		return
+	}
 	if !w.wrote {
 		w.wrote, w.status = true, code
 	}
