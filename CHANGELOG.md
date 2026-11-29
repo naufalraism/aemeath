@@ -12,6 +12,7 @@ All notable changes to this project are documented here.
 ### Breaking changes
 
 - **`metrics` refuses metric and label names Prometheus cannot read**, with a panic when the metric is created: `Counter("jobs total", ...)`, a label `user-id`, a label given twice, or a histogram label `le`. Such a name made Prometheus reject the whole `/metrics` response, so every metric was lost, not only the bad one.
+- **A `path` field must name a wildcard of its route**, or the route panics when it is registered: `path:"id"` on `/users/{userId}` was accepted, the field was always empty, and the OpenAPI document listed a path parameter the URL does not have. A wildcard in a group prefix counts.
 
 ### Added
 

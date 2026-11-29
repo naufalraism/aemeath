@@ -25,7 +25,7 @@ Route paths use the Go 1.22 syntax: `/users/{id}`, not `/users/:id`.
 
 | Tag | Source | Methods |
 | :--- | :--- | :--- |
-| `path:"name"` | URL path parameter | all |
+| `path:"name"` | URL path parameter: the route must have `{name}` (or `{name...}`) | all |
 | `query:"name"` | query string (slices use repeated keys: `?tag=a&tag=b`) | all |
 | `header:"X-Name"` | request header | all |
 | `cookie:"name"` | request cookie | all |

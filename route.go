@@ -135,11 +135,15 @@ func prepareInput(t reflect.Type, method, path string, logger *slog.Logger) *inp
 	if t.Kind() != reflect.Struct {
 		return info
 	}
+	wild := wildcards(path)
 	for _, ff := range flatFields(t) {
 		checkFormTags(t, ff.StructField)
-		if src, _ := paramSource(ff.StructField); src != "" {
+		if src, name := paramSource(ff.StructField); src != "" {
 			if !paramFillable(ff.Type, src == "query") {
 				panic(fmt.Sprintf("aemeath: %s %s: field %s.%s is a %s, which a %s parameter cannot fill; use a string, number or bool, a type with UnmarshalText (time.Time), or a pointer to one (and a slice of them for a query parameter)", method, path, t.Name(), ff.Name, ff.Type, src))
+			}
+			if src == "path" && !wild[name] {
+				panic(fmt.Sprintf("aemeath: %s %s: field %s.%s has `path:%q` but the route has no {%s}, so it would always be empty", method, path, t.Name(), ff.Name, name, name))
 			}
 			info.params = append(info.params, ff)
 		} else if formName(ff.StructField) != "" {
@@ -153,6 +157,24 @@ func prepareInput(t reflect.Type, method, path string, logger *slog.Logger) *inp
 		}
 	}
 	return info
+}
+
+// wildcards returns the names of the wildcards in a route pattern:
+// "id" and "rest" for "/users/{id}/files/{rest...}".
+func wildcards(pattern string) map[string]bool {
+	names := map[string]bool{}
+	for {
+		i := strings.IndexByte(pattern, '{')
+		if i < 0 {
+			return names
+		}
+		j := strings.IndexByte(pattern[i:], '}')
+		if j < 0 {
+			return names
+		}
+		names[strings.TrimSuffix(pattern[i+1:i+j], "...")] = true // {$} adds "$", which no field can name
+		pattern = pattern[i+j+1:]
+	}
 }
 
 // typedHandler adapts a typed handler to a HandlerFunc: it binds and
