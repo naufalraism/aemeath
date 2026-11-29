@@ -36,6 +36,7 @@ All notable changes to this project are documented here.
 - **`sqlite.Open(":memory:")` is one database.** SQLite gives every connection to memory a database of its own, and the pool opened several: the tables migrated on one connection were missing on the others, so concurrent requests (and parallel tests) failed with "no such table" (198 of 200 inserts in a test). An in-memory database now uses a single connection that stays open until `Close`.
 - **`oidc` says when `session.Middleware` is missing**: `Begin` and `Complete` return an error that names it, as `oauth2` does, instead of panicking inside `session.From` (a 500 with only a stack trace in the log).
 - **`jobs.Exponential(0)` retries at once.** A base of 0 (handy in tests) waited a full minute before every retry.
+- **`mailer` checks a custom `TLSConfig` against `Host` when it has no `ServerName`.** A config that only added trusted roots (a company CA) could not connect at all ("either ServerName or InsecureSkipVerify must be specified").
 
 ### Changed
 

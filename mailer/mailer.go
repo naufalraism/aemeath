@@ -41,7 +41,8 @@ type Config struct {
 	// loopback address needs no opt-in.
 	AllowPlaintext bool
 	// TLSConfig overrides the TLS settings (server name, roots, minimum
-	// version). Nil: verify Host's certificate, TLS 1.2 or later.
+	// version). Nil: verify Host's certificate, TLS 1.2 or later. Without a
+	// ServerName, the certificate is checked against Host.
 	TLSConfig *tls.Config
 	// Timeout limits one Send, from connecting to the server's last answer.
 	// Zero means DefaultTimeout.
@@ -123,8 +124,14 @@ func (p *Plugin) deliver(ctx context.Context, msg *message) error {
 	defer func() { _ = conn.Close() }()
 
 	tlsConfig := d.TLSConfig
-	if tlsConfig == nil {
+	switch {
+	case tlsConfig == nil:
 		tlsConfig = &tls.Config{ServerName: d.Host, MinVersion: tls.VersionTLS12}
+	case tlsConfig.ServerName == "":
+		// A config that only adds roots still checks the certificate
+		// against Host; crypto/tls refuses to connect without a name.
+		tlsConfig = tlsConfig.Clone()
+		tlsConfig.ServerName = d.Host
 	}
 	if d.SSL {
 		conn = tls.Client(conn, tlsConfig)
