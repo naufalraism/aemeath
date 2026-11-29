@@ -3,6 +3,7 @@ package aemeath_test
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -96,5 +97,25 @@ func TestClientErrorMessageFromServer(t *testing.T) {
 	if he.Message != "validation failed" || len(he.Errors) != 1 || he.Errors[0].Field != "name" ||
 		!strings.Contains(he.Errors[0].Message, "required") {
 		t.Fatalf("server error details lost: %+v", he)
+	}
+}
+
+// Call returns any response outside 2xx as *HTTPError, as its comment says.
+// A 3xx the http.Client does not follow (304, or any redirect when
+// CheckRedirect stops it) used to count as success, with an empty result.
+func TestCallReturnsANon2xxResponseAsAnError(t *testing.T) {
+	for _, code := range []int{304, 300, 302} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Location", "/elsewhere")
+			w.WriteHeader(code)
+		}))
+		noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		ep := aemeath.NewEndpoint[struct{}, struct{ A int }]("GET", "/x")
+		_, err := ep.Call(context.Background(), aemeath.NewClient(srv.URL, aemeath.WithHTTPClient(noFollow)), struct{}{})
+		srv.Close()
+		var he *aemeath.HTTPError
+		if !errors.As(err, &he) || he.Code != code {
+			t.Errorf("%d: err %v, want *HTTPError with code %d", code, err, code)
+		}
 	}
 }

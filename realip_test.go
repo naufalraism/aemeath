@@ -1,6 +1,7 @@
 package aemeath_test
 
 import (
+	"net"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -93,5 +94,47 @@ func TestRateLimiterBehindProxyWithRealIP(t *testing.T) {
 	}
 	if code := hit("198.51.100.2"); code != 200 {
 		t.Fatalf("another client was limited too: %d", code)
+	}
+}
+
+// Some proxies (Azure App Service and Front Door, IIS ARR) add the client's
+// port to X-Forwarded-For: "203.0.113.7:51234", "[2001:db8::7]:443". RealIP
+// took such an entry for garbage and kept the proxy's address, so every
+// client shared the proxy's rate limit and logs showed only the proxy.
+func TestRealIPReadsAnAddressWithAPort(t *testing.T) {
+	app := aemeath.New()
+	app.Use(aemeath.RealIP(aemeath.PrivateNetworks()...))
+	app.Handle("GET", "/ip", func(c *aemeath.Ctx) error { return c.Text(200, c.R.RemoteAddr) })
+	for xff, want := range map[string]string{
+		"203.0.113.7:51234":               "203.0.113.7",
+		"[2001:db8::7]:443":               "2001:db8::7",
+		"198.51.100.1, 203.0.113.7:51234": "203.0.113.7",
+		"203.0.113.7:51234, 10.0.0.9":     "203.0.113.7",
+	} {
+		req := httptest.NewRequest("GET", "/ip", nil)
+		req.RemoteAddr = "10.0.0.2:1234"
+		req.Header.Set("X-Forwarded-For", xff)
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, req)
+		host, _, _ := net.SplitHostPort(rec.Body.String())
+		if host != want {
+			t.Errorf("X-Forwarded-For %q: client %q, want %q", xff, rec.Body.String(), want)
+		}
+	}
+	req := httptest.NewRequest("GET", "/ip", nil)
+	req.RemoteAddr = "10.0.0.2:1234"
+	req.Header.Set("X-Real-IP", "203.0.113.8:4000")
+	rec := httptest.NewRecorder()
+	app.ServeHTTP(rec, req)
+	if host, _, _ := net.SplitHostPort(rec.Body.String()); host != "203.0.113.8" {
+		t.Errorf("X-Real-IP with a port: client %q", rec.Body.String())
+	}
+	// A bare IPv6 address is not host:port and still parses as an address.
+	req.Header.Del("X-Real-IP")
+	req.Header.Set("X-Forwarded-For", "2001:db8::9")
+	rec = httptest.NewRecorder()
+	app.ServeHTTP(rec, req)
+	if host, _, _ := net.SplitHostPort(rec.Body.String()); host != "2001:db8::9" {
+		t.Errorf("bare IPv6: client %q", rec.Body.String())
 	}
 }

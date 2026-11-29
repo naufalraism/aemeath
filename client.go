@@ -113,7 +113,7 @@ func (e Endpoint[In, Out]) Call(ctx context.Context, c *Client, in In) (Out, err
 	if len(data) > maxClientResponseBytes {
 		return out, fmt.Errorf("aemeath: response exceeds %d bytes", maxClientResponseBytes)
 	}
-	if res.StatusCode >= 400 {
+	if res.StatusCode < 200 || res.StatusCode > 299 {
 		he := &HTTPError{}
 		_ = json.Unmarshal(data, he)
 		he.Code = res.StatusCode

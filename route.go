@@ -73,7 +73,8 @@ func Description(s string) RouteOption { return func(c *routeConfig) { c.descrip
 // Tags groups the route under one or more categories in OpenAPI.
 func Tags(t ...string) RouteOption { return func(c *routeConfig) { c.tags = t } }
 
-// Status changes the default (200 OK) HTTP status code of a successful response.
+// Status changes the default (200 OK) HTTP status code of a successful
+// response. A code outside 200-599 is refused when the route is registered.
 func Status(code int) RouteOption { return func(c *routeConfig) { c.status = code } }
 
 // Deprecated marks the route as deprecated in the OpenAPI docs.
@@ -137,6 +138,9 @@ func prepareInput(t reflect.Type, method, path string, logger *slog.Logger) *inp
 	for _, ff := range flatFields(t) {
 		checkFormTags(t, ff.StructField)
 		if src, _ := paramSource(ff.StructField); src != "" {
+			if !paramFillable(ff.Type, src == "query") {
+				panic(fmt.Sprintf("aemeath: %s %s: field %s.%s is a %s, which a %s parameter cannot fill; use a string, number or bool, a type with UnmarshalText (time.Time), or a pointer to one (and a slice of them for a query parameter)", method, path, t.Name(), ff.Name, ff.Type, src))
+			}
 			info.params = append(info.params, ff)
 		} else if formName(ff.StructField) != "" {
 			if !bodyMethod(method) {
@@ -206,7 +210,11 @@ func (g *Group) target(path string, opts []RouteOption) (*App, string, []RouteOp
 // group's middlewares and options apply.
 func Route[In, Out any](r Router, method, path string, fn func(*Ctx, In) (Out, error), opts ...RouteOption) Endpoint[In, Out] {
 	a, full, merged := r.target(path, opts)
+	checkMethod(method, full)
 	cfg := newRouteConfig(merged)
+	if cfg.status < 200 || cfg.status > 599 {
+		panic(fmt.Sprintf("aemeath: %s %s: Status(%d) is not a status a successful response can have; use 200 to 599", method, full, cfg.status))
+	}
 	info := prepareInput(reflect.TypeFor[In](), method, full, a.Logger())
 	checkJSONNames(reflect.TypeFor[Out](), map[reflect.Type]bool{})
 	a.specs = append(a.specs, routeSpec{
@@ -442,6 +450,28 @@ func bindParams(c *Ctx, v reflect.Value, info *inputInfo) error {
 }
 
 var textUnmarshalerType = reflect.TypeFor[encoding.TextUnmarshaler]()
+
+// paramFillable reports whether setField can fill a field of type t from one
+// text value; a query parameter may also be a slice of such values (?tag=a&tag=b).
+func paramFillable(t reflect.Type, query bool) bool {
+	if query && t.Kind() == reflect.Slice && t.Elem().Kind() != reflect.Uint8 && !isTextType(t) {
+		return paramFillable(t.Elem(), false) // query=false: a slice of slices is refused
+	}
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if reflect.PointerTo(t).Implements(textUnmarshalerType) {
+		return true
+	}
+	switch t.Kind() {
+	case reflect.String, reflect.Bool,
+		reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
+		reflect.Float32, reflect.Float64:
+		return true
+	}
+	return false
+}
 
 // setField converts a string from the request into the field's type.
 // Types implementing encoding.TextUnmarshaler (time.Time, UUID types, ...) are supported.

@@ -38,8 +38,10 @@ func InternalError(msg string) *HTTPError   { return NewError(http.StatusInterna
 // StatusClientClosedRequest (499, from nginx) is the status recorded when a
 // handler fails with context.Canceled: the client went away (closed the tab,
 // timed out, lost the network) before the response was ready. It is not a
-// server error, so it is not logged as one and not counted as a 5xx. Nothing
-// is sent: the client is no longer there to read it.
+// server error, so it is not logged as one and not counted as a 5xx. The
+// response is still written with this status: when the client is gone it is
+// simply lost, and when it is not (a handler that cancelled a context of its
+// own), it gets 499 rather than an empty 200.
 const StatusClientClosedRequest = 499
 
 // toHTTPError converts an arbitrary error into an HTTPError. Unknown errors
@@ -69,8 +71,9 @@ func unexpected(err error) bool {
 }
 
 // AsHTTPError converts any error into an *HTTPError: an *HTTPError is returned
-// as is, an error wrapping context.Canceled becomes 499 (the client left),
-// anything else becomes a generic 500 (never leaked). It logs nothing, so
+// as is, an error wrapping context.Canceled becomes 499 (the client left), an
+// *http.MaxBytesError (a body over its limit) becomes 413, anything else
+// becomes a generic 500 (never leaked). It logs nothing, so
 // middleware may call it freely: the error responder logs the cause of a 500
 // once, with the request (see App.SetLogger).
 func AsHTTPError(err error) *HTTPError { return toHTTPError(err) }

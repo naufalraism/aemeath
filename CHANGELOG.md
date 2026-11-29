@@ -4,6 +4,29 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-11-29
+
+### Breaking changes
+
+- **CORS refuses an `AllowOrigins` entry no browser sends**, at startup, like the other configurations that cannot work: a trailing slash (`"https://app.example.com/"`, the usual slip), a path, a query, a user name, uppercase, the default port (`:443`, `:80`) or a wildcard (`"https://*.example.com"`). A browser sends `scheme://host[:port]` in lowercase, so such an entry never matched and CORS silently refused the frontend it was meant for. The panic names the entry and the reason.
+- **A route whose method is not uppercase is refused when it is registered** (`Route(app, "get", ...)`, `Handle("Post", ...)`, an empty method). HTTP methods are case-sensitive, so such a route never matched a request: `GET` got 405.
+- **A path, query, header or cookie field of a type no text value can fill is refused when the route is registered** (a map, a struct without `UnmarshalText`, `[]byte`, a slice outside a query parameter). It used to be accepted, and every request that sent the parameter got 400 "invalid value", a bug in the code reported as the client's fault. Strings, numbers, bools, types with `UnmarshalText` (such as `time.Time`), pointers to them and, for a query parameter, slices of them are accepted as before.
+
+### Fixed
+
+- **103 Early Hints no longer replace the final status when the access log is installed.** With `Logger()` or `SlogLogger`, a handler that sent 103 and then 201 answered 200 (the 201 was dropped) and the log recorded 103. Informational statuses now pass through, and the status that ends the header is the one sent and logged.
+- **`Recover` lets `panic(http.ErrAbortHandler)` cut the connection.** That panic is how a handler (such as `httputil.ReverseProxy`) asks net/http to abort a response half-way, so the client sees it broken. `Recover` turned it into an ordinary error: a truncated stream ended cleanly and looked complete, and a stack trace was logged for something that is not a bug. It is now passed on to net/http, which aborts without logging.
+- **An invalid status no longer leaves the client without a response.** An `HTTPError` with a status net/http cannot send (`NewError(0, ...)`, 1000) made it panic while writing the error, with or without `Recover`, and a 1xx answered 200 with the error as body. Such an error is now a 500, and the log names the invalid status. `Status(code)` outside 200–599, which broke every request of the route the same way, is refused when the route is registered.
+- **CORS answers only real preflights itself.** Every `OPTIONS` request from an allowed origin was answered 204 by `CORS`, so an `OPTIONS` handler of the app never ran. Only a preflight (an `OPTIONS` request with `Access-Control-Request-Method`, which browsers always send) is answered now; a plain `OPTIONS` request reaches the app, with the CORS headers.
+- **`RealIP` reads an address that carries a port** in `X-Forwarded-For` or `X-Real-IP` (`203.0.113.7:51234`, `[2001:db8::7]:443`), as Azure App Service, Front Door and IIS ARR send it. Such an entry was taken for garbage, so the proxy's address stayed: every client shared one rate limit and the logs showed only the proxy.
+- **`Endpoint.Call` returns every response outside 2xx as `*HTTPError`**, as its documentation says. A 3xx the `http.Client` does not follow (a 304, or a redirect its `CheckRedirect` stops) counted as success with an empty result.
+- **`Serve` serves HTTPS when the server has certificates.** A server whose `TLSConfig` has `Certificates`, `GetCertificate` (as autocert sets) or `GetConfigForClient` was started with `ListenAndServe`: plain HTTP on the port meant for HTTPS, without a word. It now uses `ListenAndServeTLS`.
+- **A stop signal at startup no longer kills the process.** `Listen`, `ListenTLS` and `Serve` started the server before catching SIGINT and SIGTERM, so a signal that arrived in between (Kubernetes stopping a pod that had just started, a test sending it as soon as the server answered) ended the process at once: no graceful shutdown, no shutdown hooks. It made a shutdown test fail on CI on macOS. The signals are now caught first.
+
+### Changed
+
+- **`NewServer` (and so `Listen`) gives a request 60 seconds to arrive, body included**, instead of 15. The default multipart limit is 32 MiB, which needed at least 2.2 MB/s to arrive in 15 seconds: an upload from a phone on a weak network was cut off. Slow-header attacks still meet the 5 second `ReadHeaderTimeout`; a client that sends its body a byte at a time now holds its connection for up to 60 seconds instead of 15 (`internal/hostile` measures both).
+
 ## [0.19.1] - 2026-11-29
 
 ### Security

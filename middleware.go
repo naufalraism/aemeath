@@ -19,8 +19,12 @@ func (w *statusWriter) WriteHeader(code int) {
 	if w.written {
 		return
 	}
-	w.written = true
-	w.status = code
+	// An informational status (103 Early Hints) comes before the real one;
+	// only that one ends the header. 101 Switching Protocols is final.
+	if code >= 200 || code == http.StatusSwitchingProtocols {
+		w.written = true
+		w.status = code
+	}
 	w.ResponseWriter.WriteHeader(code)
 }
 
@@ -60,12 +64,19 @@ func Logger() Middleware {
 	return accessLog(func(c *Ctx) *slog.Logger { return c.app.Logger() })
 }
 
-// Recover turns panics into a 500 response and logs the stack trace.
+// Recover turns panics into a 500 response and logs the stack trace, except
+// panic(http.ErrAbortHandler), which net/http handles: it cuts the connection
+// without logging, so the client sees the response is incomplete.
 func Recover() Middleware {
 	return func(next HandlerFunc) HandlerFunc {
 		return func(c *Ctx) (err error) {
 			defer func() {
 				if r := recover(); r != nil {
+					if r == http.ErrAbortHandler {
+						// Not a bug: the handler asks net/http to cut the
+						// connection, so the client sees a broken response.
+						panic(r)
+					}
 					c.Logger().Error("aemeath: panic", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
 					err = NewError(http.StatusInternalServerError, "internal server error")
 				}

@@ -32,7 +32,9 @@ func TestNewServerDefaults(t *testing.T) {
 	}{
 		{"Addr", srv.Addr, ":8080"},
 		{"ReadHeaderTimeout", srv.ReadHeaderTimeout, 5 * time.Second},
-		{"ReadTimeout", srv.ReadTimeout, 15 * time.Second},
+		// Long enough for the largest default upload (32 MiB) at about 0.5 MiB/s,
+		// a phone on a weak network; slow-header attacks still meet ReadHeaderTimeout.
+		{"ReadTimeout", srv.ReadTimeout, 60 * time.Second},
 		{"WriteTimeout", srv.WriteTimeout, 15 * time.Second},
 		{"IdleTimeout", srv.IdleTimeout, 60 * time.Second},
 		{"MaxHeaderBytes", srv.MaxHeaderBytes, aemeath.DefaultMaxHeaderBytes},

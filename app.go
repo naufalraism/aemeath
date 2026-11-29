@@ -133,6 +133,10 @@ func (a *App) runShutdownHooks() {
 	}
 }
 
+// notifySignals is signal.Notify (a variable so a test can watch when the
+// stop signals start being caught).
+var notifySignals = signal.Notify
+
 // shutdownHookTimeout is the time each shutdown hook gets (a variable so
 // tests can shorten it).
 var shutdownHookTimeout = 10 * time.Second
@@ -163,8 +167,17 @@ func (a *App) writeError(c *Ctx, err error) {
 		return
 	}
 	he := toHTTPError(err)
+	if !finalStatus(he.Code) {
+		// net/http panics on a status outside 100-999, and a 1xx does not
+		// end the response: either would leave the client without one.
+		c.Logger().Error(fmt.Sprintf("aemeath: an HTTPError has the invalid status %d; sending 500", he.Code), "error", err)
+		he = NewError(http.StatusInternalServerError, "internal server error")
+	}
 	writeJSON(c, c.W, he.Code, he)
 }
+
+// finalStatus reports whether code can end a response: 200 to 999.
+func finalStatus(code int) bool { return code >= 200 && code <= 999 }
 
 // Provide makes a service available to every handler through Get[T] and
 // MustGet[T]. Call it during startup, before the server runs. For an
@@ -253,6 +266,7 @@ func (a *App) wrap(h HandlerFunc) HandlerFunc {
 
 // Handle registers a plain route (no automatic JSON binding).
 func (a *App) Handle(method, path string, h HandlerFunc) {
+	checkMethod(method, path)
 	var once sync.Once
 	var wrapped HandlerFunc
 	a.mux.HandleFunc(method+" "+path, func(w http.ResponseWriter, r *http.Request) {
@@ -262,6 +276,20 @@ func (a *App) Handle(method, path string, h HandlerFunc) {
 			a.writeError(c, err)
 		}
 	})
+}
+
+// checkMethod refuses a method no client sends. Methods are case-sensitive,
+// so a route registered as "get" never matched a GET request (405).
+func checkMethod(method, path string) {
+	ok := method != ""
+	for _, r := range method {
+		if (r < 'A' || r > 'Z') && r != '-' {
+			ok = false
+		}
+	}
+	if !ok {
+		panic(fmt.Sprintf("aemeath: route %q: method %q is not an HTTP method; methods are uppercase (GET, POST, ...)", path, method))
+	}
 }
 
 // probeWriter captures the status code and headers that the standard
@@ -340,7 +368,7 @@ func (a *App) NewServer(addr string) *http.Server {
 		Addr:              addr,
 		Handler:           a,
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
+		ReadTimeout:       60 * time.Second, // the largest default upload (32 MiB) at about 0.5 MiB/s
 		WriteTimeout:      15 * time.Second,
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    DefaultMaxHeaderBytes,
@@ -359,9 +387,14 @@ func (a *App) ListenTLS(addr, certFile, keyFile string) error {
 }
 
 // Serve runs a custom http.Server with graceful shutdown on SIGINT/SIGTERM.
-// The server's Handler is replaced with the application.
+// The server's Handler is replaced with the application. A server whose
+// TLSConfig has certificates (Certificates, GetCertificate or
+// GetConfigForClient, as autocert sets) is served over HTTPS.
 func (a *App) Serve(srv *http.Server) error {
 	srv.Handler = a
+	if c := srv.TLSConfig; c != nil && (len(c.Certificates) > 0 || c.GetCertificate != nil || c.GetConfigForClient != nil) {
+		return a.run(srv, func() error { return srv.ListenAndServeTLS("", "") })
+	}
 	return a.run(srv, srv.ListenAndServe)
 }
 
@@ -390,17 +423,20 @@ func (a *App) run(srv *http.Server, start func() error) error {
 		return nil
 	}
 	defer a.runShutdownHooks()
+
+	// Catch Ctrl+C or SIGTERM (Docker/Kubernetes) before the server starts:
+	// a signal that arrived in between would kill the process, with no
+	// graceful shutdown and no shutdown hooks.
+	shutdown := make(chan os.Signal, 1)
+	notifySignals(shutdown, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(shutdown)
+
 	// Capture errors from the server goroutine.
 	serverErrors := make(chan error, 1)
 	go func() {
 		a.Logger().Info("aemeath: server listening", "addr", srv.Addr)
 		serverErrors <- start()
 	}()
-
-	// Catch Ctrl+C or SIGTERM (Docker/Kubernetes).
-	shutdown := make(chan os.Signal, 1)
-	signal.Notify(shutdown, os.Interrupt, syscall.SIGTERM)
-	defer signal.Stop(shutdown)
 
 	select {
 	case err := <-serverErrors:
