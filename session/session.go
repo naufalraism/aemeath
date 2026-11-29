@@ -199,6 +199,12 @@ func (w *commitWriter) WriteHeader(code int) {
 	if w.started {
 		return
 	}
+	if code < 200 && code != http.StatusSwitchingProtocols {
+		// An informational response (103 Early Hints): the real one, and the
+		// session it carries, are still to come.
+		w.ResponseWriter.WriteHeader(code)
+		return
+	}
 	w.started = true
 	if err := w.finish(); err != nil {
 		w.failed = true
