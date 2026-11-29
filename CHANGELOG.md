@@ -17,6 +17,7 @@ All notable changes to this project are documented here.
 - **An invalid status no longer leaves the client without a response.** An `HTTPError` with a status net/http cannot send (`NewError(0, ...)`, 1000) made it panic while writing the error, with or without `Recover`, and a 1xx answered 200 with the error as body. Such an error is now a 500, and the log names the invalid status. `Status(code)` outside 200–599, which broke every request of the route the same way, is refused when the route is registered.
 - **CORS answers only real preflights itself.** Every `OPTIONS` request from an allowed origin was answered 204 by `CORS`, so an `OPTIONS` handler of the app never ran. Only a preflight (an `OPTIONS` request with `Access-Control-Request-Method`, which browsers always send) is answered now; a plain `OPTIONS` request reaches the app, with the CORS headers.
 - **`RealIP` reads an address that carries a port** in `X-Forwarded-For` or `X-Real-IP` (`203.0.113.7:51234`, `[2001:db8::7]:443`), as Azure App Service, Front Door and IIS ARR send it. Such an entry was taken for garbage, so the proxy's address stayed: every client shared one rate limit and the logs showed only the proxy.
+- **`Endpoint.Call` returns every response outside 2xx as `*HTTPError`**, as its documentation says. A 3xx the `http.Client` does not follow (a 304, or a redirect its `CheckRedirect` stops) counted as success with an empty result.
 
 ## [0.19.1] - 2026-11-29
 
