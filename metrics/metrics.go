@@ -217,20 +217,29 @@ func (h *Histogram) Observe(v float64, labels ...string) {
 // Middleware records the HTTP metrics. Put it first so it sees every request.
 func (r *Registry) Middleware() aemeath.Middleware {
 	return func(next aemeath.HandlerFunc) aemeath.HandlerFunc {
-		return func(c *aemeath.Ctx) error {
+		return func(c *aemeath.Ctx) (err error) {
 			start := time.Now()
 			r.inflight.Add(1)
 			sw := &statusCapture{ResponseWriter: c.W, status: 200}
 			c.W = sw
-			err := next(c)
-			r.inflight.Add(-1)
-			status := sw.status
-			if err != nil && !sw.wrote {
-				status = aemeath.AsHTTPError(err).Code
-			}
-			route := routeOf(c.R)
-			r.requests.Inc(c.R.Method, route, strconv.Itoa(status))
-			r.duration.Observe(time.Since(start).Seconds(), c.R.Method, route)
+			returned := false
+			// Deferred, so a panic that a Recover placed before this middleware
+			// will turn into a 500 is counted too, and leaves the gauge.
+			defer func() {
+				r.inflight.Add(-1)
+				status := sw.status
+				switch {
+				case !returned && !sw.wrote:
+					status = http.StatusInternalServerError
+				case err != nil && !sw.wrote:
+					status = aemeath.AsHTTPError(err).Code
+				}
+				route := routeOf(c.R)
+				r.requests.Inc(c.R.Method, route, strconv.Itoa(status))
+				r.duration.Observe(time.Since(start).Seconds(), c.R.Method, route)
+			}()
+			err = next(c)
+			returned = true
 			return err
 		}
 	}
