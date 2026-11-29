@@ -206,11 +206,27 @@ type pending struct {
 	Started                int64
 }
 
+// errNoSession explains a missing session.Middleware instead of the panic
+// session.From raises.
+var errNoSession = errors.New("aemeath/oidc: Begin and Complete need session.Middleware installed before the route")
+
+func sessionOf(c *aemeath.Ctx) (s *session.Session, err error) {
+	defer func() {
+		if recover() != nil {
+			s, err = nil, errNoSession
+		}
+	}()
+	return session.From(c), nil
+}
+
 // Begin starts a login: it stores a fresh state, nonce and PKCE verifier in the
 // session and redirects the browser to the provider.
 func (p *Provider) Begin(c *aemeath.Ctx) error {
 	st := pending{State: random(24), Nonce: random(24), Verifier: xoauth2.GenerateVerifier(), Started: time.Now().Unix()}
-	s := session.From(c)
+	s, err := sessionOf(c)
+	if err != nil {
+		return err
+	}
 	if s.IsNew() {
 		// A visitor without a session gets one that lasts as long as the
 		// login may take (MaxLoginAge), not Config.TTL: every GET of the login
@@ -236,7 +252,10 @@ func fail(format string, a ...any) error {
 // On success it renews the session id (see session.Session.Renew), so the app
 // only sets who logged in.
 func (p *Provider) Complete(c *aemeath.Ctx) (*Identity, error) {
-	s := session.From(c)
+	s, err := sessionOf(c)
+	if err != nil {
+		return nil, err
+	}
 	raw, _ := s.Get(sessionKey)
 	s.Delete(sessionKey) // one attempt per Begin, whatever happens next
 	m, _ := raw.(map[string]any)
