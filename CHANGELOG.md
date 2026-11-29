@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Security
+
+- **Large integers are validated exactly.** Numbers were compared as `float64`, which holds integers exactly only up to 2^53, so `max=9007199254740992` let `9007199254740993` through, `lt` refused a value just below its bound, and an `oneof` list of large ids accepted a neighbouring id. Integer fields are now compared exactly when the value or the bound is beyond 2^53; smaller numbers take the same fast path as before.
+
 ### Breaking changes
 
 - **A `form` field of a type no text value can fill is refused when the route is registered** (a map, a struct without `UnmarshalText`, `[]byte`, a slice of slices), as path, query, header and cookie fields are since v0.20.0. Every request that sent such a field got 400 "invalid value". Strings, numbers, bools, types with `UnmarshalText`, pointers and slices of them, and `*multipart.FileHeader` files are accepted as before.
