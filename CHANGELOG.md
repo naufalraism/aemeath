@@ -42,6 +42,7 @@ All notable changes to this project are documented here.
 - **Every exported name has a doc comment for `go doc` and pkg.go.dev**: `jwt.Middleware` (its comment had slid onto an internal function), the `BadRequest`/`NotFound`/... helpers and `MemoryStore.Load`, `Save` and `Delete` had none. A test keeps it that way.
 - **The `jwt.Issue` docs say which claims `Claims` can set.** They said `Claims` could not override `sub`, `iss` or `aud`, but those were kept when `Subject`, `Issuer` or `Audience` was empty, which is how to issue a token for several audiences. The docs now describe that; `exp` and `iat` are always Issue's, as before.
 - **The `tracing` docs say that `SampleRatio: 0` means the default (every trace)**, not "sample nothing", which the old wording ("0..1") suggested. To record almost nothing, use a small ratio such as `0.001`.
+- **The `tracing` docs describe what is dropped**: a span that finds the queue full (the docs said the oldest data was dropped), and the spans of a failed export, which `Dropped()` also counts.
 
 ## [0.21.0] - 2026-11-29
 

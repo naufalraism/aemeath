@@ -117,7 +117,7 @@ To continue the trace into another service, send `span.Traceparent()` as the `tr
 
 Guarantees:
 
-- Tracing **never blocks or fails a request**. The queue is bounded (`QueueSize`, default 2048); when the collector is slow or down, spans are dropped and counted (`tr.Dropped()`).
+- Tracing **never blocks or fails a request**. The queue is bounded (`QueueSize`, default 2048); when the collector is slow or down, new spans that find the queue full are dropped, and so are the spans of an export that fails; `tr.Dropped()` counts both.
 - Only the path is recorded (`url.path`), never the query string, which often carries tokens. Do not put secrets or personal data in attributes.
 - `SampleRatio` (default 1) samples new traces. `0` is the default, not "none": to record almost nothing, use a small ratio such as `0.001`; the decision of an incoming trace is honored. On a service that faces the internet, set `IgnoreIncomingSampling: true` so a client cannot send `traceparent: ...-01` to have every request traced and exported; the trace ID still continues.
 

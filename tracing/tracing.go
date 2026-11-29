@@ -12,7 +12,8 @@
 //     app.RegisterPlugin(tr) // flushes pending spans on shutdown
 //
 // Spans never block or fail a request: when the collector is slow or down, the
-// queue is bounded and the oldest data is dropped (see Tracer.Dropped).
+// queue is bounded, and a span that finds it full is dropped (see
+// Tracer.Dropped).
 package tracing
 
 import (
@@ -169,7 +170,9 @@ func (t *Tracer) Apply(app *aemeath.App) error {
 	return nil
 }
 
-// Dropped returns how many spans were discarded because the queue was full.
+// Dropped returns how many spans were lost: discarded because the queue was
+// full, or in an export that failed (the collector refused them or could not
+// be reached).
 func (t *Tracer) Dropped() uint64 { return t.dropped.Load() }
 
 func randHex(n int) string {

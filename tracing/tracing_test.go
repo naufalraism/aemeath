@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
@@ -304,5 +305,22 @@ func TestZeroSampleRatioMeansEveryTrace(t *testing.T) {
 	}
 	if server != 20 {
 		t.Errorf("SampleRatio 0: %d of 20 requests traced, want all", server)
+	}
+}
+
+// Dropped counts the spans of a failed export too, as documented, not only
+// those that found the queue full.
+func TestDroppedCountsFailedExports(t *testing.T) {
+	col := newCollector(t, http.StatusServiceUnavailable)
+	tr := tracing.New(tracing.Config{ServiceName: "svc", Endpoint: col.srv.URL, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	app := newApp(tr)
+	for range 3 {
+		get(app, "/users/1", nil)
+	}
+	if err := tr.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got, sent := tr.Dropped(), uint64(len(col.spans())); got == 0 || got != sent {
+		t.Errorf("Dropped() = %d after the collector refused %d spans", got, sent)
 	}
 }
