@@ -53,6 +53,9 @@ func New(cfg Config) *Plugin {
 			panic(fmt.Sprintf("cache: Config.URL: %v", err))
 		}
 	}
+	if opts.Addr == "" {
+		opts.Addr = "localhost:6379" // go-redis's default, named here so TLS can use the host
+	}
 	if cfg.TLS != nil {
 		t := cfg.TLS.Clone()
 		if t.ServerName == "" {
