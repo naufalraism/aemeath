@@ -7,6 +7,7 @@ All notable changes to this project are documented here.
 ### Fixed
 
 - **103 Early Hints no longer replace the final status when the access log is installed.** With `Logger()` or `SlogLogger`, a handler that sent 103 and then 201 answered 200 (the 201 was dropped) and the log recorded 103. Informational statuses now pass through, and the status that ends the header is the one sent and logged.
+- **`Recover` lets `panic(http.ErrAbortHandler)` cut the connection.** That panic is how a handler (such as `httputil.ReverseProxy`) asks net/http to abort a response half-way, so the client sees it broken. `Recover` turned it into an ordinary error: a truncated stream ended cleanly and looked complete, and a stack trace was logged for something that is not a bug. It is now passed on to net/http, which aborts without logging.
 
 ## [0.19.1] - 2026-11-29
 
