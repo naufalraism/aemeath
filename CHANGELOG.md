@@ -20,6 +20,10 @@ All notable changes to this project are documented here.
 - **`Endpoint.Call` returns every response outside 2xx as `*HTTPError`**, as its documentation says. A 3xx the `http.Client` does not follow (a 304, or a redirect its `CheckRedirect` stops) counted as success with an empty result.
 - **`Serve` serves HTTPS when the server has certificates.** A server whose `TLSConfig` has `Certificates`, `GetCertificate` (as autocert sets) or `GetConfigForClient` was started with `ListenAndServe`: plain HTTP on the port meant for HTTPS, without a word. It now uses `ListenAndServeTLS`.
 
+### Changed
+
+- **`NewServer` (and so `Listen`) gives a request 60 seconds to arrive, body included**, instead of 15. The default multipart limit is 32 MiB, which needed at least 2.2 MB/s to arrive in 15 seconds: an upload from a phone on a weak network was cut off. Slow-header attacks still meet the 5 second `ReadHeaderTimeout`; a client that sends its body a byte at a time now holds its connection for up to 60 seconds instead of 15 (`internal/hostile` measures both).
+
 ## [0.19.1] - 2026-11-29
 
 ### Security

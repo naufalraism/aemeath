@@ -25,7 +25,7 @@ import (
 // does not read its response, and many such clients at once.
 func TestSlowClients(t *testing.T) {
 	if testing.Short() {
-		t.Skip("waits for the real timeouts (up to 61 s)")
+		t.Skip("waits for the real timeouts (up to 70 s)")
 	}
 	app := aemeath.New()
 	aemeath.POST(app, "/json", func(_ *aemeath.Ctx, in item) (item, error) { return in, nil })
@@ -42,7 +42,7 @@ func TestSlowClients(t *testing.T) {
 			}
 		}
 	})
-	t.Logf("server settings: ReadHeaderTimeout 5s, ReadTimeout 15s, WriteTimeout 15s, IdleTimeout 60s, MaxHeaderBytes 1 MB (net/http default)")
+	t.Logf("server settings: ReadHeaderTimeout 5s, ReadTimeout 60s, WriteTimeout 15s, IdleTimeout 60s, MaxHeaderBytes 1 MB (net/http default)")
 	serverClosed := func(c net.Conn, start time.Time, max time.Duration) (time.Duration, bool) {
 		deadline := time.Now().Add(max)
 		for time.Now().Before(deadline) {
@@ -91,7 +91,7 @@ func TestSlowClients(t *testing.T) {
 				time.Sleep(500 * time.Millisecond)
 			}
 		}()
-		return serverClosed(c, start, 30*time.Second)
+		return serverClosed(c, start, 70*time.Second) // ReadTimeout (60 s) leaves room for slow uploads
 	})
 	report("64 MB response, client never reads", func() (time.Duration, bool) {
 		c := dial(t, addr)

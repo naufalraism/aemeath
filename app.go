@@ -364,7 +364,7 @@ func (a *App) NewServer(addr string) *http.Server {
 		Addr:              addr,
 		Handler:           a,
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
+		ReadTimeout:       60 * time.Second, // the largest default upload (32 MiB) at about 0.5 MiB/s
 		WriteTimeout:      15 * time.Second,
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    DefaultMaxHeaderBytes,
