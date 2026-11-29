@@ -118,8 +118,17 @@ func clientFromHeaders(c *Ctx, isTrusted func(netip.Addr) bool) (netip.Addr, boo
 // ("fe80::1%eth0") names an interface of the machine that wrote it and never
 // identifies a client, and netip accepts any text as a zone: such an entry is
 // rejected, or the RemoteAddr built from it would not parse as host:port.
+//
+// Some proxies (Azure, IIS ARR) add the client's port ("203.0.113.7:51234",
+// "[2001:db8::7]:443"); the port is dropped.
 func headerAddr(s string) (netip.Addr, bool) {
-	a, err := netip.ParseAddr(strings.TrimSpace(s))
+	s = strings.TrimSpace(s)
+	a, err := netip.ParseAddr(s)
+	if err != nil {
+		var ap netip.AddrPort
+		ap, err = netip.ParseAddrPort(s)
+		a = ap.Addr()
+	}
 	if err != nil || a.Zone() != "" {
 		return netip.Addr{}, false
 	}
