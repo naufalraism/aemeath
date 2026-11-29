@@ -65,7 +65,6 @@ type Provider struct {
 	cfg      Config
 	oauth    *xoauth2.Config
 	verifier *jwt.Verifier
-	endpoint struct{ Auth, Token, UserInfo string }
 	hc       *http.Client // Config.HTTPClient, or a client with a 10 s timeout
 }
 
@@ -85,7 +84,6 @@ type discovery struct {
 	AuthURL  string   `json:"authorization_endpoint"`
 	TokenURL string   `json:"token_endpoint"`
 	JWKSURI  string   `json:"jwks_uri"`
-	UserInfo string   `json:"userinfo_endpoint"`
 	Methods  []string `json:"code_challenge_methods_supported"`
 }
 
@@ -170,7 +168,6 @@ func Discover(ctx context.Context, cfg Config) (*Provider, error) {
 		scopes = []string{"openid", "profile", "email"}
 	}
 	p := &Provider{cfg: cfg, hc: hc}
-	p.endpoint.Auth, p.endpoint.Token, p.endpoint.UserInfo = d.AuthURL, d.TokenURL, d.UserInfo
 	p.oauth = &xoauth2.Config{
 		ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, RedirectURL: cfg.RedirectURL, Scopes: dedupe(scopes),
 		Endpoint: xoauth2.Endpoint{AuthURL: d.AuthURL, TokenURL: d.TokenURL},
