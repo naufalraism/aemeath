@@ -33,6 +33,7 @@ All notable changes to this project are documented here.
 - **`schemas.ts` compiles when `oneof` is combined with other rules**, and lists what the server accepts. `oneof=a bbbbbb,max=5` produced `z.enum([...]).max(5)` (a Zod enum has no `max`), rules written before `oneof` were dropped, and the client, Zod and OpenAPI listed values the other rules refuse. All three now list only the `oneof` values that pass every rule of the field.
 - **A Go type named like a TypeScript global no longer breaks `client.ts` and `schemas.ts`.** A type called `Record` became `export interface Record`, which shadows TypeScript's `Record<K, V>` that the generated code uses for maps ("Type Record is not generic"), and likewise `Blob`, `Promise`, `Array`, `Error` and others. Such types are now numbered (`Record2`), as two Go types with the same name already were.
 - **`schemas.ts` no longer declares one constant twice** when a custom `OperationID` meets a type name: operation `Foo` and a type `FooBody` both produced `FooBodySchema`. The operation's schemas are numbered instead (`Foo2BodySchema`).
+- **`sqlite.Open(":memory:")` is one database.** SQLite gives every connection to memory a database of its own, and the pool opened several: the tables migrated on one connection were missing on the others, so concurrent requests (and parallel tests) failed with "no such table" (198 of 200 inserts in a test). An in-memory database now uses a single connection that stays open until `Close`.
 
 ### Changed
 

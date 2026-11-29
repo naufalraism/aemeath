@@ -8,6 +8,8 @@
 | PostgreSQL | `aemeath/db/postgres` | `postgres.Open(dsn, db.WithModels(&User{}))` |
 | MySQL / MariaDB | `aemeath/db/mysql` | `mysql.Open(dsn, db.WithModels(&User{}))` |
 
+`sqlite.Open(":memory:")` gives a database that lives in memory, handy in tests. It uses one connection, kept open until `Close`, because SQLite gives each connection to memory a separate, empty database.
+
 ```go
 import (
 	"github.com/naufalraism/aemeath/db"
