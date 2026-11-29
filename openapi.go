@@ -539,16 +539,18 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 			out["minProperties"] = 1
 		}
 	}
+	lo, hi := bound{lower: true}, bound{}
 	for _, r := range rules {
 		switch class {
 		case kindString:
 			switch r.name {
 			case "min":
-				out["minLength"] = int(r.num)
+				lo.offer(r, false)
 			case "max":
-				out["maxLength"] = int(r.num)
+				hi.offer(r, false)
 			case "len":
-				out["minLength"], out["maxLength"] = int(r.num), int(r.num)
+				lo.offer(r, false)
+				hi.offer(r, false)
 			case "oneof":
 				out["enum"] = r.set
 			case "email":
@@ -569,13 +571,13 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 		case kindNumber:
 			switch r.name {
 			case "min", "gte":
-				out["minimum"] = jsonNum(r.num, r.exact)
+				lo.offer(r, false)
 			case "gt":
-				out["minimum"], out["exclusiveMinimum"] = jsonNum(r.num, r.exact), true
+				lo.offer(r, true)
 			case "max", "lte":
-				out["maximum"] = jsonNum(r.num, r.exact)
+				hi.offer(r, false)
 			case "lt":
-				out["maximum"], out["exclusiveMaximum"] = jsonNum(r.num, r.exact), true
+				hi.offer(r, true)
 			case "oneof":
 				enum := make([]any, len(r.nums))
 				for i, n := range r.nums {
@@ -584,18 +586,33 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 				out["enum"] = enum
 			}
 		case kindList:
-			lo, hi := "minItems", "maxItems"
-			if isMap {
-				lo, hi = "minProperties", "maxProperties"
-			}
 			switch r.name {
 			case "min":
-				out[lo] = int(r.num)
+				lo.offer(r, false)
 			case "max":
-				out[hi] = int(r.num)
+				hi.offer(r, false)
 			case "len":
-				out[lo], out[hi] = int(r.num), int(r.num)
+				lo.offer(r, false)
+				hi.offer(r, false)
 			}
+		}
+	}
+	// Several rules can bound one side (gt=5,min=3; len=5,min=3): the
+	// server enforces all of them, so the tightest is the one to document.
+	switch class {
+	case kindString:
+		lo.writeLength(out, "minLength")
+		hi.writeLength(out, "maxLength")
+	case kindNumber:
+		lo.writeNumber(out, "minimum", "exclusiveMinimum")
+		hi.writeNumber(out, "maximum", "exclusiveMaximum")
+	case kindList:
+		if isMap {
+			lo.writeLength(out, "minProperties")
+			hi.writeLength(out, "maxProperties")
+		} else {
+			lo.writeLength(out, "minItems")
+			hi.writeLength(out, "maxItems")
 		}
 	}
 	return out
@@ -711,6 +728,51 @@ func withRange(s map[string]any, k reflect.Kind) map[string]any {
 		}
 	}
 	return s
+}
+
+// bound is the tightest of the rules that limit one side of a value.
+type bound struct {
+	lower bool
+	r     *rule
+	excl  bool
+}
+
+// offer keeps r if it is tighter than the bound so far: a higher lower
+// bound or a lower upper bound, or the same value exclusive.
+func (b *bound) offer(r rule, excl bool) {
+	if b.r != nil {
+		c := exactOf(r.num, r.exact).Cmp(exactOf(b.r.num, b.r.exact))
+		if !b.lower {
+			c = -c
+		}
+		if c < 0 || c == 0 && !excl {
+			return
+		}
+	}
+	b.r, b.excl = &r, excl
+}
+
+func (b bound) writeLength(out map[string]any, key string) {
+	if b.r != nil {
+		out[key] = int(b.r.num)
+	}
+}
+
+func (b bound) writeNumber(out map[string]any, key, exclKey string) {
+	if b.r != nil {
+		out[key] = jsonNum(b.r.num, b.r.exact)
+		if b.excl {
+			out[exclKey] = true
+		}
+	}
+}
+
+// exactOf is a rule's number as a big.Rat, for comparing bounds.
+func exactOf(f float64, exact *big.Rat) *big.Rat {
+	if exact != nil {
+		return exact
+	}
+	return new(big.Rat).SetFloat64(f)
 }
 
 // jsonNum is a rule's number for a JSON document: a float64, or the exact

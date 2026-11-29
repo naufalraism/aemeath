@@ -28,6 +28,7 @@ All notable changes to this project are documented here.
 - **`tracing` exports the span of a request whose handler panics.** With `Recover()` placed before the tracing middleware, the span was never ended, so the failing request, the one most worth looking at, was missing from the trace. It is now exported as failed (status 500 when nothing was written yet) while the panic goes on to `Recover`.
 - **`client.ts` compiles with numeric `oneof` values written in any spelling.** They were copied as written: `oneof=007` produced the octal literal `007`, which TypeScript refuses, and `+5` is not a literal type. The union now holds plain decimals (`7 | 5`), and large integers exactly as validated.
 - **OpenAPI, Zod and the TypeScript doc comments state large-integer bounds exactly**, as the server has checked them since v0.21.0: `max=9007199254740993` was documented as `9007199254740992`, and an `oneof` of large ids listed neighbouring numbers.
+- **OpenAPI and the TypeScript doc comments show the tightest of several bounds on one side.** The last rule won: `gt=5,min=3` was documented as "more than 3" while the server refuses everything up to 5, and `len=5,min=3` as "3 to 5 characters" for a field that must have exactly 5.
 
 ### Changed
 
