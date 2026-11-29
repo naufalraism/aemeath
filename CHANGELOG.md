@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **103 Early Hints no longer replace the final status when the access log is installed.** With `Logger()` or `SlogLogger`, a handler that sent 103 and then 201 answered 200 (the 201 was dropped) and the log recorded 103. Informational statuses now pass through, and the status that ends the header is the one sent and logged.
+
 ## [0.19.1] - 2026-11-29
 
 ### Security
