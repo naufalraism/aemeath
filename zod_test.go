@@ -221,3 +221,24 @@ func TestListenWritesTypeScriptAndExitsWhenAskedByTheCLI(t *testing.T) {
 		}
 	}
 }
+
+// When a file cannot be replaced (here a directory has its name), WriteTypeScript
+// reports it and leaves no temporary file behind in the directory.
+func TestWriteTypeScriptReportsAFailedWriteAndCleansUp(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "client.ts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "client.ts", "keep"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := zodApp().WriteTypeScript(dir); err == nil {
+		t.Fatal("WriteTypeScript did not report that client.ts could not be written")
+	}
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".tmp") {
+			t.Errorf("temporary file %s left behind", e.Name())
+		}
+	}
+}
