@@ -39,6 +39,7 @@ All notable changes to this project are documented here.
 
 - **The session docs say when a session is saved**: when the response starts. A value set after the first write of a streamed response is not saved; set values before writing.
 - **Every exported name has a doc comment for `go doc` and pkg.go.dev**: `jwt.Middleware` (its comment had slid onto an internal function), the `BadRequest`/`NotFound`/... helpers and `MemoryStore.Load`, `Save` and `Delete` had none. A test keeps it that way.
+- **The `jwt.Issue` docs say which claims `Claims` can set.** They said `Claims` could not override `sub`, `iss` or `aud`, but those were kept when `Subject`, `Issuer` or `Audience` was empty, which is how to issue a token for several audiences. The docs now describe that; `exp` and `iat` are always Issue's, as before.
 
 ## [0.21.0] - 2026-11-29
 

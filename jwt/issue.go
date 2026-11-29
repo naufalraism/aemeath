@@ -14,7 +14,7 @@ type IssueOptions struct {
 	Subject  string         // the "sub" claim
 	Issuer   string         // the "iss" claim, if set
 	Audience string         // the "aud" claim, if set
-	Claims   map[string]any // extra claims (they cannot override sub, iss, aud, exp or iat)
+	Claims   map[string]any // extra claims; exp and iat are always Issue's, and sub, iss and aud come from the fields above when those are set (see Issue)
 	TTL      time.Duration  // how long the token is valid; required
 	KeyID    string         // the "kid" header, if set (lets a verifier pick the right key after a rotation)
 }
@@ -25,6 +25,11 @@ type IssueOptions struct {
 // "RS512", "PS256", "PS384" or "PS512" (key is a *rsa.PrivateKey), "ES256",
 // "ES384" or "ES512" (key is a *ecdsa.PrivateKey), or "EdDSA" (key is an
 // ed25519.PrivateKey). "exp" is always set: a token that never expires is not offered.
+//
+// "exp" and "iat" in Claims are replaced. "sub", "iss" and "aud" in Claims
+// are replaced by Subject, Issuer and Audience when those are set, and kept
+// when they are empty: that is how to issue a token for several audiences
+// (Claims: {"aud": []string{"api", "admin"}}).
 func Issue(alg string, key any, o IssueOptions) (string, error) {
 	if alg == "" || alg == "none" {
 		return "", errors.New("jwt: unsigned tokens are not supported")

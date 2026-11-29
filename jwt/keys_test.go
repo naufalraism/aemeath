@@ -431,4 +431,17 @@ func TestIssue(t *testing.T) {
 	if got := status(build(jwt.Config{SecretKey: "s3cret-0123456789-abcdefghijklmnop"}), tok); got != 200 {
 		t.Errorf("a token we issued must be accepted by the middleware: %d", got)
 	}
+
+	// As documented: with Audience empty, Claims can set several audiences.
+	tok, err = jwt.Issue("HS256", []byte("s3cret-0123456789-abcdefghijklmnop"), jwt.IssueOptions{
+		TTL: time.Hour, Claims: map[string]any{"aud": []string{"api", "admin"}, "iat": 1},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, _, _ = gojwt.NewParser().ParseUnverified(tok, gojwt.MapClaims{})
+	claims = parsed.Claims.(gojwt.MapClaims)
+	if aud, _ := claims["aud"].([]any); len(aud) != 2 || claims["iat"] == float64(1) {
+		t.Errorf("want aud from Claims and iat from Issue, got %v", claims)
+	}
 }
