@@ -111,8 +111,9 @@ func CORS(configs ...CORSConfig) Middleware {
 				h.Set("Access-Control-Expose-Headers", strings.Join(cfg.ExposeHeaders, ", "))
 			}
 
-			// Preflight request (OPTIONS)
-			if c.R.Method == http.MethodOptions {
+			// A preflight is an OPTIONS request naming the method to come; a
+			// plain OPTIONS request is the app's to answer.
+			if c.R.Method == http.MethodOptions && c.R.Header.Get("Access-Control-Request-Method") != "" {
 				h.Set("Access-Control-Allow-Methods", strings.Join(cfg.AllowMethods, ", "))
 				h.Set("Access-Control-Allow-Headers", strings.Join(cfg.AllowHeaders, ", "))
 				if cfg.MaxAge > 0 {

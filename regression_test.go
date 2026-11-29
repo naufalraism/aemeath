@@ -309,6 +309,7 @@ func TestCORSPartialConfigKeepsDefaultMethodsAndHeaders(t *testing.T) {
 	app.Use(aemeath.CORS(aemeath.CORSConfig{AllowOrigins: []string{"https://a.com"}, AllowCredentials: true}))
 	req := httptest.NewRequest("OPTIONS", "/anything", nil)
 	req.Header.Set("Origin", "https://a.com")
+	req.Header.Set("Access-Control-Request-Method", "POST") // a browser's preflight always has it
 	rec := httptest.NewRecorder()
 	app.ServeHTTP(rec, req)
 	if rec.Code != 204 {
