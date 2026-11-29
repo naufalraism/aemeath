@@ -7,6 +7,7 @@ import (
 	"html"
 	"io"
 	"math"
+	"math/big"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -568,15 +569,19 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 		case kindNumber:
 			switch r.name {
 			case "min", "gte":
-				out["minimum"] = r.num
+				out["minimum"] = jsonNum(r.num, r.exact)
 			case "gt":
-				out["minimum"], out["exclusiveMinimum"] = r.num, true
+				out["minimum"], out["exclusiveMinimum"] = jsonNum(r.num, r.exact), true
 			case "max", "lte":
-				out["maximum"] = r.num
+				out["maximum"] = jsonNum(r.num, r.exact)
 			case "lt":
-				out["maximum"], out["exclusiveMaximum"] = r.num, true
+				out["maximum"], out["exclusiveMaximum"] = jsonNum(r.num, r.exact), true
 			case "oneof":
-				out["enum"] = r.nums
+				enum := make([]any, len(r.nums))
+				for i, n := range r.nums {
+					enum[i] = jsonNum(n, r.exactSet[i])
+				}
+				out["enum"] = enum
 			}
 		case kindList:
 			lo, hi := "minItems", "maxItems"
@@ -708,6 +713,28 @@ func withRange(s map[string]any, k reflect.Kind) map[string]any {
 	return s
 }
 
+// jsonNum is a rule's number for a JSON document: a float64, or the exact
+// digits (a json.Number) when the rule kept an exact value that a float64
+// would round.
+func jsonNum(f float64, exact *big.Rat) any {
+	if exact == nil {
+		return f
+	}
+	return json.Number(numText(f, exact))
+}
+
+// asFloat reads a number written by jsonNum.
+func asFloat(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, true
+	case json.Number:
+		f, err := n.Float64()
+		return f, err == nil
+	}
+	return 0, false
+}
+
 // keepTighter drops a rule's bound when the type's own range is already
 // narrower (a "gte=-1" rule on a uint must not document minimum -1).
 func keepTighter(rules, schema map[string]any) {
@@ -715,7 +742,7 @@ func keepTighter(rules, schema map[string]any) {
 		key, excl string
 		lower     bool
 	}{{"minimum", "exclusiveMinimum", true}, {"maximum", "exclusiveMaximum", false}} {
-		rv, ok1 := rules[b.key].(float64)
+		rv, ok1 := asFloat(rules[b.key])
 		tv, ok2 := schema[b.key].(float64)
 		if !ok1 || !ok2 {
 			continue

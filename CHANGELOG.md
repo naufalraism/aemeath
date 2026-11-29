@@ -27,6 +27,7 @@ All notable changes to this project are documented here.
 - **`metrics` counts requests whose handler panics.** With `Recover()` placed before the metrics middleware, a panic skipped the bookkeeping: the request was never counted and `http_requests_in_flight` stayed one higher for good, so in-flight alerts drifted. It is now recorded (as 500 when nothing was written yet) while the panic goes on to `Recover`.
 - **`tracing` exports the span of a request whose handler panics.** With `Recover()` placed before the tracing middleware, the span was never ended, so the failing request, the one most worth looking at, was missing from the trace. It is now exported as failed (status 500 when nothing was written yet) while the panic goes on to `Recover`.
 - **`client.ts` compiles with numeric `oneof` values written in any spelling.** They were copied as written: `oneof=007` produced the octal literal `007`, which TypeScript refuses, and `+5` is not a literal type. The union now holds plain decimals (`7 | 5`), and large integers exactly as validated.
+- **OpenAPI, Zod and the TypeScript doc comments state large-integer bounds exactly**, as the server has checked them since v0.21.0: `max=9007199254740993` was documented as `9007199254740992`, and an `oneof` of large ids listed neighbouring numbers.
 
 ### Changed
 

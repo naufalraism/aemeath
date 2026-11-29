@@ -281,17 +281,17 @@ func zodRules(expr string, f reflect.StructField) string {
 		case kindNumber:
 			switch r.name {
 			case "min", "gte":
-				expr += ".gte(" + num(r.num) + ")"
+				expr += ".gte(" + numText(r.num, r.exact) + ")"
 			case "max", "lte":
-				expr += ".lte(" + num(r.num) + ")"
+				expr += ".lte(" + numText(r.num, r.exact) + ")"
 			case "gt":
-				expr += ".gt(" + num(r.num) + ")"
+				expr += ".gt(" + numText(r.num, r.exact) + ")"
 			case "lt":
-				expr += ".lt(" + num(r.num) + ")"
+				expr += ".lt(" + numText(r.num, r.exact) + ")"
 			case "oneof":
 				lits := make([]string, len(r.nums))
 				for i, v := range r.nums {
-					lits[i] = "z.literal(" + num(v) + ")"
+					lits[i] = "z.literal(" + numText(v, r.exactSet[i]) + ")"
 				}
 				if len(lits) == 1 {
 					expr = lits[0]
