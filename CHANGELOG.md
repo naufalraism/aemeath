@@ -8,6 +8,10 @@ All notable changes to this project are documented here.
 
 - **Made-up HTTP methods can no longer fill the `metrics` series limit.** Each method on an unmatched path got its own series, so about 2,000 requests with invented methods (`M1`, `M2`, ...) used up the limit, and from then on every new route, method or status was lumped into the `overflow` series: anyone could blind the request metrics. Unmatched requests with a non-standard method are now labelled `OTHER`; registered and standard methods keep their names.
 
+### Breaking changes
+
+- **`metrics` refuses metric and label names Prometheus cannot read**, with a panic when the metric is created: `Counter("jobs total", ...)`, a label `user-id`, a label given twice, or a histogram label `le`. Such a name made Prometheus reject the whole `/metrics` response, so every metric was lost, not only the bad one.
+
 ### Fixed
 
 - **`session` keeps the final status after 103 Early Hints.** The middleware took the 103 for the response: it saved the session there, so values set after the hint were lost and the session cookie was missing from the final response, and the handler's 201 arrived as 200. Informational statuses now go out at once; 101 Switching Protocols still counts as final, so a WebSocket upgrade carries the cookie.

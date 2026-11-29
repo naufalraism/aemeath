@@ -7,6 +7,12 @@
 // The middleware records http_requests_total, http_request_duration_seconds and
 // http_requests_in_flight, labelled by the route PATTERN (never the raw path),
 // so label cardinality stays bounded no matter what clients request.
+//
+// Counter, Gauge and Histogram take names Prometheus can read, and panic on
+// any other, since one bad name makes the whole scrape fail: a metric name
+// is letters, digits, _ and : (not starting with a digit), a label name
+// letters, digits and _ (not starting with a digit or __), each label at
+// most once, and a histogram cannot have a label called le.
 package metrics
 
 import (
@@ -100,6 +106,21 @@ func New(config ...Config) *Registry {
 func (r *Registry) register(name, help, typ string, buckets []float64, labels []string) *family {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if !validName(name, true) {
+		panic(fmt.Sprintf("metrics: invalid metric name %q: use letters, digits, _ and :, not starting with a digit", name))
+	}
+	seen := map[string]bool{}
+	for _, l := range labels {
+		switch {
+		case !validName(l, false) || strings.HasPrefix(l, "__"):
+			panic(fmt.Sprintf("metrics: %s: invalid label name %q: use letters, digits and _, not starting with a digit or __", name, l))
+		case seen[l]:
+			panic(fmt.Sprintf("metrics: %s: label %q given twice", name, l))
+		case l == "le" && typ == "histogram":
+			panic(fmt.Sprintf("metrics: histogram %s: label %q is reserved for its buckets", name, l))
+		}
+		seen[l] = true
+	}
 	if _, dup := r.byName[name]; dup {
 		panic("metrics: duplicate metric " + name)
 	}
@@ -109,19 +130,36 @@ func (r *Registry) register(name, help, typ string, buckets []float64, labels []
 	return f
 }
 
-// Counter registers a counter. It panics on a duplicate name.
+// validName reports whether s is a valid Prometheus metric name (colons
+// allowed) or label name.
+func validName(s string, metric bool) bool {
+	for i, c := range s {
+		switch {
+		case c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z':
+		case c >= '0' && c <= '9' && i > 0:
+		case c == ':' && metric:
+		default:
+			return false
+		}
+	}
+	return s != ""
+}
+
+// Counter registers a counter. It panics on a duplicate name, and on a
+// metric or label name Prometheus cannot read (see the package doc).
 func (r *Registry) Counter(name, help string, labels ...string) *Counter {
 	return &Counter{r.register(name, help, "counter", nil, labels)}
 }
 
-// Gauge registers a gauge.
+// Gauge registers a gauge. It panics like Counter.
 func (r *Registry) Gauge(name, help string, labels ...string) *Gauge {
 	return &Gauge{r.register(name, help, "gauge", nil, labels)}
 }
 
 // Histogram registers a histogram with the given upper bounds, in any order.
 // The +Inf bucket is always added, so listing it is optional. It panics on a
-// bound given twice or a NaN, which the Prometheus format cannot hold.
+// bound given twice or a NaN, which the Prometheus format cannot hold, and
+// on names like Counter (le, the bucket label, is reserved).
 func (r *Registry) Histogram(name, help string, buckets []float64, labels ...string) *Histogram {
 	b := make([]float64, 0, len(buckets))
 	for _, ub := range buckets {
