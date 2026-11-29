@@ -73,7 +73,8 @@ func Description(s string) RouteOption { return func(c *routeConfig) { c.descrip
 // Tags groups the route under one or more categories in OpenAPI.
 func Tags(t ...string) RouteOption { return func(c *routeConfig) { c.tags = t } }
 
-// Status changes the default (200 OK) HTTP status code of a successful response.
+// Status changes the default (200 OK) HTTP status code of a successful
+// response. A code outside 200-599 is refused when the route is registered.
 func Status(code int) RouteOption { return func(c *routeConfig) { c.status = code } }
 
 // Deprecated marks the route as deprecated in the OpenAPI docs.
@@ -207,6 +208,9 @@ func (g *Group) target(path string, opts []RouteOption) (*App, string, []RouteOp
 func Route[In, Out any](r Router, method, path string, fn func(*Ctx, In) (Out, error), opts ...RouteOption) Endpoint[In, Out] {
 	a, full, merged := r.target(path, opts)
 	cfg := newRouteConfig(merged)
+	if cfg.status < 200 || cfg.status > 599 {
+		panic(fmt.Sprintf("aemeath: %s %s: Status(%d) is not a status a successful response can have; use 200 to 599", method, full, cfg.status))
+	}
 	info := prepareInput(reflect.TypeFor[In](), method, full, a.Logger())
 	checkJSONNames(reflect.TypeFor[Out](), map[reflect.Type]bool{})
 	a.specs = append(a.specs, routeSpec{

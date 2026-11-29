@@ -163,8 +163,17 @@ func (a *App) writeError(c *Ctx, err error) {
 		return
 	}
 	he := toHTTPError(err)
+	if !finalStatus(he.Code) {
+		// net/http panics on a status outside 100-999, and a 1xx does not
+		// end the response: either would leave the client without one.
+		c.Logger().Error(fmt.Sprintf("aemeath: an HTTPError has the invalid status %d; sending 500", he.Code), "error", err)
+		he = NewError(http.StatusInternalServerError, "internal server error")
+	}
 	writeJSON(c, c.W, he.Code, he)
 }
+
+// finalStatus reports whether code can end a response: 200 to 999.
+func finalStatus(code int) bool { return code >= 200 && code <= 999 }
 
 // Provide makes a service available to every handler through Get[T] and
 // MustGet[T]. Call it during startup, before the server runs. For an
