@@ -286,7 +286,7 @@ func (s *Span) End() {
 // Middleware starts a server span per request and propagates the trace context.
 func (t *Tracer) Middleware() aemeath.Middleware {
 	return func(next aemeath.HandlerFunc) aemeath.HandlerFunc {
-		return func(c *aemeath.Ctx) error {
+		return func(c *aemeath.Ctx) (err error) {
 			traceID, parent, sampled, ok := parseTraceparent(c.R.Header.Get("traceparent"))
 			if !ok {
 				traceID, parent, sampled = "", "", false
@@ -298,31 +298,45 @@ func (t *Tracer) Middleware() aemeath.Middleware {
 			c.R = c.R.WithContext(context.WithValue(c.R.Context(), ctxKey{}, span))
 			sw := &statusCapture{ResponseWriter: c.W, status: 200}
 			c.W = sw
-			err := next(c)
-			status := sw.status
-			if err != nil && !sw.wrote {
-				status = aemeath.AsHTTPError(err).Code
-			}
-			route := c.R.Pattern
-			if _, rest, ok := strings.Cut(route, " "); ok {
-				route = rest
-			}
-			if route == "" {
-				span.setName(c.R.Method + " unmatched")
-			} else {
-				span.setName(c.R.Method + " " + route)
-				span.SetAttr("http.route", route)
-			}
-			span.SetAttr("http.request.method", c.R.Method)
-			span.SetAttr("url.path", c.R.URL.Path) // never the query string
-			span.SetAttr("http.response.status_code", strconv.Itoa(status))
-			if status >= 500 {
-				span.SetError()
-			}
-			span.End()
+			returned := false
+			// Deferred, so the span of a handler that panics (into a Recover
+			// placed before this middleware) is ended and exported too.
+			defer func() {
+				status := sw.status
+				switch {
+				case !returned && !sw.wrote:
+					status = http.StatusInternalServerError
+				case err != nil && !sw.wrote:
+					status = aemeath.AsHTTPError(err).Code
+				}
+				finishRequestSpan(c, span, status, !returned)
+			}()
+			err = next(c)
+			returned = true
 			return err
 		}
 	}
+}
+
+// finishRequestSpan names the request span after its route and ends it.
+func finishRequestSpan(c *aemeath.Ctx, span *Span, status int, panicked bool) {
+	route := c.R.Pattern
+	if _, rest, ok := strings.Cut(route, " "); ok {
+		route = rest
+	}
+	if route == "" {
+		span.setName(c.R.Method + " unmatched")
+	} else {
+		span.setName(c.R.Method + " " + route)
+		span.SetAttr("http.route", route)
+	}
+	span.SetAttr("http.request.method", c.R.Method)
+	span.SetAttr("url.path", c.R.URL.Path) // never the query string
+	span.SetAttr("http.response.status_code", strconv.Itoa(status))
+	if status >= 500 || panicked {
+		span.SetError()
+	}
+	span.End()
 }
 
 type statusCapture struct {
