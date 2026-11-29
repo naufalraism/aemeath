@@ -14,6 +14,7 @@ All notable changes to this project are documented here.
 - **`Gzip` reads the quality value of `Accept-Encoding`.** Any `q` starting with 0 (`gzip;q=0.8`) was read as a refusal and the response went out uncompressed; only `q=0` (or `0.0`, `0.00`, `0.000`) refuses gzip now.
 - **A response compressed by `Gzip` no longer offers ranges.** It kept `Accept-Ranges: bytes`, but a `Range` request is answered uncompressed, so a client resuming a compressed download glued uncompressed bytes onto compressed ones: a corrupt file (text, CSV or JSON served by `Static` or `c.File`). The header is now removed, and a strong `ETag` set by the handler becomes weak, as it names the uncompressed bytes.
 - **A `maxsize` too large for an int64 is refused at registration.** `maxsize:"9999999999GB"` wrapped around to a negative number, and a negative maximum meant no size limit at all: the check meant to limit uploads was off.
+- **File names in upload validation messages lose invisible format characters**, as `storage` already does when it stores them: a right-to-left override made `evil‮gnp.exe` read `evilexe.png` in the message.
 
 ## [0.20.0] - 2026-11-29
 

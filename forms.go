@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // DefaultMaxMultipartBytes is the default limit for a whole multipart/form-data
@@ -270,10 +271,13 @@ func acceptsType(accept []string, got string) bool {
 	return false
 }
 
-// safeName strips control characters so a file name cannot forge log or error text.
+// safeName strips control characters and invisible format characters (a
+// right-to-left override, a zero-width space) so a file name cannot forge log
+// or error text, nor read as another name ("evil\u202Egnp.exe" shows as
+// "evilexe.png").
 func safeName(s string) string {
 	return strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
 			return -1
 		}
 		return r
