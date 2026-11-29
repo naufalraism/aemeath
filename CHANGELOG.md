@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Breaking changes
+
+- **CORS refuses an `AllowOrigins` entry no browser sends**, at startup, like the other configurations that cannot work: a trailing slash (`"https://app.example.com/"`, the usual slip), a path, a query, a user name, uppercase, the default port (`:443`, `:80`) or a wildcard (`"https://*.example.com"`). A browser sends `scheme://host[:port]` in lowercase, so such an entry never matched and CORS silently refused the frontend it was meant for. The panic names the entry and the reason.
+
 ### Fixed
 
 - **103 Early Hints no longer replace the final status when the access log is installed.** With `Logger()` or `SlogLogger`, a handler that sent 103 and then 201 answered 200 (the 201 was dropped) and the log recorded 103. Informational statuses now pass through, and the status that ends the header is the one sent and logged.

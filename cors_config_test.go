@@ -1,6 +1,7 @@
 package aemeath_test
 
 import (
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -78,6 +79,38 @@ func TestGzipTakesOneMinimumSize(t *testing.T) {
 	for _, args := range [][]int{nil, {512}} {
 		if msg := panicMessage(func() { aemeath.Gzip(args...) }); msg != "" {
 			t.Errorf("Gzip(%v) panicked: %q", args, msg)
+		}
+	}
+}
+
+// A browser sends its origin as scheme://host[:port], lowercase, without a
+// path and without the default port. An AllowOrigins entry in another form
+// never matched, so CORS silently refused the frontend it was meant for: a
+// trailing slash ("https://app.example.com/") is the usual slip. Such an
+// entry is now refused at startup, like the other configurations that
+// cannot work.
+func TestCORSRefusesAnOriginThatNoBrowserSends(t *testing.T) {
+	for _, o := range []string{
+		"https://app.example.com/",
+		"https://app.example.com/app",
+		"https://App.Example.com",
+		"HTTPS://app.example.com",
+		"app.example.com",
+		"https://app.example.com:443",
+		"http://localhost:80",
+		"https://*.example.com",
+		"https://app.example.com?x=1",
+		"https://user@app.example.com",
+		"",
+	} {
+		msg := panicMessage(func() { aemeath.CORS(aemeath.CORSConfig{AllowOrigins: []string{o}}) })
+		if !strings.Contains(msg, "AllowOrigins") || !strings.Contains(msg, fmt.Sprintf("%q", o)) {
+			t.Errorf("origin %q: panic %q, want one naming it", o, msg)
+		}
+	}
+	for _, o := range []string{"https://app.example.com", "http://localhost:5173", "https://app.example.com:8443", "http://127.0.0.1:3000", "http://[::1]:3000", "*"} {
+		if msg := panicMessage(func() { aemeath.CORS(aemeath.CORSConfig{AllowOrigins: []string{o}}) }); msg != "" {
+			t.Errorf("origin %q refused: %s", o, msg)
 		}
 	}
 }

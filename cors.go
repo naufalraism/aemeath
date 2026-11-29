@@ -1,7 +1,9 @@
 package aemeath
 
 import (
+	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -35,8 +37,10 @@ func DefaultCORSConfig() CORSConfig {
 // MaxAge, take the defaults; a negative MaxAge sends no Access-Control-Max-Age.
 //
 // A configuration that cannot work panics at startup: more than one config,
-// an empty AllowOrigins (no origin would be allowed), and AllowCredentials
-// with the "*" origin, which browsers reject and which is unsafe to emulate.
+// an empty AllowOrigins (no origin would be allowed), an origin in a form no
+// browser sends (a trailing slash, a path, uppercase, the default port, a
+// wildcard), and AllowCredentials with the "*" origin, which browsers reject
+// and which is unsafe to emulate.
 func CORS(configs ...CORSConfig) Middleware {
 	cfg := DefaultCORSConfig()
 	if len(configs) > 1 {
@@ -56,6 +60,13 @@ func CORS(configs ...CORSConfig) Middleware {
 		}
 		if cfg.MaxAge == 0 {
 			cfg.MaxAge = def.MaxAge
+		}
+	}
+	for _, o := range cfg.AllowOrigins {
+		if o != "*" {
+			if why := badOrigin(o); why != "" {
+				panic(fmt.Sprintf("aemeath: CORSConfig.AllowOrigins has %q, which no browser sends (%s): write it as scheme://host[:port], for example \"https://app.example.com\"", o, why))
+			}
 		}
 	}
 	if cfg.AllowCredentials {
@@ -125,4 +136,26 @@ func CORS(configs ...CORSConfig) Middleware {
 			return next(c)
 		}
 	}
+}
+
+// badOrigin says why o is not an origin as a browser sends it in the Origin
+// header (scheme://host[:port], lowercase, no path, no default port), or ""
+// when it is one. Such an entry would never match.
+func badOrigin(o string) string {
+	u, err := url.Parse(o)
+	switch {
+	case err != nil || u.Scheme == "" || u.Host == "" || u.Opaque != "":
+		return "it is not scheme://host"
+	case u.Path != "" || u.RawQuery != "" || u.Fragment != "" || strings.HasSuffix(o, "?") || strings.HasSuffix(o, "#"):
+		return "an origin has no path, not even a trailing slash, and no query"
+	case u.User != nil:
+		return "an origin has no user name"
+	case strings.Contains(u.Host, "*"):
+		return "wildcards are not supported; list each origin"
+	case o != strings.ToLower(o):
+		return "browsers send it in lowercase"
+	case (u.Scheme == "https" && u.Port() == "443") || (u.Scheme == "http" && u.Port() == "80"):
+		return "browsers leave the default port out"
+	}
+	return ""
 }
