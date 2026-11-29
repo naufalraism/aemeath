@@ -7,6 +7,7 @@ All notable changes to this project are documented here.
 ### Fixed
 
 - **`session` keeps the final status after 103 Early Hints.** The middleware took the 103 for the response: it saved the session there, so values set after the hint were lost and the session cookie was missing from the final response, and the handler's 201 arrived as 200. Informational statuses now go out at once; 101 Switching Protocols still counts as final, so a WebSocket upgrade carries the cookie.
+- **`metrics` counts the final status after 103 Early Hints**, not the 103. 101 Switching Protocols (a WebSocket upgrade) still counts as 101.
 
 ## [0.21.0] - 2026-11-29
 
