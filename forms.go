@@ -40,6 +40,18 @@ func formName(f reflect.StructField) string {
 
 func isFileType(t reflect.Type) bool { return t == fileHeaderPtrType || t == fileHeaderSliceType }
 
+// formFillable reports whether bindForm can fill a field of type t: what a
+// parameter can hold, or a slice (or pointer to a slice) of it.
+func formFillable(t reflect.Type) bool {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t.Kind() == reflect.Slice && t.Elem().Kind() != reflect.Uint8 && !isTextType(t) {
+		return paramFillable(t.Elem(), false)
+	}
+	return paramFillable(t, false)
+}
+
 // hasForm reports whether any field of the input is bound from a form.
 func (i *inputInfo) hasForm() bool { return len(i.forms) > 0 }
 
@@ -81,6 +93,9 @@ func checkFormTags(t reflect.Type, f reflect.StructField) {
 	}
 	if src, _ := paramSource(f); src != "" {
 		panic(fmt.Sprintf("aemeath: field %s.%s has both `form` and `%s` tags", t.Name(), f.Name, src))
+	}
+	if !isFileType(f.Type) && !formFillable(f.Type) {
+		panic(fmt.Sprintf("aemeath: field %s.%s is a %s, which a form field cannot fill; use a string, number or bool, a type with UnmarshalText (time.Time), a pointer or slice of them, or *multipart.FileHeader for a file", t.Name(), f.Name, f.Type))
 	}
 	if ms := f.Tag.Get("maxsize"); ms != "" {
 		if !isFileType(f.Type) {

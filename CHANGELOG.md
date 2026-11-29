@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Breaking changes
+
+- **A `form` field of a type no text value can fill is refused when the route is registered** (a map, a struct without `UnmarshalText`, `[]byte`, a slice of slices), as path, query, header and cookie fields are since v0.20.0. Every request that sent such a field got 400 "invalid value". Strings, numbers, bools, types with `UnmarshalText`, pointers and slices of them, and `*multipart.FileHeader` files are accepted as before.
+
 ### Fixed
 
 - **`Gzip` keeps the final status after 103 Early Hints.** It took the 103 for the status: the handler's 201 was dropped and the client got 200. Informational statuses now go out at once.
