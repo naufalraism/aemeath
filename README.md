@@ -504,6 +504,18 @@ Plugins moved to their own packages and now provide typed dependencies instead o
 
 Validation failures are now `422` with a list of field errors (they were `400` with a single message).
 
+v0.24.0 removed the APIs deprecated since v0.6.0:
+
+| Before | Now |
+| :--- | :--- |
+| `aemeath.GroupGET(g, path, fn)` (and `GroupPOST`, `GroupPUT`, `GroupPATCH`, `GroupDELETE`) | `aemeath.GET(g, path, fn)` (and `POST`, `PUT`, `PATCH`, `DELETE`) |
+| `aemeath.GroupRoute(g, method, path, fn)`, `aemeath.RegisterGroup(g, e, fn)` | `aemeath.Route(g, method, path, fn)`, `aemeath.Register(g, e, fn)` |
+| `aemeath.NewFileLogger(path)` | `aemeath.SlogLogger(slog.New(slog.NewJSONHandler(f, nil)))` with `f` opened by you and closed in `app.OnShutdown` |
+| `aemeath.DefaultMaxBodyBytes = n` | `app.SetMaxBodyBytes(n)` |
+| `aemeath.DefaultMaxMultipartBytes = n` | `app.SetMaxMultipartBytes(n)` |
+| `aemeath.DefaultMaxRequestBytes = n` | `app.SetMaxRequestBytes(n)` |
+| `aemeath.MaxValidationErrors = n` | `app.SetMaxValidationErrors(n)` |
+
 ## 🧪 Testing
 
 ```bash
