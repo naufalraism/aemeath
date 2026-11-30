@@ -86,7 +86,9 @@ func (cfg Config) allowed(r *http.Request) bool {
 	if err != nil {
 		return false
 	}
-	if strings.EqualFold(u.Host, r.Host) {
+	// Over HTTPS, an http page of the same host is another origin: anyone on
+	// its network can change what it runs.
+	if strings.EqualFold(u.Host, r.Host) && (r.TLS == nil || u.Scheme == "https") {
 		return true
 	}
 	for _, o := range cfg.TrustedOrigins {

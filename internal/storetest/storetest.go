@@ -30,6 +30,44 @@ func Run(t *testing.T, newStore func(t *testing.T) Store) {
 		}
 	}
 
+	// Update saves only a session that is still stored: the middleware uses
+	// it so a save cannot bring back a session ended meanwhile.
+	t.Run("update", func(t *testing.T) {
+		s := newStore(t)
+		u, ok := s.Store.(session.Updater)
+		if !ok {
+			t.Fatalf("%T does not implement session.Updater", s.Store)
+		}
+		if stored, err := u.Update(ctx, "gone", data(), time.Hour); err != nil || stored {
+			t.Fatalf("Update(missing) = %v, %v; want false, nil", stored, err)
+		}
+		if _, ok, _ := s.Load(ctx, "gone"); ok {
+			t.Fatal("Update(missing) stored the session")
+		}
+		if err := s.Save(ctx, "a", map[string]any{"user": "old"}, time.Hour); err != nil {
+			t.Fatal(err)
+		}
+		if stored, err := u.Update(ctx, "a", data(), 2*time.Hour); err != nil || !stored {
+			t.Fatalf("Update(existing) = %v, %v; want true, nil", stored, err)
+		}
+		got, ok, err := s.Load(ctx, "a")
+		if err != nil || !ok {
+			t.Fatalf("Load after Update = %v, %v", ok, err)
+		}
+		sameJSON(t, got, data())
+		s.Advance(90 * time.Minute) // past the old TTL, within the new one
+		if _, ok, _ := s.Load(ctx, "a"); !ok {
+			t.Fatal("Update did not apply its TTL")
+		}
+		s.Advance(time.Hour) // now past the new TTL too
+		if stored, err := u.Update(ctx, "a", data(), time.Hour); err != nil || stored {
+			t.Fatalf("Update(expired) = %v, %v; want false, nil", stored, err)
+		}
+		if _, err := u.Update(ctx, "a", map[string]any{"ch": make(chan int)}, time.Hour); err == nil {
+			t.Fatal("Update stored a value JSON cannot encode")
+		}
+	})
+
 	t.Run("missing id", func(t *testing.T) {
 		s := newStore(t)
 		got, ok, err := s.Load(ctx, "nope")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
@@ -281,5 +282,45 @@ func TestIgnoreIncomingSampling(t *testing.T) {
 	get(app, "/x", forced)
 	if got == nil || got.TraceID() != parentTrace || got.ParentID() != "00f067aa0ba902b7" || got.Sampled() {
 		t.Errorf("span: %+v", got)
+	}
+}
+
+// SampleRatio 0 is the zero value, so it means the default (every trace),
+// as documented, not "sample nothing".
+func TestZeroSampleRatioMeansEveryTrace(t *testing.T) {
+	col := newCollector(t, 200)
+	tr := tracing.New(tracing.Config{ServiceName: "svc", Endpoint: col.srv.URL, SampleRatio: 0})
+	app := newApp(tr)
+	for range 20 {
+		get(app, "/users/1", nil)
+	}
+	if err := tr.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	server := 0
+	for _, s := range col.spans() {
+		if s["name"] == "GET /users/{id}" {
+			server++
+		}
+	}
+	if server != 20 {
+		t.Errorf("SampleRatio 0: %d of 20 requests traced, want all", server)
+	}
+}
+
+// Dropped counts the spans of a failed export too, as documented, not only
+// those that found the queue full.
+func TestDroppedCountsFailedExports(t *testing.T) {
+	col := newCollector(t, http.StatusServiceUnavailable)
+	tr := tracing.New(tracing.Config{ServiceName: "svc", Endpoint: col.srv.URL, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	app := newApp(tr)
+	for range 3 {
+		get(app, "/users/1", nil)
+	}
+	if err := tr.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got, sent := tr.Dropped(), uint64(len(col.spans())); got == 0 || got != sent {
+		t.Errorf("Dropped() = %d after the collector refused %d spans", got, sent)
 	}
 }

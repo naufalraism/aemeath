@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -41,7 +42,8 @@ type Config struct {
 	// loopback address needs no opt-in.
 	AllowPlaintext bool
 	// TLSConfig overrides the TLS settings (server name, roots, minimum
-	// version). Nil: verify Host's certificate, TLS 1.2 or later.
+	// version). Nil: verify Host's certificate, TLS 1.2 or later. Without a
+	// ServerName, the certificate is checked against Host.
 	TLSConfig *tls.Config
 	// Timeout limits one Send, from connecting to the server's last answer.
 	// Zero means DefaultTimeout.
@@ -123,8 +125,14 @@ func (p *Plugin) deliver(ctx context.Context, msg *message) error {
 	defer func() { _ = conn.Close() }()
 
 	tlsConfig := d.TLSConfig
-	if tlsConfig == nil {
+	switch {
+	case tlsConfig == nil:
 		tlsConfig = &tls.Config{ServerName: d.Host, MinVersion: tls.VersionTLS12}
+	case tlsConfig.ServerName == "":
+		// A config that only adds roots still checks the certificate
+		// against Host; crypto/tls refuses to connect without a name.
+		tlsConfig = tlsConfig.Clone()
+		tlsConfig.ServerName = d.Host
 	}
 	if d.SSL {
 		conn = tls.Client(conn, tlsConfig)
@@ -222,7 +230,7 @@ func newMessage(from, to, subject, html string, now time.Time) (*message, error)
 	for _, h := range [][2]string{
 		{"From", f.String()},
 		{"To", r.String()},
-		{"Subject", foldEncoded(mime.QEncoding.Encode("UTF-8", subject))},
+		{"Subject", encodeSubject(subject)},
 		{"Date", now.Format(time.RFC1123Z)},
 		{"Message-ID", "<" + hex.EncodeToString(id) + "@" + domain + ">"},
 		{"MIME-Version", "1.0"},
@@ -240,6 +248,23 @@ func newMessage(from, to, subject, html string, now time.Time) (*message, error)
 		return nil, err
 	}
 	return &message{from: f.Address, to: r.Address, data: b.Bytes()}, nil
+}
+
+// encodeSubject encodes a subject for its header line. Non-ASCII text
+// becomes encoded words, one per line (foldEncoded). ASCII needs no
+// encoding, but one longer than a header line may be (SMTP allows 998
+// bytes) is sent as encoded words too, which fold the same way.
+func encodeSubject(s string) string {
+	if enc := mime.QEncoding.Encode("UTF-8", s); enc != s || len(s) <= 900 {
+		return foldEncoded(enc)
+	}
+	var words []string
+	for len(s) > 0 {
+		n := min(45, len(s)) // ASCII: any cut is between characters
+		words = append(words, "=?UTF-8?b?"+base64.StdEncoding.EncodeToString([]byte(s[:n]))+"?=")
+		s = s[n:]
+	}
+	return strings.Join(words, "\r\n ")
 }
 
 // foldEncoded puts each encoded word of a long encoded header on a line of

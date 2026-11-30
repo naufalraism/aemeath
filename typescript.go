@@ -278,8 +278,29 @@ type tsGen struct {
 func newTSGen() *tsGen {
 	return &tsGen{
 		entries: map[reflect.Type]*tsEntry{},
-		used:    map[string]bool{"ApiError": true, "ClientOptions": true, "Client": true, "FieldError": true},
+		used:    reservedTSNames(),
 	}
+}
+
+// reservedTSNames returns the type names a Go type must not take in the
+// generated files: those the generated code defines or uses (Record<K, V>
+// for maps, Blob for files, Promise for every call, ...) and other globals
+// a declaration would shadow. A Go type with such a name gets a number
+// (Record2), as for two Go types with the same name.
+func reservedTSNames() map[string]bool {
+	m := map[string]bool{}
+	for _, n := range strings.Fields(`
+		ApiError ClientOptions Client FieldError RequestInput Input Output
+		Record Partial Required Readonly Pick Omit Exclude Extract NonNullable
+		Parameters ReturnType InstanceType Awaited
+		Array ReadonlyArray Promise PromiseLike Error Date Map Set WeakMap WeakSet
+		Object Function String Number Boolean Symbol BigInt RegExp JSON Math
+		Blob File FormData Headers Request Response RequestInit BodyInit
+		URL URLSearchParams AbortSignal AbortController
+		Uint8Array ArrayBuffer Iterable Iterator`) {
+		m[n] = true
+	}
+	return m
 }
 
 func (g *tsGen) scanInput(t reflect.Type, method string) {
@@ -508,11 +529,11 @@ func oneofUnion(f reflect.StructField) string {
 			continue
 		}
 		var parts []string
-		if classOf(f.Type) == kindNumber && !jsonQuoted(f) {
-			parts = append(parts, r.set...)
-		} else {
-			for _, s := range r.set {
-				parts = append(parts, jsString(s))
+		for _, i := range oneofAllowed(f.Type, rules) {
+			if classOf(f.Type) == kindNumber && !jsonQuoted(f) {
+				parts = append(parts, numText(r.nums[i], r.exactSet[i]))
+			} else {
+				parts = append(parts, jsString(r.set[i]))
 			}
 		}
 		return strings.Join(parts, " | ")

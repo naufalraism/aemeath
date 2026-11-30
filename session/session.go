@@ -29,6 +29,18 @@ type Store interface {
 	Delete(ctx context.Context, id string) error
 }
 
+// Updater is an optional Store method. When the store has it, the session
+// middleware saves the changes of a session it loaded with Update, so that
+// a logout or Renew landing between its reload and its save cannot be undone:
+// without it the session comes back, and an old cookie works again.
+// MemoryStore and cache.SessionStore implement it.
+type Updater interface {
+	// Update stores data under id like Save, but only if id is still
+	// stored (not deleted and not expired), checked and written in one
+	// step. It reports whether it stored anything.
+	Update(ctx context.Context, id string, data map[string]any, ttl time.Duration) (bool, error)
+}
+
 // Config configures Middleware.
 type Config struct {
 	Store Store
@@ -102,7 +114,9 @@ func newID() string {
 
 func validID(s string) bool { return len(s) == 43 }
 
-// Middleware loads the session before the handler and persists it afterwards.
+// Middleware loads the session before the handler and persists it when the
+// response starts, so its cookie can go with the headers; changes made after
+// that are not saved (see Session.Set).
 //
 // Cookies are sent with requests that a hostile page triggers, so the
 // middleware refuses cross-origin writes (POST, PUT, PATCH, DELETE) with
@@ -197,6 +211,12 @@ func (w *commitWriter) finish() error {
 
 func (w *commitWriter) WriteHeader(code int) {
 	if w.started {
+		return
+	}
+	if code < 200 && code != http.StatusSwitchingProtocols {
+		// An informational response (103 Early Hints): the real one, and the
+		// session it carries, are still to come.
+		w.ResponseWriter.WriteHeader(code)
 		return
 	}
 	w.started = true
@@ -294,6 +314,17 @@ func (s *Session) commit(c *aemeath.Ctx) error {
 	if s.ttl > 0 {
 		ttl = s.ttl
 	}
+	if u, ok := s.cfg.Store.(Updater); ok && s.loaded && !s.renewed {
+		stored, err := u.Update(ctx, s.id, s.data, ttl)
+		if err != nil {
+			c.Logger().Error("aemeath/session: saving the session failed", "error", err)
+			return err
+		}
+		if stored {
+			http.SetCookie(c.W, s.cookie(s.id, int(ttl.Seconds())))
+		}
+		return nil // not stored: ended meanwhile (logout, Renew, expiry)
+	}
 	if err := s.cfg.Store.Save(ctx, s.id, s.data, ttl); err != nil {
 		if errors.Is(err, ErrStoreFull) {
 			// A capacity limit, not a failure: the visitor gets no session
@@ -341,7 +372,10 @@ func From(c *aemeath.Ctx) *Session {
 // ID returns the current session id ("" if none has been issued yet).
 func (s *Session) ID() string { s.mu.Lock(); defer s.mu.Unlock(); return s.id }
 
-// Set stores a value.
+// Set stores a value. The session is saved when the response starts (its
+// cookie goes with the headers), so a value set after the first Write or
+// WriteHeader, in a streamed response or server-sent events, is not saved:
+// set everything before writing.
 func (s *Session) Set(key string, v any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -537,6 +571,8 @@ func (s *MemoryStore) sweep(now time.Time) {
 	s.lastSweep = now
 }
 
+// Load implements Store: the data of a live session, or false when it
+// does not exist or has expired.
 func (s *MemoryStore) Load(_ context.Context, id string) (map[string]any, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -552,6 +588,8 @@ func (s *MemoryStore) Load(_ context.Context, id string) (map[string]any, bool, 
 	return data, true, nil
 }
 
+// Save implements Store. It returns ErrStoreFull when the store holds the
+// most sessions it may (see WithMaxSessions) and id is a new one.
 func (s *MemoryStore) Save(_ context.Context, id string, d map[string]any, ttl time.Duration) error {
 	raw, err := json.Marshal(d)
 	if err != nil {
@@ -573,6 +611,23 @@ func (s *MemoryStore) Save(_ context.Context, id string, d map[string]any, ttl t
 	return nil
 }
 
+// Update implements Updater: it saves only a session that is still stored.
+func (s *MemoryStore) Update(_ context.Context, id string, d map[string]any, ttl time.Duration) (bool, error) {
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return false, fmt.Errorf("session: a value cannot be stored: %w", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	if e, ok := s.m[id]; !ok || !e.expires.After(now) {
+		return false, nil
+	}
+	s.m[id] = entry{data: raw, expires: now.Add(ttl)}
+	return true, nil
+}
+
+// Delete implements Store.
 func (s *MemoryStore) Delete(_ context.Context, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

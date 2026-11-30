@@ -32,6 +32,7 @@ type fakeOpts struct {
 }
 
 type fakeServer struct {
+	cert      tls.Certificate // the self-signed certificate it presents
 	mu        sync.Mutex
 	authTried bool
 	delivered int
@@ -66,7 +67,7 @@ func startFake(t *testing.T, o fakeOpts) (*fakeServer, mailer.Config) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = l.Close() })
-	f := &fakeServer{}
+	f := &fakeServer{cert: cert}
 	go func() {
 		for {
 			conn, err := l.Accept()
@@ -256,5 +257,27 @@ func TestConcurrentSends(t *testing.T) {
 	wg.Wait()
 	if n, _, _, _ := f.state(); n != 8 {
 		t.Fatalf("delivered %d of 8", n)
+	}
+}
+
+// A TLSConfig that only adds trusted roots (a company CA) still checks the
+// certificate against Host. Without a ServerName, crypto/tls refused to
+// connect at all.
+func TestTLSConfigWithoutServerNameUsesHost(t *testing.T) {
+	for _, o := range []fakeOpts{{implicitTLS: true}, {startTLS: true}} {
+		f, cfg := startFake(t, o)
+		pool := x509.NewCertPool()
+		leaf, err := x509.ParseCertificate(f.cert.Certificate[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		pool.AddCert(leaf)
+		cfg.TLSConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+		if err := mailer.New(cfg).Send("user@example.com", "hi", "<p>hi</p>"); err != nil {
+			t.Fatalf("implicit TLS %v: %v", o.implicitTLS, err)
+		}
+		if cfg.TLSConfig.ServerName != "" {
+			t.Error("Send changed the caller's TLSConfig")
+		}
 	}
 }

@@ -90,9 +90,13 @@ func WithJobTimeout(d time.Duration) Option { return func(r *Runner) { r.jobTime
 // WithLogger sets the logger (default slog.Default()).
 func WithLogger(l *slog.Logger) Option { return func(r *Runner) { r.logger = l } }
 
-// Exponential waits base, 2*base, 4*base, ... up to one minute.
+// Exponential waits base, 2*base, 4*base, ... up to one minute. A base of
+// 0 (or less) retries at once.
 func Exponential(base time.Duration) func(attempt int) time.Duration {
 	return func(attempt int) time.Duration {
+		if base <= 0 {
+			return 0
+		}
 		if attempt < 1 {
 			attempt = 1
 		}
@@ -100,7 +104,7 @@ func Exponential(base time.Duration) func(attempt int) time.Duration {
 			return time.Minute
 		}
 		d := base << (attempt - 1)
-		if d <= 0 || d > time.Minute {
+		if d <= 0 || d > time.Minute { // d <= 0: the doubling overflowed
 			return time.Minute
 		}
 		return d

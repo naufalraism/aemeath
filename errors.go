@@ -20,20 +20,40 @@ func (e *HTTPError) Error() string { return e.Message }
 // NewError creates an HTTPError with the given status code and message.
 func NewError(code int, msg string) *HTTPError { return &HTTPError{Code: code, Message: msg} }
 
-// Helpers for common status codes.
-func BadRequest(msg string) *HTTPError          { return NewError(http.StatusBadRequest, msg) }
-func Unauthorized(msg string) *HTTPError        { return NewError(http.StatusUnauthorized, msg) }
-func Forbidden(msg string) *HTTPError           { return NewError(http.StatusForbidden, msg) }
-func NotFound(msg string) *HTTPError            { return NewError(http.StatusNotFound, msg) }
-func MethodNotAllowed(msg string) *HTTPError    { return NewError(http.StatusMethodNotAllowed, msg) }
+// BadRequest returns an HTTPError with status 400 and msg, which the client sees.
+func BadRequest(msg string) *HTTPError { return NewError(http.StatusBadRequest, msg) }
+
+// Unauthorized returns an HTTPError with status 401 and msg, which the client sees.
+func Unauthorized(msg string) *HTTPError { return NewError(http.StatusUnauthorized, msg) }
+
+// Forbidden returns an HTTPError with status 403 and msg, which the client sees.
+func Forbidden(msg string) *HTTPError { return NewError(http.StatusForbidden, msg) }
+
+// NotFound returns an HTTPError with status 404 and msg, which the client sees.
+func NotFound(msg string) *HTTPError { return NewError(http.StatusNotFound, msg) }
+
+// MethodNotAllowed returns an HTTPError with status 405 and msg, which the client sees.
+func MethodNotAllowed(msg string) *HTTPError { return NewError(http.StatusMethodNotAllowed, msg) }
+
+// UnprocessableEntity returns an HTTPError with status 422 and msg, which the client sees.
 func UnprocessableEntity(msg string) *HTTPError { return NewError(http.StatusUnprocessableEntity, msg) }
-func Conflict(msg string) *HTTPError            { return NewError(http.StatusConflict, msg) }
-func PayloadTooLarge(msg string) *HTTPError     { return NewError(http.StatusRequestEntityTooLarge, msg) }
+
+// Conflict returns an HTTPError with status 409 and msg, which the client sees.
+func Conflict(msg string) *HTTPError { return NewError(http.StatusConflict, msg) }
+
+// PayloadTooLarge returns an HTTPError with status 413 and msg, which the client sees.
+func PayloadTooLarge(msg string) *HTTPError { return NewError(http.StatusRequestEntityTooLarge, msg) }
+
+// UnsupportedMediaType returns an HTTPError with status 415 and msg, which the client sees.
 func UnsupportedMediaType(msg string) *HTTPError {
 	return NewError(http.StatusUnsupportedMediaType, msg)
 }
+
+// TooManyRequests returns an HTTPError with status 429 and msg, which the client sees.
 func TooManyRequests(msg string) *HTTPError { return NewError(http.StatusTooManyRequests, msg) }
-func InternalError(msg string) *HTTPError   { return NewError(http.StatusInternalServerError, msg) }
+
+// InternalError returns an HTTPError with status 500 and msg, which the client sees.
+func InternalError(msg string) *HTTPError { return NewError(http.StatusInternalServerError, msg) }
 
 // StatusClientClosedRequest (499, from nginx) is the status recorded when a
 // handler fails with context.Canceled: the client went away (closed the tab,

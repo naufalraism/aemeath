@@ -195,3 +195,34 @@ func TestCompressionIsNotNegotiated(t *testing.T) {
 		t.Errorf("the server agreed to %q", ext)
 	}
 }
+
+// Over HTTPS, a page of the same host served over plain http (which anyone
+// on its network can alter) is not the same origin, as csrf already holds.
+func TestPlainHTTPPageCannotConnectToTheHTTPSServer(t *testing.T) {
+	app := aemeath.New()
+	app.Handle("GET", "/ws", func(c *aemeath.Ctx) error {
+		conn, err := ws.Upgrade(c)
+		if err != nil {
+			return nil
+		}
+		return conn.Close(websocket.StatusNormalClosure, "")
+	})
+	srv := httptest.NewTLSServer(app)
+	t.Cleanup(srv.Close)
+	host := strings.TrimPrefix(srv.URL, "https://")
+	try := func(origin string) *http.Response {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		conn, resp, _ := websocket.Dial(ctx, "wss://"+host+"/ws", &websocket.DialOptions{HTTPClient: srv.Client(), HTTPHeader: http.Header{"Origin": {origin}}})
+		if conn != nil {
+			_ = conn.CloseNow()
+		}
+		return resp
+	}
+	if resp := try("http://" + host); resp == nil || resp.StatusCode != http.StatusForbidden {
+		t.Errorf("Origin http://%s on the HTTPS server: %v, want 403", host, resp)
+	}
+	if resp := try("https://" + host); resp == nil || resp.StatusCode != http.StatusSwitchingProtocols {
+		t.Errorf("Origin https://%s: %v, want 101", host, resp)
+	}
+}

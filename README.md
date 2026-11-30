@@ -165,7 +165,7 @@ curl "http://localhost:3000/hello/Aemeath?lang=fr"
 
 | Tag | Source | Methods |
 | :--- | :--- | :--- |
-| `path:"name"` | URL path parameter, e.g. `/users/{id}` | all |
+| `path:"name"` | URL path parameter, e.g. `/users/{id}` (the route must have `{name}`) | all |
 | `query:"name"` | query string; slices use repeated keys (`?tag=a&tag=b`) | all |
 | `header:"X-Name"` | request header | all |
 | `cookie:"name"` | request cookie | all |

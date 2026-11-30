@@ -333,3 +333,24 @@ func TestCompleteRenewsTheSessionID(t *testing.T) {
 		t.Errorf("the pre-login session id still finds a session: %s", w.Body.String())
 	}
 }
+
+// Without session.Middleware, Begin and Complete say what is missing, as the
+// oauth2 package does, instead of panicking inside session.From.
+func TestBeginWithoutSessionMiddlewareSaysSo(t *testing.T) {
+	f := newIdP(t)
+	p, err := oidc.Discover(context.Background(), oidc.Config{Issuer: f.srv.URL, ClientID: clientID, ClientSecret: "s", RedirectURL: "http://localhost/cb"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := aemeath.New()
+	var beginErr, completeErr error
+	app.Handle("GET", "/login", func(c *aemeath.Ctx) error { beginErr = p.Begin(c); return nil })
+	app.Handle("GET", "/cb", func(c *aemeath.Ctx) error { _, completeErr = p.Complete(c); return nil })
+	app.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/login", nil))
+	app.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/cb?state=x&code=y", nil))
+	for name, err := range map[string]error{"Begin": beginErr, "Complete": completeErr} {
+		if err == nil || !strings.Contains(err.Error(), "need session.Middleware") {
+			t.Errorf("%s without session.Middleware: %v", name, err)
+		}
+	}
+}

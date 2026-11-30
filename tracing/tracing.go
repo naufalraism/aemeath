@@ -12,7 +12,8 @@
 //     app.RegisterPlugin(tr) // flushes pending spans on shutdown
 //
 // Spans never block or fail a request: when the collector is slow or down, the
-// queue is bounded and the oldest data is dropped (see Tracer.Dropped).
+// queue is bounded, and a span that finds it full is dropped (see
+// Tracer.Dropped).
 package tracing
 
 import (
@@ -35,14 +36,20 @@ import (
 
 // Config configures a Tracer.
 type Config struct {
-	ServiceName   string            // required; reported as service.name
-	Endpoint      string            // OTLP/HTTP traces URL, e.g. http://localhost:4318/v1/traces; empty = trace but do not export
-	Headers       map[string]string // for example an API key for a hosted backend
-	SampleRatio   float64           // 0..1 for new traces (default 1); incoming sampled decisions are honored unless IgnoreIncomingSampling
-	QueueSize     int               // max buffered spans (default 2048)
-	BatchSize     int               // spans per export request (default 256)
-	FlushInterval time.Duration     // default 5s
-	HTTPClient    *http.Client      // sends the exports; default: a client with a 5s timeout
+	ServiceName string            // required; reported as service.name
+	Endpoint    string            // OTLP/HTTP traces URL, e.g. http://localhost:4318/v1/traces; empty = trace but do not export
+	Headers     map[string]string // for example an API key for a hosted backend
+	// SampleRatio is the share of new traces that are recorded, above 0 and
+	// up to 1. 0 (the zero value) and any value outside that range mean the
+	// default, 1: every trace, so 0 does not turn sampling off; to record
+	// almost none, use a small ratio such as 0.001. A request that
+	// carries a traceparent follows the caller's decision instead, unless
+	// IgnoreIncomingSampling is set.
+	SampleRatio   float64
+	QueueSize     int           // max buffered spans (default 2048)
+	BatchSize     int           // spans per export request (default 256)
+	FlushInterval time.Duration // default 5s
+	HTTPClient    *http.Client  // sends the exports; default: a client with a 5s timeout
 	// IgnoreIncomingSampling makes the sampling decision here even when the
 	// request carries a traceparent: the trace still continues (same trace
 	// ID, the caller as parent), but its "sampled" flag is ignored. Set it on
@@ -163,7 +170,9 @@ func (t *Tracer) Apply(app *aemeath.App) error {
 	return nil
 }
 
-// Dropped returns how many spans were discarded because the queue was full.
+// Dropped returns how many spans were lost: discarded because the queue was
+// full, or in an export that failed (the collector refused them or could not
+// be reached).
 func (t *Tracer) Dropped() uint64 { return t.dropped.Load() }
 
 func randHex(n int) string {
@@ -286,7 +295,7 @@ func (s *Span) End() {
 // Middleware starts a server span per request and propagates the trace context.
 func (t *Tracer) Middleware() aemeath.Middleware {
 	return func(next aemeath.HandlerFunc) aemeath.HandlerFunc {
-		return func(c *aemeath.Ctx) error {
+		return func(c *aemeath.Ctx) (err error) {
 			traceID, parent, sampled, ok := parseTraceparent(c.R.Header.Get("traceparent"))
 			if !ok {
 				traceID, parent, sampled = "", "", false
@@ -298,31 +307,45 @@ func (t *Tracer) Middleware() aemeath.Middleware {
 			c.R = c.R.WithContext(context.WithValue(c.R.Context(), ctxKey{}, span))
 			sw := &statusCapture{ResponseWriter: c.W, status: 200}
 			c.W = sw
-			err := next(c)
-			status := sw.status
-			if err != nil && !sw.wrote {
-				status = aemeath.AsHTTPError(err).Code
-			}
-			route := c.R.Pattern
-			if _, rest, ok := strings.Cut(route, " "); ok {
-				route = rest
-			}
-			if route == "" {
-				span.setName(c.R.Method + " unmatched")
-			} else {
-				span.setName(c.R.Method + " " + route)
-				span.SetAttr("http.route", route)
-			}
-			span.SetAttr("http.request.method", c.R.Method)
-			span.SetAttr("url.path", c.R.URL.Path) // never the query string
-			span.SetAttr("http.response.status_code", strconv.Itoa(status))
-			if status >= 500 {
-				span.SetError()
-			}
-			span.End()
+			returned := false
+			// Deferred, so the span of a handler that panics (into a Recover
+			// placed before this middleware) is ended and exported too.
+			defer func() {
+				status := sw.status
+				switch {
+				case !returned && !sw.wrote:
+					status = http.StatusInternalServerError
+				case err != nil && !sw.wrote:
+					status = aemeath.AsHTTPError(err).Code
+				}
+				finishRequestSpan(c, span, status, !returned)
+			}()
+			err = next(c)
+			returned = true
 			return err
 		}
 	}
+}
+
+// finishRequestSpan names the request span after its route and ends it.
+func finishRequestSpan(c *aemeath.Ctx, span *Span, status int, panicked bool) {
+	route := c.R.Pattern
+	if _, rest, ok := strings.Cut(route, " "); ok {
+		route = rest
+	}
+	if route == "" {
+		span.setName(c.R.Method + " unmatched")
+	} else {
+		span.setName(c.R.Method + " " + route)
+		span.SetAttr("http.route", route)
+	}
+	span.SetAttr("http.request.method", c.R.Method)
+	span.SetAttr("url.path", c.R.URL.Path) // never the query string
+	span.SetAttr("http.response.status_code", strconv.Itoa(status))
+	if status >= 500 || panicked {
+		span.SetError()
+	}
+	span.End()
 }
 
 type statusCapture struct {
@@ -332,6 +355,10 @@ type statusCapture struct {
 }
 
 func (w *statusCapture) WriteHeader(code int) {
+	if code < 200 && code != http.StatusSwitchingProtocols {
+		w.ResponseWriter.WriteHeader(code) // 103 Early Hints: the status is still to come
+		return
+	}
 	if !w.wrote {
 		w.wrote, w.status = true, code
 	}

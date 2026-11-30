@@ -223,9 +223,9 @@ func (p *Plugin) Begin(c *aemeath.Ctx) error {
 // Login is the result of a completed login.
 type Login struct {
 	Token *xoauth2.Token
-	// User is the provider's answer at UserInfoURL (nil when UserInfoURL is
-	// empty). Identify a user by the provider's stable id (GitHub: "id"), not
-	// by e-mail address or login name, which can change hands.
+	// User is the provider's answer at UserInfoURL. Identify a user by the
+	// provider's stable id (GitHub: "id"), not by e-mail address or login
+	// name, which can change hands.
 	User map[string]any
 }
 
@@ -290,10 +290,8 @@ func (p *Plugin) Complete(c *aemeath.Ctx) (*Login, error) {
 		return nil, fail("code exchange failed")
 	}
 	login := &Login{Token: tok}
-	if p.cfg.UserInfoURL != "" {
-		if login.User, err = p.UserInfo(ctx, tok); err != nil {
-			return nil, err
-		}
+	if login.User, err = p.UserInfo(ctx, tok); err != nil { // New requires UserInfoURL
+		return nil, err
 	}
 	// A successful login gets a new session id, so an id planted in the
 	// browser before the login cannot share it (session fixation).

@@ -4,6 +4,53 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-11-30
+
+### Security
+
+- **Made-up HTTP methods can no longer fill the `metrics` series limit.** Each method on an unmatched path got its own series, so about 2,000 requests with invented methods (`M1`, `M2`, ...) used up the limit, and from then on every new route, method or status was lumped into the `overflow` series: anyone could blind the request metrics. Unmatched requests with a non-standard method are now labelled `OTHER`; registered and standard methods keep their names.
+- **A logout can no longer be undone by a request finishing at the same moment.** The session middleware reloads a session just before saving it, so a slow request does not bring back a session that was ended meanwhile; but a logout that landed between that reload and the save was still undone, and the old cookie (perhaps a stolen one) kept working. `MemoryStore` and the Redis `cache.SessionStore` now save a loaded session only if it is still stored, in one step (Redis `SET ... XX`). Stores of your own can do the same by implementing the new optional `session.Updater` interface.
+- **`ws.Upgrade` on an HTTPS server refuses a page of the same host served over plain http.** Only the host was compared, so a page on `http://` (which anyone on its network can alter) could open a WebSocket with the user's cookies, a check `csrf` already made.
+
+### Breaking changes
+
+- **`metrics` refuses metric and label names Prometheus cannot read**, with a panic when the metric is created: `Counter("jobs total", ...)`, a label `user-id`, a label given twice, or a histogram label `le`. Such a name made Prometheus reject the whole `/metrics` response, so every metric was lost, not only the bad one.
+- **A `path` field must name a wildcard of its route**, or the route panics when it is registered: `path:"id"` on `/users/{userId}` was accepted, the field was always empty, and the OpenAPI document listed a path parameter the URL does not have. A wildcard in a group prefix counts.
+- **`oneof` refuses `Inf` and `NaN` among numbers** when the route is registered, as `min`, `max`, `gt` and `lt` already do. Neither can be written in JSON or in the TypeScript client.
+- **A field whose `oneof` values all break one of its other rules is refused at registration**, now also for formats and patterns (`oneof=a b,email`), not only for bounds. No request could pass it.
+
+### Added
+
+- **`session.Updater`**, an optional `Store` method (`Update`) that saves a session only if it is still stored. `MemoryStore` and `cache.SessionStore` implement it.
+
+### Fixed
+
+- **`session` keeps the final status after 103 Early Hints.** The middleware took the 103 for the response: it saved the session there, so values set after the hint were lost and the session cookie was missing from the final response, and the handler's 201 arrived as 200. Informational statuses now go out at once; 101 Switching Protocols still counts as final, so a WebSocket upgrade carries the cookie.
+- **`metrics` counts the final status after 103 Early Hints**, not the 103. 101 Switching Protocols (a WebSocket upgrade) still counts as 101.
+- **`tracing` records the final status after 103 Early Hints**, not the 103. 101 Switching Protocols (a WebSocket upgrade) is still recorded as 101.
+- **`metrics` counts requests whose handler panics.** With `Recover()` placed before the metrics middleware, a panic skipped the bookkeeping: the request was never counted and `http_requests_in_flight` stayed one higher for good, so in-flight alerts drifted. It is now recorded (as 500 when nothing was written yet) while the panic goes on to `Recover`.
+- **`tracing` exports the span of a request whose handler panics.** With `Recover()` placed before the tracing middleware, the span was never ended, so the failing request, the one most worth looking at, was missing from the trace. It is now exported as failed (status 500 when nothing was written yet) while the panic goes on to `Recover`.
+- **`client.ts` compiles with numeric `oneof` values written in any spelling.** They were copied as written: `oneof=007` produced the octal literal `007`, which TypeScript refuses, and `+5` is not a literal type. The union now holds plain decimals (`7 | 5`), and large integers exactly as validated.
+- **OpenAPI, Zod and the TypeScript doc comments state large-integer bounds exactly**, as the server has checked them since v0.21.0: `max=9007199254740993` was documented as `9007199254740992`, and an `oneof` of large ids listed neighbouring numbers.
+- **OpenAPI and the TypeScript doc comments show the tightest of several bounds on one side.** The last rule won: `gt=5,min=3` was documented as "more than 3" while the server refuses everything up to 5, and `len=5,min=3` as "3 to 5 characters" for a field that must have exactly 5.
+- **`schemas.ts` compiles when `oneof` is combined with other rules**, and lists what the server accepts. `oneof=a bbbbbb,max=5` produced `z.enum([...]).max(5)` (a Zod enum has no `max`), rules written before `oneof` were dropped, and the client, Zod and OpenAPI listed values the other rules refuse. All three now list only the `oneof` values that pass every rule of the field.
+- **A Go type named like a TypeScript global no longer breaks `client.ts` and `schemas.ts`.** A type called `Record` became `export interface Record`, which shadows TypeScript's `Record<K, V>` that the generated code uses for maps ("Type Record is not generic"), and likewise `Blob`, `Promise`, `Array`, `Error` and others. Such types are now numbered (`Record2`), as two Go types with the same name already were.
+- **`schemas.ts` no longer declares one constant twice** when a custom `OperationID` meets a type name: operation `Foo` and a type `FooBody` both produced `FooBodySchema`. The operation's schemas are numbered instead (`Foo2BodySchema`).
+- **`sqlite.Open(":memory:")` is one database.** SQLite gives every connection to memory a database of its own, and the pool opened several: the tables migrated on one connection were missing on the others, so concurrent requests (and parallel tests) failed with "no such table" (198 of 200 inserts in a test). An in-memory database now uses a single connection that stays open until `Close`.
+- **`oidc` says when `session.Middleware` is missing**: `Begin` and `Complete` return an error that names it, as `oauth2` does, instead of panicking inside `session.From` (a 500 with only a stack trace in the log).
+- **`jobs.Exponential(0)` retries at once.** A base of 0 (handy in tests) waited a full minute before every retry.
+- **`mailer` checks a custom `TLSConfig` against `Host` when it has no `ServerName`.** A config that only added trusted roots (a company CA) could not connect at all ("either ServerName or InsecureSkipVerify must be specified").
+- **A long plain-ASCII subject stays within SMTP's line limit.** Only non-ASCII subjects were split; one of 1,200 ASCII characters made a header line over 998 bytes, which servers refuse. Such a subject is now sent as encoded words, one per line; short subjects are unchanged.
+- **`cache.New` with `TLS` and no `Addr` names the server**: the default address, `localhost:6379`, is now used for the TLS server name too. It stayed empty, and the TLS handshake refused to start.
+
+### Changed
+
+- **The session docs say when a session is saved**: when the response starts. A value set after the first write of a streamed response is not saved; set values before writing.
+- **Every exported name has a doc comment for `go doc` and pkg.go.dev**: `jwt.Middleware` (its comment had slid onto an internal function), the `BadRequest`/`NotFound`/... helpers and `MemoryStore.Load`, `Save` and `Delete` had none. A test keeps it that way.
+- **The `jwt.Issue` docs say which claims `Claims` can set.** They said `Claims` could not override `sub`, `iss` or `aud`, but those were kept when `Subject`, `Issuer` or `Audience` was empty, which is how to issue a token for several audiences. The docs now describe that; `exp` and `iat` are always Issue's, as before.
+- **The `tracing` docs say that `SampleRatio: 0` means the default (every trace)**, not "sample nothing", which the old wording ("0..1") suggested. To record almost nothing, use a small ratio such as `0.001`.
+- **The `tracing` docs describe what is dropped**: a span that finds the queue full (the docs said the oldest data was dropped), and the spans of a failed export, which `Dropped()` also counts.
+
 ## [0.21.0] - 2026-11-29
 
 ### Security

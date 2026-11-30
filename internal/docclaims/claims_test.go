@@ -238,8 +238,8 @@ func TestMiddlewareTable(t *testing.T) {
 	t.Run("MaxBodySize(n): typed routes answer 413", func(t *testing.T) {
 		a := aemeath.New()
 		a.Use(aemeath.MaxBodySize(10))
-		aemeath.POST(a, "/", func(_ *aemeath.Ctx, in mixIn) (mixIn, error) { return in, nil })
-		if r := do(a, "POST", "/", `{"name":"0123456789abcdef"}`); r.Code != 413 {
+		aemeath.POST(a, "/{id}", func(_ *aemeath.Ctx, in mixIn) (mixIn, error) { return in, nil })
+		if r := do(a, "POST", "/1", `{"name":"0123456789abcdef"}`); r.Code != 413 {
 			t.Errorf("%d", r.Code)
 		}
 	})

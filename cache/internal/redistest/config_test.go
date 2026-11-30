@@ -107,3 +107,15 @@ func TestNewPanicsOnABadURL(t *testing.T) {
 	}()
 	cache.New(cache.Config{URL: "http://not-redis"})
 }
+
+// With Addr empty go-redis connects to localhost:6379; the TLS server name
+// must be that host too. It stayed empty, and crypto/tls refuses to connect
+// without one.
+func TestTLSWithDefaultAddrNamesLocalhost(t *testing.T) {
+	p := cache.New(cache.Config{TLS: &tls.Config{MinVersion: tls.VersionTLS12}})
+	defer func() { _ = p.Close() }()
+	opts := p.Client.Options()
+	if opts.TLSConfig == nil || opts.TLSConfig.ServerName != "localhost" || opts.Addr != "localhost:6379" {
+		t.Errorf("Addr %q, TLS server name %q; want localhost:6379 and localhost", opts.Addr, opts.TLSConfig.ServerName)
+	}
+}

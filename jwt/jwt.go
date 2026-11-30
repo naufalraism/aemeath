@@ -89,9 +89,6 @@ const MinSecretBytes = 32
 
 var asymmetricMethods = []string{"RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA"}
 
-// Middleware verifies Bearer tokens. It panics at startup when the key
-// configuration is wrong (none, several, an empty secret, an unsupported key):
-// a mistake here must never turn into tokens that anyone can forge.
 // newParser returns the parser and, for a request's context, the function that
 // finds the verification key. The context matters for a JWKS: the key lookup
 // stops waiting when the request ends.
@@ -166,6 +163,9 @@ func newParser(cfg Config) (*gojwt.Parser, func(context.Context) gojwt.Keyfunc) 
 	return parser, keyFunc
 }
 
+// Middleware verifies Bearer tokens. It panics at startup when the key
+// configuration is wrong (none, several, an empty secret, an unsupported key):
+// a mistake here must never turn into tokens that anyone can forge.
 func Middleware(cfg Config) aemeath.Middleware {
 	parser, keyFunc := newParser(cfg)
 

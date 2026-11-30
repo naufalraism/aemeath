@@ -489,3 +489,16 @@ func TestShutdownDropsWaitingRetries(t *testing.T) {
 		t.Fatalf("stats after shutdown: %+v, want 5 failed", s)
 	}
 }
+
+// Exponential(0) means no wait, for every attempt. It waited a full minute:
+// the overflow guard took 0 for an overflowed doubling.
+func TestExponentialZeroBaseDoesNotWait(t *testing.T) {
+	for _, base := range []time.Duration{0, -time.Second} {
+		b := jobs.Exponential(base)
+		for _, attempt := range []int{1, 2, 30} {
+			if d := b(attempt); d != 0 {
+				t.Errorf("Exponential(%v)(%d) = %v, want 0", base, attempt, d)
+			}
+		}
+	}
+}

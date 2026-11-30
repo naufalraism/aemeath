@@ -95,3 +95,32 @@ func TestLongSubjectStaysWithinTheLineLimit(t *testing.T) {
 		t.Fatalf("Subject came back as %q", got)
 	}
 }
+
+// An ASCII subject needs no encoding, so it was not split at all: one of
+// 1,200 characters made a header line SMTP servers refuse. A short one is
+// still sent as it is.
+func TestLongASCIISubjectStaysWithinTheLineLimit(t *testing.T) {
+	srv, host, port := startSMTP(t, "", "")
+	if err := mailer.New(mailer.Config{Host: host, Port: port, From: "noreply@example.com"}).Send("ana@example.com", "Your order shipped", "<p>x</p>"); err != nil {
+		t.Fatal(err)
+	}
+	if data := srv.received()[0].data; !strings.Contains(data, "\r\nSubject: Your order shipped\r\n") {
+		t.Errorf("a short ASCII subject is not sent as plain text:\n%s", data)
+	}
+	for _, subject := range []string{strings.Repeat("Order shipped ", 90), strings.Repeat("x", 1200)} {
+		srv, host, port := startSMTP(t, "", "")
+		if err := mailer.New(mailer.Config{Host: host, Port: port, From: "noreply@example.com"}).Send("ana@example.com", subject, "<p>x</p>"); err != nil {
+			t.Fatal(err)
+		}
+		c := srv.received()[0]
+		for _, line := range strings.Split(c.data, "\r\n") {
+			if len(line) > 998 {
+				t.Fatalf("a line of %d bytes; SMTP allows 998", len(line))
+			}
+		}
+		msg, _ := parse(t, c.data)
+		if got := decodeHeader(t, msg.Header.Get("Subject")); got != subject {
+			t.Fatalf("Subject came back as %q", got)
+		}
+	}
+}

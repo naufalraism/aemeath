@@ -69,7 +69,7 @@ The duration histogram uses `metrics.DefaultBuckets()` (5 ms to 10 s). To choose
 reg := metrics.New(metrics.Config{DurationBuckets: []float64{.05, .25, 1, 5}})
 ```
 
-- The `route` label is the route **pattern** (`/users/{id}`), never the raw path, so cardinality stays small. Requests that match no route share one `unmatched` series, so a scanner probing thousands of URLs cannot flood your metrics.
+- The `route` label is the route **pattern** (`/users/{id}`), never the raw path, so cardinality stays small. Requests that match no route share one `unmatched` series, so a scanner probing thousands of URLs cannot flood your metrics. For the same reason the `method` label of an unmatched request is `OTHER` unless the method is a standard one (`GET`, `POST`, ...): clients choose the method, and made-up ones would otherwise each take a series.
 - Every metric is also capped at 2000 label combinations; extras are folded into an `overflow` series.
 - `/metrics` lists your routes and traffic. **Do not expose it to the internet**: serve it on an internal port, or protect it with a middleware.
 
@@ -117,8 +117,8 @@ To continue the trace into another service, send `span.Traceparent()` as the `tr
 
 Guarantees:
 
-- Tracing **never blocks or fails a request**. The queue is bounded (`QueueSize`, default 2048); when the collector is slow or down, spans are dropped and counted (`tr.Dropped()`).
+- Tracing **never blocks or fails a request**. The queue is bounded (`QueueSize`, default 2048); when the collector is slow or down, new spans that find the queue full are dropped, and so are the spans of an export that fails; `tr.Dropped()` counts both.
 - Only the path is recorded (`url.path`), never the query string, which often carries tokens. Do not put secrets or personal data in attributes.
-- `SampleRatio` (default 1) samples new traces; the decision of an incoming trace is honored. On a service that faces the internet, set `IgnoreIncomingSampling: true` so a client cannot send `traceparent: ...-01` to have every request traced and exported; the trace ID still continues.
+- `SampleRatio` (default 1) samples new traces. `0` is the default, not "none": to record almost nothing, use a small ratio such as `0.001`; the decision of an incoming trace is honored. On a service that faces the internet, set `IgnoreIncomingSampling: true` so a client cannot send `traceparent: ...-01` to have every request traced and exported; the trace ID still continues.
 
 This is an exporter for the OTLP/HTTP protocol, not the OpenTelemetry SDK. It covers HTTP server spans, child spans and propagation. If you need auto-instrumentation of other libraries, use the official SDK; you can run both against the same Collector.
