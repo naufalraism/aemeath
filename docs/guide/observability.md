@@ -101,7 +101,7 @@ if err := app.RegisterPlugin(tr); err != nil { // flushes pending spans on grace
 }
 ```
 
-Every request becomes a server span named `GET /users/{id}`. An incoming `traceparent` header continues the caller's trace (including its sampled flag); a malformed one starts a fresh trace. Create child spans around slow work:
+Every request becomes a server span named `GET /users/{id}`; a request that matches no route is `GET unmatched`, and one with a made-up method on such a path `_OTHER unmatched` (the method itself goes in `http.request.method_original`), so clients cannot fill your tracing backend with span names. An incoming `traceparent` header continues the caller's trace (including its sampled flag); a malformed one starts a fresh trace. Create child spans around slow work:
 
 ```go
 ctx, span := tr.Start(c.Context(), "db.query")

@@ -327,19 +327,38 @@ func (t *Tracer) Middleware() aemeath.Middleware {
 	}
 }
 
+// standardMethod reports whether m is one of the HTTP methods of RFC 9110
+// and RFC 5789. A route registered for another method keeps its name.
+func standardMethod(m string) bool {
+	switch m {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch,
+		http.MethodDelete, http.MethodOptions, http.MethodConnect, http.MethodTrace:
+		return true
+	}
+	return false
+}
+
 // finishRequestSpan names the request span after its route and ends it.
 func finishRequestSpan(c *aemeath.Ctx, span *Span, status int, panicked bool) {
 	route := c.R.Pattern
 	if _, rest, ok := strings.Cut(route, " "); ok {
 		route = rest
 	}
+	method := c.R.Method
+	if route == "" && !standardMethod(method) {
+		// Clients choose the method: on an unmatched path a made-up one
+		// would make a new span name per request. OpenTelemetry's
+		// convention: "_OTHER", the method itself in method_original.
+		method = "_OTHER"
+		span.SetAttr("http.request.method_original", c.R.Method)
+	}
 	if route == "" {
-		span.setName(c.R.Method + " unmatched")
+		span.setName(method + " unmatched")
 	} else {
-		span.setName(c.R.Method + " " + route)
+		span.setName(method + " " + route)
 		span.SetAttr("http.route", route)
 	}
-	span.SetAttr("http.request.method", c.R.Method)
+	span.SetAttr("http.request.method", method)
 	span.SetAttr("url.path", c.R.URL.Path) // never the query string
 	span.SetAttr("http.response.status_code", strconv.Itoa(status))
 	if status >= 500 || panicked {
