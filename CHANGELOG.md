@@ -10,6 +10,10 @@ All notable changes to this project are documented here.
 - **A NUL character or invalid UTF-8 in a string is a 400 at binding.** Path, query, header, cookie and form values and JSON strings passed them on to the handler; PostgreSQL refuses both ("invalid byte sequence"), so any client could turn requests into 500 errors and fill the error log (`?q=a%00b`, `{"title":"a\u0000b"}`, `?q=%FF`). `[]byte` fields (base64) still take any byte.
 - **`storage.Local` neutralizes more PHP extensions.** `.phar`, `.pht`, `.phps` and `.php3` to `.php8` were stored as is, and Apache with mod_php runs (or shows the source of) files with those names. They now get `.txt` appended, like `.php`.
 
+### Added
+
+- **Five more fuzz targets**, each against an independent reference: `FuzzTraceparent` (the W3C header shape), `FuzzHeaderAddr` (forwarding-header addresses, against `net/netip`), `FuzzZeroQuality` (`q=0` in `Accept-Encoding`, against the RFC 9110 grammar), `FuzzParseSize` (`MaxSize` tags, against exact big-integer arithmetic) and `FuzzSafeName` (multipart file names). `FuzzTraceparent` found the non-hex version fixed above; the others ran clean.
+
 ### Fixed
 
 - **`tracing` ignores a `traceparent` whose version is not two lower-case hex digits** (`zz-…`, `0A-…`) and starts a new trace, as the W3C spec says. Such a header was read as a future version and its trace id trusted.
