@@ -67,19 +67,14 @@ func NewLocal(uploadDir string) *Local {
 	return s
 }
 
-// safeBase strips any directory part (both / and \ separators) from a
-// client-supplied file name so it can never escape UploadDir. Trailing dots
-// and spaces are removed too, because Windows drops them when it creates the
-// file ("x.html." would become "x.html").
-// cleanName replaces control characters (newlines, tabs, NUL) and invisible
-// formatting characters (right-to-left override, zero-width space, ...) with
-// "_". Kept, "evil\u202Egnp.exe" displays as "evilexe.png" in a file list,
-// and a newline forges lines in a log that prints the name.
-// cleanName replaces control and invisible format characters, and the
-// characters Windows does not allow in a file name (<>:"|?*), with "_" on
-// every OS, so a stored name means the same file everywhere. A colon matters
-// most: on NTFS "x.html::$DATA" writes the file x.html (and "a.png:b" a
-// hidden stream of a.png), slipping past the check that renames .html.
+// cleanName replaces control characters (newlines, tabs, NUL), invisible
+// format characters (right-to-left override, zero-width space, ...) and the
+// characters Windows does not allow in a file name (<>:"|?*) with "_", on
+// every OS, so a stored name means the same file everywhere. Kept,
+// "evil\u202Egnp.exe" displays as "evilexe.png" in a file list, and a
+// newline forges lines in a log that prints the name. A colon matters most:
+// on NTFS "x.html::$DATA" writes the file x.html (and "a.png:b" a hidden
+// stream of a.png), slipping past the check that renames .html.
 func cleanName(name string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || strings.ContainsRune(`<>:"|?*`, r) {
@@ -89,6 +84,10 @@ func cleanName(name string) string {
 	}, name)
 }
 
+// safeBase strips any directory part (both / and \ separators) from a
+// client-supplied file name so it can never escape UploadDir, and cleans it
+// with cleanName. Trailing dots and spaces are removed too, because Windows
+// drops them when it creates the file ("x.html." would become "x.html").
 func safeBase(filename string) string {
 	if i := strings.LastIndexAny(filename, `/\`); i >= 0 {
 		filename = filename[i+1:]
