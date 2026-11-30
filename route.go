@@ -1,6 +1,7 @@
 package aemeath
 
 import (
+	"bytes"
 	"encoding"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 )
 
 // MaxValidationErrors is the most validation errors one request reports
@@ -380,6 +382,12 @@ func bind(c *Ctx, in any, info *inputInfo) (err error) {
 			if err := json.Unmarshal(body, in); err != nil {
 				return BadRequest("invalid JSON body")
 			}
+			// JSON can only carry a NUL as \u0000 (invalid UTF-8 is already
+			// replaced by U+FFFD), so the decoded value is searched only
+			// when the body has that escape.
+			if bytes.Contains(body, []byte(`\u0000`)) && hasNUL(reflect.ValueOf(in)) {
+				return BadRequest("invalid JSON body: " + badTextMsg)
+			}
 		}
 	}
 
@@ -440,6 +448,9 @@ func bindParams(c *Ctx, v reflect.Value, info *inputInfo) error {
 			}
 			sl := reflect.MakeSlice(fv.Type(), len(vals), len(vals))
 			for j, raw := range vals {
+				if badText(raw) {
+					return BadRequest(fmt.Sprintf("invalid value for %s parameter '%s': %s", src, name, badTextMsg))
+				}
 				if err := setField(sl.Index(j), raw); err != nil {
 					return BadRequest(fmt.Sprintf("invalid value for %s parameter '%s'", src, name))
 				}
@@ -463,6 +474,9 @@ func bindParams(c *Ctx, v reflect.Value, info *inputInfo) error {
 		}
 		if raw == "" {
 			continue
+		}
+		if badText(raw) {
+			return BadRequest(fmt.Sprintf("invalid value for %s parameter '%s': %s", src, name, badTextMsg))
 		}
 		if err := setField(fv, raw); err != nil {
 			return BadRequest(fmt.Sprintf("invalid value for %s parameter '%s'", src, name))
@@ -491,6 +505,47 @@ func paramFillable(t reflect.Type, query bool) bool {
 		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
 		reflect.Float32, reflect.Float64:
 		return true
+	}
+	return false
+}
+
+// badTextMsg explains why badText refuses a value.
+const badTextMsg = "it contains a NUL character or invalid UTF-8"
+
+// badText reports whether s holds a NUL character or invalid UTF-8. Neither
+// is meaningful text, and databases refuse both (PostgreSQL: "invalid byte
+// sequence"), which made such a request a 500 instead of a 400.
+func badText(s string) bool {
+	return strings.IndexByte(s, 0) >= 0 || !utf8.ValidString(s)
+}
+
+// hasNUL reports whether a decoded JSON value holds a string, or a map key,
+// with a NUL character. A []byte is not text (base64 may carry any byte):
+// its elements are numbers, which hasNUL does not look at.
+func hasNUL(v reflect.Value) bool {
+	switch v.Kind() {
+	case reflect.String:
+		return strings.IndexByte(v.String(), 0) >= 0
+	case reflect.Pointer, reflect.Interface:
+		return !v.IsNil() && hasNUL(v.Elem())
+	case reflect.Struct:
+		for i := range v.NumField() {
+			if hasNUL(v.Field(i)) {
+				return true
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		for i := range v.Len() {
+			if hasNUL(v.Index(i)) {
+				return true
+			}
+		}
+	case reflect.Map:
+		for it := v.MapRange(); it.Next(); {
+			if hasNUL(it.Key()) || hasNUL(it.Value()) {
+				return true
+			}
+		}
 	}
 	return false
 }

@@ -7,6 +7,7 @@ All notable changes to this project are documented here.
 ### Security
 
 - **Made-up HTTP methods no longer name tracing spans.** On a path that matches no route, the span was named after whatever method the client sent (`M123 unmatched`), so anyone could create unlimited span names in the tracing backend, the class of problem fixed for metrics in v0.22.0. Such requests are now `_OTHER unmatched`, with the method in `http.request.method_original`, as OpenTelemetry recommends; registered and standard methods keep their names.
+- **A NUL character or invalid UTF-8 in a string is a 400 at binding.** Path, query, header, cookie and form values and JSON strings passed them on to the handler; PostgreSQL refuses both ("invalid byte sequence"), so any client could turn requests into 500 errors and fill the error log (`?q=a%00b`, `{"title":"a\u0000b"}`, `?q=%FF`). `[]byte` fields (base64) still take any byte.
 
 ### Fixed
 
