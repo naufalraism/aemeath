@@ -48,6 +48,9 @@ export default defineConfig({
     socialLinks: [
       { icon: 'github', link: 'https://github.com/naufalraism/aemeath' }
     ],
+    // Full-text search over every page, built into the static site (no
+    // outside service): the box in the top bar, or Ctrl+K / "/".
+    search: { provider: 'local' },
     footer: {
       message: 'Released under the MIT License.',
       copyright: 'Copyright © 2026 Naufal Raism'
