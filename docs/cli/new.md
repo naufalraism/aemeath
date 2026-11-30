@@ -17,21 +17,74 @@ aemeath new my-app --template fullstack         # + a React + TypeScript app in 
 | `db` | the `api` template plus a database, a `Task` model in `models/` and CRUD handlers with tests in `handlers/` |
 | `fullstack` | the `db` template plus a Vite + React + TypeScript app in `web/`, already using the generated client, Zod schemas and React Query hooks in `web/src/api` |
 
-A `db` project looks like this:
+## What each template writes
 
+These trees are what `aemeath new my-app` writes today; a test in the CLI
+repository runs the command and fails when they differ.
+
+`api`:
+
+<!-- aemeath-cli: tree api -->
 ```text
 my-app/
-├── main.go            # app setup; generate adds lines at "// aemeath:plugins" and "// aemeath:handlers"
-├── main_test.go
-├── handlers/
-│   ├── task.go        # list, create, get, update, delete
-│   └── task_test.go
-├── models/
-│   └── task.go
-├── .env.example       # copy to .env for development
+├── .env.example  # copy to .env for development
 ├── .gitignore
-├── README.md
-└── go.mod
+├── go.mod
+├── main.go       # app setup; generate adds lines at "// aemeath:plugins" and "// aemeath:handlers"
+├── main_test.go  # checks GET / and that unknown paths are 404
+└── README.md     # how to run it and what to generate next
+```
+
+`db` adds a `Task` resource:
+
+<!-- aemeath-cli: tree db -->
+```text
+my-app/
+├── handlers/
+│   ├── task.go       # list, create, get, update, delete
+│   └── task_test.go  # CRUD, invalid input and paging
+├── models/
+│   └── task.go       # the GORM model
+├── .env.example      # copy to .env for development
+├── .gitignore
+├── go.mod
+├── main.go           # app setup; generate adds lines at "// aemeath:plugins" and "// aemeath:handlers"
+├── main_test.go      # checks GET / and that unknown paths are 404
+└── README.md         # how to run it and what to generate next
+```
+
+`fullstack` replaces `main_test.go` with a React app in `web/` (the Go
+server serves its build at `/`). `new` writes `web/src/api` after
+`go mod tidy`; `aemeath dev --ts-out web/src/api` rewrites it whenever a
+route changes.
+
+<!-- aemeath-cli: tree fullstack -->
+```text
+my-app/
+├── handlers/
+│   ├── task.go             # list, create, get, update, delete
+│   └── task_test.go        # CRUD, invalid input and paging
+├── models/
+│   └── task.go             # the GORM model
+├── web/
+│   ├── src/
+│   │   ├── api/
+│   │   │   ├── client.ts   # generated from the Go routes; do not edit
+│   │   │   ├── hooks.ts    # React Query hooks, generated
+│   │   │   └── schemas.ts  # Zod schemas, generated
+│   │   ├── App.tsx         # the task list, using the hooks
+│   │   ├── index.css
+│   │   └── main.tsx
+│   ├── .gitignore
+│   ├── index.html
+│   ├── package.json        # React, Vite, TypeScript, Zod, React Query
+│   ├── tsconfig.json
+│   └── vite.config.ts      # proxies /api to the Go server in development
+├── .env.example            # copy to .env for development
+├── .gitignore
+├── go.mod
+├── main.go                 # app setup; generate adds lines at "// aemeath:plugins" and "// aemeath:handlers"
+└── README.md               # how to run it and what to generate next
 ```
 
 ## Databases

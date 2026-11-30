@@ -259,6 +259,43 @@ func TestShutdownOfARealProcessGivesUpAfterTheGraceTime(t *testing.T) {
 	}
 }
 
+// Browsers open a spare connection ahead of time and may never send a
+// request on it. net/http's Shutdown waits for such a connection until it
+// is more than 5 whole seconds old (golang/go#22682), so a stop right
+// after a page load takes about 5 to 6 seconds although nothing is in
+// flight. docs/guide/deploy.md says so; this pins both halves: the wait,
+// and that the grace time still caps it.
+func TestShutdownOfARealProcessWaitsForAnUnusedConnection(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		grace    time.Duration
+		min, max time.Duration
+		log      string
+	}{
+		{"waits about 5 seconds", 10 * time.Second, 4500 * time.Millisecond, 8 * time.Second, "server stopped gracefully"},
+		{"the grace time caps the wait", time.Second, 0, 4 * time.Second, "server closed forcefully"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := startShutdownChild(t, tc.grace)
+			conn, err := net.DialTimeout("tcp", c.addr, time.Second) // like a browser's spare connection: no request
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = conn.Close() }()
+			time.Sleep(100 * time.Millisecond) // let the server accept it
+
+			sendStopSignal(t, c.cmd)
+			took := c.waitExit(t, 15*time.Second)
+			if took < tc.min || took > tc.max {
+				t.Errorf("exited after %v, want between %v and %v", took.Round(time.Millisecond), tc.min, tc.max)
+			}
+			if !strings.Contains(c.stderr.String(), tc.log) {
+				t.Errorf("stderr lacks %q:\n%s", tc.log, c.stderr)
+			}
+		})
+	}
+}
+
 // syncBuffer is a bytes.Buffer safe to read while the child writes to it.
 type syncBuffer struct {
 	mu  sync.Mutex

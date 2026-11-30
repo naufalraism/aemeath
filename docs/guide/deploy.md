@@ -75,6 +75,14 @@ On SIGINT or SIGTERM:
    with 10 seconds of its own. The database and cache plugins close their
    connections there.
 
+Stopping right after opening a page in a browser can take about 5 to 6
+seconds although nothing is in flight. Browsers open a spare connection
+ahead of time and may never send a request on it; Go's `net/http` waits
+for such a connection until it is more than 5 seconds old
+([golang/go#22682](https://github.com/golang/go/issues/22682)). Nothing
+is wrong, and `SetShutdownTimeout` still caps the wait: with a grace time
+below 5 seconds the server closes the connection when it runs out.
+
 On Kubernetes, give the load balancer time to notice, and keep the total
 below the pod's grace period (30 s by default):
 

@@ -65,6 +65,12 @@ type snippet struct {
 	file string
 	line int
 	code string
+	// cli is set for a whole file written by aemeath-cli and shown in
+	// docs/cli after a "<!-- aemeath-cli: ... -->" comment. It belongs to
+	// a generated project (it imports my-app/models), so it does not build
+	// here; the CLI repository's CI builds those projects against this
+	// repository's main and checks that the blocks equal what it writes.
+	cli bool
 }
 
 func docSnippets(t *testing.T, root string) []snippet {
@@ -98,13 +104,14 @@ func docSnippets(t *testing.T, root string) []snippet {
 				continue
 			}
 			start := i + 1
+			cli := i > 0 && strings.HasPrefix(lines[i-1], "<!-- aemeath-cli: ")
 			for i++; i < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[i]), "```"); i++ {
 			}
 			if len(info) > 1 && info[1] == "nocompile" {
 				continue
 			}
 			rel, _ := filepath.Rel(root, f)
-			out = append(out, snippet{file: filepath.ToSlash(rel), line: start + 1, code: strings.Join(lines[start:i], "\n")})
+			out = append(out, snippet{file: filepath.ToSlash(rel), line: start + 1, code: strings.Join(lines[start:i], "\n"), cli: cli})
 		}
 	}
 	return out
@@ -200,7 +207,12 @@ func TestDocsGoSnippetsCompile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	snippets := docSnippets(t, root)
+	var snippets []snippet
+	for _, s := range docSnippets(t, root) {
+		if !s.cli {
+			snippets = append(snippets, s)
+		}
+	}
 	if len(snippets) < 40 {
 		t.Fatalf("found %d Go blocks; the extraction is broken", len(snippets))
 	}

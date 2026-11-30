@@ -5,6 +5,7 @@ package dbtest
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +22,7 @@ type Item struct {
 	ID        uint   `gorm:"primaryKey" json:"id"`
 	Name      string `gorm:"size:100;uniqueIndex" json:"name"`
 	CreatedAt time.Time
+	DueAt     *time.Time // a time the client chose, in its own zone
 }
 
 type newItem struct {
@@ -149,6 +151,39 @@ func Run(t *testing.T, open func(t *testing.T) *db.Plugin, opts Options) {
 		}
 		if got.CreatedAt.Before(before) || got.CreatedAt.After(time.Now().Add(2*time.Second)) {
 			t.Fatalf("CreatedAt = %v, want about now", got.CreatedAt)
+		}
+	})
+
+	t.Run("a time in any zone comes back as the same instant", func(t *testing.T) {
+		// Half past midnight in Jakarta is still the previous day in UTC; the
+		// other zones are the extremes (+14:00) and a half hour (-03:30).
+		// Milliseconds: what MySQL's DATETIME(3) keeps.
+		for i, s := range []string{
+			"2026-12-01T00:30:00.123+07:00",
+			"2026-12-31T23:59:59.999+14:00",
+			"2026-03-08T02:30:00.500-03:30",
+			"2026-12-01T00:30:00Z",
+		} {
+			want, err := time.Parse(time.RFC3339Nano, s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, p := fresh(t)
+			item := Item{Name: "due" + strconv.Itoa(i), DueAt: &want}
+			if err := p.DB.Create(&item).Error; err != nil {
+				t.Fatal(err)
+			}
+			var got Item
+			if err := p.DB.First(&got, item.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if got.DueAt == nil || !got.DueAt.Equal(want) {
+				t.Errorf("%s came back as %v", s, got.DueAt)
+			}
+			var n int64
+			if err := p.DB.Model(&Item{}).Where("due_at < ?", want.Add(time.Millisecond)).Where("due_at > ?", want.Add(-time.Millisecond)).Count(&n).Error; err != nil || n != 1 {
+				t.Errorf("%s: a query around the instant found %d rows (%v)", s, n, err)
+			}
 		}
 	})
 
