@@ -26,6 +26,7 @@ export default defineConfig({
           { text: 'Middleware & security', link: '/guide/middleware' },
           { text: 'Authentication', link: '/guide/auth' },
           { text: 'Databases', link: '/guide/database' },
+          { text: 'Realtime: SSE & WebSocket', link: '/guide/realtime' },
           { text: 'Logging, metrics & tracing', link: '/guide/observability' },
           { text: 'Plugins', link: '/guide/plugins' },
           { text: 'Background jobs', link: '/guide/jobs' },
