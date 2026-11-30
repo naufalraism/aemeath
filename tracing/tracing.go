@@ -214,7 +214,7 @@ func isID(s string, n int) bool { return isHex(s, n) && s != strings.Repeat("0",
 // parseTraceparent parses a W3C traceparent header ("00-<trace>-<parent>-<flags>").
 func parseTraceparent(h string) (traceID, parentID string, sampled, ok bool) {
 	p := strings.Split(strings.TrimSpace(h), "-")
-	if len(p) < 4 || len(p[0]) != 2 || p[0] == "ff" {
+	if len(p) < 4 || !isHex(p[0], 2) || p[0] == "ff" { // the version: two lower-case hex digits
 		return "", "", false, false
 	}
 	if p[0] == "00" && len(p) != 4 {

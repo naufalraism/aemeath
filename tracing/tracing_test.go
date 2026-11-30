@@ -139,11 +139,33 @@ func TestSamplingFlagIsHonoredAndErrorsMarked(t *testing.T) {
 func TestInvalidIncomingHeaderStartsAFreshTrace(t *testing.T) {
 	col := newCollector(t, 200)
 	tr := tracing.New(tracing.Config{ServiceName: "svc", Endpoint: col.srv.URL})
-	get(newApp(tr), "/boom", map[string]string{"traceparent": "junk"})
+	// junk; a version that is not two lower-case hex digits (W3C: start a
+	// new trace, even though a later version may add fields); upper-case ids.
+	for _, h := range []string{"junk", "zz-" + parentTrace + "-00f067aa0ba902b7-01", "0G-" + parentTrace + "-00f067aa0ba902b7-01",
+		"0A-" + parentTrace + "-00f067aa0ba902b7-01", "00-" + strings.ToUpper(parentTrace) + "-00f067aa0ba902b7-01"} {
+		get(newApp(tr), "/boom", map[string]string{"traceparent": h})
+	}
 	_ = tr.Flush(context.Background())
 	sp := col.spans()
-	if len(sp) != 1 || len(sp[0]["traceId"].(string)) != 32 || sp[0]["parentSpanId"] != nil {
-		t.Fatalf("%v", sp)
+	if len(sp) != 5 {
+		t.Fatalf("%d spans, want 5", len(sp))
+	}
+	for _, s := range sp {
+		if len(s["traceId"].(string)) != 32 || s["traceId"] == parentTrace || s["parentSpanId"] != nil {
+			t.Errorf("a malformed traceparent was followed: %v", s)
+		}
+	}
+}
+
+// A later version (here 01) is read: its first four fields have the same
+// meaning, and it may carry more after the flags.
+func TestFutureTraceparentVersionIsFollowed(t *testing.T) {
+	col := newCollector(t, 200)
+	tr := tracing.New(tracing.Config{ServiceName: "svc", Endpoint: col.srv.URL})
+	get(newApp(tr), "/boom", map[string]string{"traceparent": "01-" + parentTrace + "-00f067aa0ba902b7-01-extra"})
+	_ = tr.Flush(context.Background())
+	if sp := col.spans(); len(sp) != 1 || sp[0]["traceId"] != parentTrace {
+		t.Fatalf("version 01 not followed: %v", sp)
 	}
 }
 
