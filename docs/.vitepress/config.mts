@@ -23,6 +23,7 @@ export default defineConfig({
           { text: 'Routing', link: '/guide/routing' },
           { text: 'Validation', link: '/guide/validation' },
           { text: 'Forms & uploads', link: '/guide/forms' },
+          { text: 'Middleware & security', link: '/guide/middleware' },
           { text: 'Authentication', link: '/guide/auth' },
           { text: 'Databases', link: '/guide/database' },
           { text: 'Logging, metrics & tracing', link: '/guide/observability' },
