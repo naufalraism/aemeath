@@ -124,30 +124,65 @@ func TestEachAppHasItsOwnLimits(t *testing.T) {
 	}
 }
 
-// An app that sets nothing still follows the deprecated package variables,
-// even when they change after New, so existing code behaves as before.
-func TestAppLimitsDefaultToThePackageVariables(t *testing.T) {
+// An app that sets nothing gets the documented defaults: 1 MiB for JSON and
+// urlencoded bodies, 32 MiB for multipart, the larger of the two for any body,
+// and 100 validation errors.
+func TestAppLimitsDefaults(t *testing.T) {
 	app := limitsApp(nil)
 	if got := probeLimits(t, app); got != (limitResult{200, 200, 200, 200, 5}) {
 		t.Fatalf("defaults: got %+v", got)
 	}
-	saved := []int64{aemeath.DefaultMaxBodyBytes, aemeath.DefaultMaxMultipartBytes, aemeath.DefaultMaxRequestBytes}
-	savedV := aemeath.MaxValidationErrors
-	t.Cleanup(func() {
-		aemeath.DefaultMaxBodyBytes, aemeath.DefaultMaxMultipartBytes, aemeath.DefaultMaxRequestBytes = saved[0], saved[1], saved[2]
-		aemeath.MaxValidationErrors = savedV
-	})
-	aemeath.DefaultMaxBodyBytes = 64
-	aemeath.DefaultMaxMultipartBytes = 512
-	aemeath.DefaultMaxRequestBytes = 128
-	aemeath.MaxValidationErrors = 2
-	if got := probeLimits(t, app); got != smallLimits {
-		t.Errorf("after changing the package variables: got %+v, want %+v", got, smallLimits)
+	send := func(path, ct string, body []byte) int {
+		r := httptest.NewRequest("POST", path, bytes.NewReader(body))
+		r.Header.Set("Content-Type", ct)
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, r)
+		return w.Code
+	}
+	jsonOf := func(n int) []byte { // a JSON body of exactly n bytes
+		return []byte(`{"name":"` + strings.Repeat("j", n-11) + `"}`)
+	}
+	multipartOf := func(n int) ([]byte, string) { // a multipart body of exactly n bytes
+		build := func(pad int) (*bytes.Buffer, *multipart.Writer) {
+			var b bytes.Buffer
+			mw := multipart.NewWriter(&b)
+			_ = mw.SetBoundary("x")
+			_ = mw.WriteField("title", "t")
+			fw, _ := mw.CreateFormFile("padding", "pad.bin") // file parts are not capped by the form's text limit
+			_, _ = fw.Write(bytes.Repeat([]byte("m"), pad))
+			_ = mw.Close()
+			return &b, mw
+		}
+		b, _ := build(0)
+		b, mw := build(n - b.Len())
+		return b.Bytes(), mw.FormDataContentType()
+	}
+	for _, tc := range []struct {
+		name string
+		code int
+		want int
+	}{
+		{"JSON of 1 MiB", send("/json", "application/json", jsonOf(1<<20)), 200},
+		{"JSON of 1 MiB + 1", send("/json", "application/json", jsonOf(1<<20+1)), 413},
+		{"raw body of 32 MiB", send("/raw", "application/octet-stream", bytes.Repeat([]byte("r"), 32<<20)), 200},
+		{"raw body of 32 MiB + 1", send("/raw", "application/octet-stream", bytes.Repeat([]byte("r"), 32<<20+1)), 413},
+	} {
+		if tc.code != tc.want {
+			t.Errorf("%s: %d, want %d", tc.name, tc.code, tc.want)
+		}
+	}
+	for n, want := range map[int]int{32 << 20: 200, 32<<20 + 1: 413} {
+		body, ct := multipartOf(n)
+		if len(body) != n {
+			t.Fatalf("multipart body of %d bytes, want %d", len(body), n)
+		}
+		if got := send("/form", ct, body); got != want {
+			t.Errorf("multipart of %d bytes: %d, want %d", n, got, want)
+		}
 	}
 }
 
-// A setter overrides only its own limit; the others still follow the
-// package variables.
+// A setter overrides only its own limit; the others keep their defaults.
 func TestOneSetterLeavesTheOtherLimitsAlone(t *testing.T) {
 	app := limitsApp(func(a *aemeath.App) { a.SetMaxBodyBytes(64) })
 	got := probeLimits(t, app)

@@ -217,10 +217,9 @@ func TestValidationNamesParamsByTheirTag(t *testing.T) {
 }
 
 func TestBodyTooLargeIs413(t *testing.T) {
-	old := aemeath.DefaultMaxBodyBytes
-	aemeath.DefaultMaxBodyBytes = 10
-	defer func() { aemeath.DefaultMaxBodyBytes = old }()
-	rec := do(newApp(), "POST", "/users", `{"name":"`+strings.Repeat("a", 100)+`"}`)
+	app := newApp()
+	app.SetMaxBodyBytes(10)
+	rec := do(app, "POST", "/users", `{"name":"`+strings.Repeat("a", 100)+`"}`)
 	if rec.Code != 413 {
 		t.Fatalf("status = %d, want 413", rec.Code)
 	}

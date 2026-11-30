@@ -54,18 +54,6 @@ func MaxBodySize(bytes int64) Middleware {
 	}
 }
 
-// DefaultMaxRequestBytes caps every request body, including the ones a
-// handler reads itself from c.R.Body, so a client cannot stream gigabytes
-// into a route that forgot a limit. 0 means the larger of the JSON and
-// multipart limits (32 MiB by default); a negative value turns the cap off.
-// MaxBodySize on a group or route replaces it. Typed routes keep their own,
-// smaller limits.
-//
-// Deprecated: use App.SetMaxRequestBytes, which sets it for one app. An app
-// that does not call it still reads this variable. It will be removed before
-// v1.0.
-var DefaultMaxRequestBytes int64
-
 // defaultBodyLimit is the default cap, marked so MaxBodySize can replace it
 // instead of nesting inside it.
 type defaultBodyLimit struct {

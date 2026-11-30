@@ -14,11 +14,8 @@ import (
 // Every request body is capped, also for handlers that read c.R.Body
 // themselves; MaxBodySize replaces the cap (it does not nest inside it).
 func TestDefaultRequestBodyCap(t *testing.T) {
-	old := aemeath.DefaultMaxRequestBytes
-	aemeath.DefaultMaxRequestBytes = 1000
-	defer func() { aemeath.DefaultMaxRequestBytes = old }()
-
 	app := aemeath.New()
+	app.SetMaxRequestBytes(1000)
 	read := func(c *aemeath.Ctx) error {
 		n, err := io.Copy(io.Discard, c.R.Body)
 		if err != nil {

@@ -159,10 +159,6 @@ aemeath: type RateLimitOption func(*rateLimiter)
 aemeath: type RouteOption func(*routeConfig)
 aemeath: type Router interface
 aemeath: type SSE struct
-aemeath: var DefaultMaxBodyBytes int64
-aemeath: var DefaultMaxMultipartBytes int64
-aemeath: var DefaultMaxRequestBytes int64
-aemeath: var MaxValidationErrors
 aetest: func NewClient(h http.Handler, opts ...aemeath.ClientOption) *aemeath.Client
 cache: field Config.Addr string
 cache: field Config.DB int

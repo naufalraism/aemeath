@@ -39,7 +39,7 @@ type App struct {
 	hooksMu       sync.Mutex
 	shutdownHooks []func(context.Context) error
 
-	// Set by SetMaxBodyBytes and the others; nil reads the package variable.
+	// Set by SetMaxBodyBytes and the others; nil means the default (limits.go).
 	maxBody, maxMultipart, maxRequest *int64
 	maxValidation                     *int
 

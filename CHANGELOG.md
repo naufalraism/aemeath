@@ -24,6 +24,14 @@ All notable changes to this project are documented here.
   app.Use(aemeath.SlogLogger(slog.New(slog.NewJSONHandler(f, nil))))
   app.OnShutdown(func(context.Context) error { return f.Close() })
   ```
+- **The four limit variables are removed** (deprecated since v0.6.0). Each app sets its own limits; an app that sets nothing gets the same defaults as before:
+
+  | Removed | Use | Default |
+  |---|---|---|
+  | `DefaultMaxBodyBytes` | `app.SetMaxBodyBytes(n)` | 1 MiB |
+  | `DefaultMaxMultipartBytes` | `app.SetMaxMultipartBytes(n)` | 32 MiB |
+  | `DefaultMaxRequestBytes` | `app.SetMaxRequestBytes(n)` | the larger of the two |
+  | `MaxValidationErrors` | `app.SetMaxValidationErrors(n)` | 100 |
 
 ## [0.23.0] - 2026-11-30
 

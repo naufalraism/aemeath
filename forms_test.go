@@ -153,10 +153,9 @@ func TestFormRejectsWrongContentTypeAndOversize(t *testing.T) {
 	if w := serve(app, r); w.Code != 415 { // file field needs multipart
 		t.Fatalf("urlencoded to file route: %d", w.Code)
 	}
-	old := aemeath.DefaultMaxMultipartBytes
-	aemeath.DefaultMaxMultipartBytes = 1024
-	defer func() { aemeath.DefaultMaxMultipartBytes = old }()
-	w := serve(app, multipartReq(t, url.Values{"title": {"Hello"}}, []part{{"avatar", "a.png", bytes.Repeat(png, 100)}}))
+	small := formApp(t)
+	small.SetMaxMultipartBytes(1024)
+	w := serve(small, multipartReq(t, url.Values{"title": {"Hello"}}, []part{{"avatar", "a.png", bytes.Repeat(png, 100)}}))
 	if w.Code != 413 {
 		t.Fatalf("oversize: %d %s", w.Code, w.Body)
 	}
