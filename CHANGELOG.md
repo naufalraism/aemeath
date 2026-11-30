@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-11-30
+
 ### Security
 
 - **Made-up HTTP methods no longer name tracing spans.** On a path that matches no route, the span was named after whatever method the client sent (`M123 unmatched`), so anyone could create unlimited span names in the tracing backend, the class of problem fixed for metrics in v0.22.0. Such requests are now `_OTHER unmatched`, with the method in `http.request.method_original`, as OpenTelemetry recommends; registered and standard methods keep their names.
