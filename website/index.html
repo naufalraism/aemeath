@@ -418,9 +418,9 @@ h2.sh .ac-struct{color:#0891b2}.dark h2.sh .ac-struct{color:#22d3ee}</style>
                     <p class="text-slate-600 dark:text-slate-400 text-sm leading-relaxed">Server-Sent Events are in the core. WebSockets come as an optional package that accepts same-origin browser connections unless you list other origins.</p>
                 </div>
                 <div class="reveal bg-white dark:bg-white/[0.02] border border-slate-200 dark:border-white/5 p-8 rounded-2xl hover:shadow-xl hover:shadow-cyan-500/5 dark:hover:bg-white/[0.05] dark:hover:border-cyan-500/30 transition-all duration-300 group" style="transition-delay: 200ms;">
-                    <div class="w-12 h-12 rounded-xl bg-cyan-100 dark:bg-cyan-500/10 flex items-center justify-center text-2xl mb-6 group-hover:scale-110 transition-transform">📂</div>
-                    <h3 class="text-xl font-bold mb-3 text-slate-900 dark:text-white">Static File Serving</h3>
-                    <p class="text-slate-600 dark:text-slate-400 text-sm leading-relaxed">Serve a public folder with no directory listings. Your global middleware still applies to it.</p>
+                    <div class="w-12 h-12 rounded-xl bg-cyan-100 dark:bg-cyan-500/10 flex items-center justify-center text-2xl mb-6 group-hover:scale-110 transition-transform">🧪</div>
+                    <h3 class="text-xl font-bold mb-3 text-slate-900 dark:text-white">Tested Like Production</h3>
+                    <p class="text-slate-600 dark:text-slate-400 text-sm leading-relaxed">Every attack of a penetration test is kept as a test, 18 fuzz targets check the parsers, and a 90-minute soak test keeps memory flat under mixed load.</p>
                 </div>
             </div>
         </div>
@@ -605,10 +605,11 @@ h2.sh .ac-struct{color:#0891b2}.dark h2.sh .ac-struct{color:#22d3ee}</style>
           <li>WebSockets accept same-origin browser connections unless you list other origins.</li>
           <li>CORS refuses to combine credentials with the <code>*</code> origin.</li>
           <li>The mailer refuses to send without TLS to a remote server, and the database log leaves the values of statements out.</li>
-          <li>Static files never list directories; the in-memory session store is capped.</li>
+          <li>Static files never list directories or serve dotfiles; the in-memory session store and the rate limiter are capped.</li>
+          <li>Bodies, headers and slow clients have limits by default, and a request that could be smuggled through a proxy closes its connection.</li>
         </ul></div>
       <div class="panel status reveal"><h3>Pre-1.0, not independently audited</h3>
-        <p>The code runs with the race detector, fuzzing and CodeQL in CI, but no outside team has reviewed it yet. There is no warranty, as the MIT licence says.</p>
+        <p>The code runs with the race detector, 18 fuzz targets and CodeQL in CI. A penetration test of our own is kept as tests (oversized and malformed bodies, header floods, request smuggling, path traversal, session fixation, CSRF bypasses, hostile uploads, slowloris), and a 90-minute soak test keeps memory flat. But no outside team has reviewed it yet, and there is no warranty, as the MIT licence says. <a href="https://naufalraism.github.io/aemeath/guide/ddos">Protecting a public app against DDoS</a></p>
         <p>Found a problem? Please report it privately through GitHub instead of opening a public issue. <a href="https://github.com/naufalraism/aemeath/blob/main/SECURITY.md">Read the security policy</a></p></div>
     </div>
         </div>
