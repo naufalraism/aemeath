@@ -53,26 +53,10 @@ func TestStopIsIdempotentAndClosesStopping(t *testing.T) {
 	}
 }
 
-// The file logger's file was never closed: Close existed but nothing called it.
-func TestFileLoggerIsClosedAtShutdown(t *testing.T) {
-	p, err := NewFileLogger(t.TempDir() + "/app.log")
-	if err != nil {
-		t.Fatal(err)
-	}
-	a := New()
-	if err := a.RegisterPlugin(p); err != nil {
-		t.Fatal(err)
-	}
-	a.runShutdownHooks()
-	if _, err := p.File.WriteString("x"); err == nil {
-		t.Fatal("the log file is still open after the shutdown hooks ran")
-	}
-}
-
-// FileLogger is deprecated in favour of SlogLogger writing to a file, as its
-// doc comment shows. That recipe must log what FileLogger logged (time,
-// method, path, status, duration, client address), plus the request ID, and
-// the file must be closed by the shutdown hook.
+// SlogLogger writing to a file replaced FileLoggerPlugin (removed in
+// v0.24.0). The recipe in the CHANGELOG must log what FileLoggerPlugin
+// logged (time, method, path, status, duration, client address), plus the
+// request ID, and the file must be closed by the shutdown hook.
 func TestSlogLoggerToAFileReplacesFileLogger(t *testing.T) {
 	path := t.TempDir() + "/access.log"
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)

@@ -18,16 +18,6 @@ import (
 	"unicode/utf8"
 )
 
-// MaxValidationErrors is the most validation errors one request reports
-// (100). Validation stops once it is reached: without a limit, a 1 MiB body of
-// 349,517 empty objects made the server build and send 349,517 errors, a 25 MB
-// response. Set it to 0 for no limit.
-//
-// Deprecated: use App.SetMaxValidationErrors, which sets it for one app. An
-// app that does not call it still reads this variable. It will be removed
-// before v1.0.
-var MaxValidationErrors = 100
-
 // errorsFull reports whether no more validation errors should be collected
 // (limit 0 means no limit).
 func errorsFull(errs []FieldError, limit int) bool {
@@ -42,13 +32,6 @@ func capErrors(errs []FieldError, limit int) []FieldError {
 	}
 	return errs
 }
-
-// DefaultMaxBodyBytes is the default limit for JSON request bodies and
-// urlencoded forms (1 MiB).
-//
-// Deprecated: use App.SetMaxBodyBytes, which sets it for one app. An app that
-// does not call it still reads this variable. It will be removed before v1.0.
-var DefaultMaxBodyBytes int64 = 1 << 20
 
 type routeConfig struct {
 	summary     string

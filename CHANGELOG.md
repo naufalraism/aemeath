@@ -4,6 +4,37 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-11-30
+
+### Breaking changes
+
+- **The `GroupGET` family is removed** (deprecated since v0.6.0). `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `Route` and `Register` take a group as well as the app:
+
+  | Removed | Use |
+  |---|---|
+  | `GroupGET(g, path, fn)` | `GET(g, path, fn)` |
+  | `GroupPOST`, `GroupPUT`, `GroupPATCH`, `GroupDELETE` | `POST`, `PUT`, `PATCH`, `DELETE` with the group |
+  | `GroupRoute(g, method, path, fn)` | `Route(g, method, path, fn)` |
+  | `RegisterGroup(g, e, fn)` | `Register(g, e, fn)` |
+- **`FileLoggerPlugin` and `NewFileLogger` are removed** (deprecated since v0.6.0). `SlogLogger` logs the same and more (request ID, panics, log levels, JSON); point it at the file and close the file at shutdown:
+
+  ```go
+  f, err := os.OpenFile("access.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+  if err != nil {
+      log.Fatal(err)
+  }
+  app.Use(aemeath.SlogLogger(slog.New(slog.NewJSONHandler(f, nil))))
+  app.OnShutdown(func(context.Context) error { return f.Close() })
+  ```
+- **The four limit variables are removed** (deprecated since v0.6.0). Each app sets its own limits; an app that sets nothing gets the same defaults as before:
+
+  | Removed | Use | Default |
+  |---|---|---|
+  | `DefaultMaxBodyBytes` | `app.SetMaxBodyBytes(n)` | 1 MiB |
+  | `DefaultMaxMultipartBytes` | `app.SetMaxMultipartBytes(n)` | 32 MiB |
+  | `DefaultMaxRequestBytes` | `app.SetMaxRequestBytes(n)` | the larger of the two |
+  | `MaxValidationErrors` | `app.SetMaxValidationErrors(n)` | 100 |
+
 ## [0.23.0] - 2026-11-30
 
 ### Security

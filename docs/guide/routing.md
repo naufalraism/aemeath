@@ -57,6 +57,6 @@ aemeath.GET(admin, "/dashboard", func(c *aemeath.Ctx, _ struct{}) (map[string]st
 })
 ```
 
-`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `Route` and `Register` take a group as well as the app. Inside a group the path is relative to its prefix (`/dashboard` above serves `/admin/dashboard`), and the group's middlewares and options apply. The older `GroupGET` family does the same and is deprecated.
+`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `Route` and `Register` take a group as well as the app. Inside a group the path is relative to its prefix (`/dashboard` above serves `/admin/dashboard`), and the group's middlewares and options apply.
 
 Register a group's middlewares and options before creating sub-groups; a sub-group copies them when it is created.

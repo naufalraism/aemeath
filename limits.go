@@ -37,35 +37,43 @@ func (a *App) SetMaxValidationErrors(n int) {
 	a.maxValidation = &n
 }
 
-// The limits in force: the app's own when set, else the package variables
-// (deprecated, but an app that sets nothing must behave as before).
+// The defaults of the Set… limits above. Changing them changes every app
+// that sets nothing: the CHANGELOG and the setters' documentation name them.
+const (
+	defaultBodyBytes        = 1 << 20  // JSON bodies and urlencoded forms
+	defaultMultipartBytes   = 32 << 20 // whole multipart/form-data bodies
+	defaultRequestBytes     = 0        // the larger of the two above
+	defaultValidationErrors = 100
+)
+
+// The limits in force: the app's own when set, else the defaults.
 
 func (a *App) bodyBytes() int64 {
 	if a != nil && a.maxBody != nil {
 		return *a.maxBody
 	}
-	return DefaultMaxBodyBytes
+	return defaultBodyBytes
 }
 
 func (a *App) multipartBytes() int64 {
 	if a != nil && a.maxMultipart != nil {
 		return *a.maxMultipart
 	}
-	return DefaultMaxMultipartBytes
+	return defaultMultipartBytes
 }
 
 func (a *App) requestBytes() int64 {
 	if a != nil && a.maxRequest != nil {
 		return *a.maxRequest
 	}
-	return DefaultMaxRequestBytes
+	return defaultRequestBytes
 }
 
 func (a *App) validationErrors() int {
 	if a != nil && a.maxValidation != nil {
 		return *a.maxValidation
 	}
-	return MaxValidationErrors
+	return defaultValidationErrors
 }
 
 // BodyLimits returns the body limits of the request's app: for JSON bodies

@@ -14,14 +14,6 @@ import (
 	"unicode"
 )
 
-// DefaultMaxMultipartBytes is the default limit for a whole multipart/form-data
-// request body (32 MiB). Urlencoded forms use the JSON body limit.
-//
-// Deprecated: use App.SetMaxMultipartBytes, which sets it for one app. An app
-// that does not call it still reads this variable. It will be removed before
-// v1.0.
-var DefaultMaxMultipartBytes int64 = 32 << 20
-
 // formMemoryBytes is how much of a multipart body is kept in memory before
 // spilling to temporary files.
 const formMemoryBytes = 8 << 20

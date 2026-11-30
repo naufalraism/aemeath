@@ -24,15 +24,18 @@ type capForm struct {
 }
 
 func TestMaxValidationErrors(t *testing.T) {
-	old := aemeath.MaxValidationErrors
-	defer func() { aemeath.MaxValidationErrors = old }()
-
-	app := aemeath.New()
-	aemeath.POST(app, "/json", func(_ *aemeath.Ctx, _ capIn) (struct{}, error) { return struct{}{}, nil })
-	aemeath.POST(app, "/form", func(_ *aemeath.Ctx, _ capForm) (struct{}, error) { return struct{}{}, nil })
+	newCapApp := func(limit *int) *aemeath.App {
+		app := aemeath.New()
+		if limit != nil {
+			app.SetMaxValidationErrors(*limit)
+		}
+		aemeath.POST(app, "/json", func(_ *aemeath.Ctx, _ capIn) (struct{}, error) { return struct{}{}, nil })
+		aemeath.POST(app, "/form", func(_ *aemeath.Ctx, _ capForm) (struct{}, error) { return struct{}{}, nil })
+		return app
+	}
 	body := `{"items":[` + strings.TrimSuffix(strings.Repeat(`{},`, 250), ",") + `]}`
 
-	count := func(path, contentType, body string) int {
+	count := func(app *aemeath.App, path, contentType, body string) int {
 		req := httptest.NewRequest("POST", path, strings.NewReader(body))
 		req.Header.Set("Content-Type", contentType)
 		rec := httptest.NewRecorder()
@@ -42,24 +45,28 @@ func TestMaxValidationErrors(t *testing.T) {
 		}
 		return strings.Count(rec.Body.String(), `"rule":`)
 	}
+	two, none := 2, 0
 	for _, tc := range []struct {
-		max, json, form int
+		name       string
+		limit      *int
+		json, form int
 	}{
-		{100, 100, 3},
-		{2, 2, 2},
-		{0, 250, 3}, // 0 means no limit
+		{"default (100)", nil, 100, 3},
+		{"2", &two, 2, 2},
+		{"0, no limit", &none, 250, 3},
 	} {
-		aemeath.MaxValidationErrors = tc.max
+		app := newCapApp(tc.limit)
 		form := url.Values{"a": {"x"}, "b": {"y"}, "c": {"z"}}.Encode()
-		if got := count("/json", "application/json", body); got != tc.json {
-			t.Errorf("MaxValidationErrors=%d: JSON reported %d errors, want %d", tc.max, got, tc.json)
+		if got := count(app, "/json", "application/json", body); got != tc.json {
+			t.Errorf("limit %s: JSON reported %d errors, want %d", tc.name, got, tc.json)
 		}
-		if got := count("/form", "application/x-www-form-urlencoded", form); got != tc.form {
-			t.Errorf("MaxValidationErrors=%d: form reported %d errors, want %d", tc.max, got, tc.form)
+		if got := count(app, "/form", "application/x-www-form-urlencoded", form); got != tc.form {
+			t.Errorf("limit %s: form reported %d errors, want %d", tc.name, got, tc.form)
 		}
 	}
 	// The first errors are the ones reported, in order.
-	aemeath.MaxValidationErrors = 3
+	three := 3
+	app := newCapApp(&three)
 	req := httptest.NewRequest("POST", "/json", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
