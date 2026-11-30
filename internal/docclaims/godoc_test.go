@@ -29,12 +29,26 @@ func TestExportedNamesAreDocumented(t *testing.T) {
 			return filepath.SkipDir
 		}
 		fset := token.NewFileSet()
-		pkgs, err := parser.ParseDir(fset, p, func(fi os.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, parser.ParseComments)
+		entries, err := os.ReadDir(p)
 		if err != nil {
 			return err
 		}
-		for _, pkg := range pkgs {
-			dp := doc.New(pkg, rel, 0)
+		byPkg := map[string][]*ast.File{} // a directory can hold a //go:build ignore helper
+		for _, e := range entries {
+			if n := e.Name(); e.IsDir() || !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") {
+				continue
+			}
+			f, err := parser.ParseFile(fset, filepath.Join(p, e.Name()), nil, parser.ParseComments)
+			if err != nil {
+				return err
+			}
+			byPkg[f.Name.Name] = append(byPkg[f.Name.Name], f)
+		}
+		for _, files := range byPkg {
+			dp, err := doc.NewFromFiles(fset, files, rel)
+			if err != nil {
+				return err
+			}
 			check := func(name, text string) {
 				checked++
 				if !strings.HasPrefix(text, name+" ") && !strings.HasPrefix(text, "Deprecated:") {
