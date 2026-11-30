@@ -31,7 +31,7 @@ Route paths use the Go 1.22 syntax: `/users/{id}`, not `/users/:id`.
 | `cookie:"name"` | request cookie | all |
 | `json:"name"` | JSON request body | `POST`, `PUT`, `PATCH` |
 
-Types implementing `encoding.TextUnmarshaler` (`time.Time`, UUIDs, ...) can be used as parameters. Embedded structs are flattened, so a shared `Pagination` struct can carry `query` tags.
+Types implementing `encoding.TextUnmarshaler` (`time.Time`, UUIDs, ...) can be used as parameters. A `time.Time` is RFC 3339 with an offset (`2026-12-01T00:30:00+07:00` or `...Z`); it keeps that offset, so the handler and the response see the client's zone, not the server's. In a query string the `+` of an offset must be sent as `%2B` (a bare `+` means a space, and the value is refused with a 400); the generated clients do that. Embedded structs are flattened, so a shared `Pagination` struct can carry `query` tags.
 
 A `json`-tagged field on a `GET` or `DELETE` route is never bound, because those requests have no body. Use `query:"..."` instead.
 
