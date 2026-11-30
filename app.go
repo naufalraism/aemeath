@@ -309,6 +309,17 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.serving.Store(true)
 	}
 	a.limitBody(w, r)
+	// net/http serves a request with both Content-Length and
+	// Transfer-Encoding by the chunked body and keeps the connection, but
+	// RFC 9112 section 6.1 says the server MUST close it: a proxy in front
+	// that read the Content-Length would see the rest of the chunked body
+	// as the next request (request smuggling). net/http deletes the
+	// Content-Length header before the handler runs, so every HTTP/1.x
+	// request with a Transfer-Encoding closes its connection. Browsers do
+	// not send chunked request bodies, and HTTP/2 requests have none.
+	if len(r.TransferEncoding) > 0 {
+		w.Header().Set("Connection", "close")
+	}
 	// "*" is the request target of "OPTIONS *" (a question about the server,
 	// not a resource). ServeMux.ServeHTTP answers it 400 before routing;
 	// asking mux.Handler directly would skip that and answer 404 or 405.
