@@ -30,11 +30,21 @@ func randomPattern(r *rand.Rand, depth int) string {
 		case k < 7 || depth > 1:
 			b.WriteString(reAtoms[r.IntN(len(reAtoms))])
 		case k < 8:
-			b.WriteString("(" + randomPattern(r, depth+1) + ")")
+			b.WriteString("(")
+			b.WriteString(randomPattern(r, depth+1))
+			b.WriteString(")")
 		case k < 9:
-			b.WriteString("(?:" + randomPattern(r, depth+1) + "|" + randomPattern(r, depth+1) + ")")
+			b.WriteString("(?:")
+			b.WriteString(randomPattern(r, depth+1))
+			b.WriteString("|")
+			b.WriteString(randomPattern(r, depth+1))
+			b.WriteString(")")
 		default:
-			b.WriteString("(?P<g" + string(rune('a'+r.IntN(26))) + ">" + randomPattern(r, depth+1) + ")")
+			b.WriteString("(?P<g")
+			b.WriteRune(rune('a' + r.IntN(26)))
+			b.WriteString(">")
+			b.WriteString(randomPattern(r, depth+1))
+			b.WriteString(")")
 		}
 		b.WriteString(reQuant[r.IntN(len(reQuant))])
 	}

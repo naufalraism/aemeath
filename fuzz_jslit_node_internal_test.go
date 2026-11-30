@@ -41,7 +41,9 @@ func TestJSStringInARealEngine(t *testing.T) {
 	var js strings.Builder
 	js.WriteString("const lits = [\n")
 	for _, s := range strs {
-		js.WriteString("  " + jsString(s) + ",\n")
+		js.WriteString("  ")
+		js.WriteString(jsString(s))
+		js.WriteString(",\n")
 	}
 	js.WriteString("];\nprocess.stdout.write(JSON.stringify(lits.map(s => Array.from({length: s.length}, (_, i) => s.charCodeAt(i)))));\n")
 	file := filepath.Join(t.TempDir(), "lits.js")

@@ -82,7 +82,7 @@ func randomString(r *rand.Rand) string {
 	return b.String()
 }
 
-func diffValues(r *rand.Rand, k reflect.Type) []any {
+func diffValues(r *rand.Rand, _ reflect.Type) []any {
 	special := []any{nil, "", "a", "ab", "abc", "k", "ss", "straße", "STRASSE", "a\nb", "b", "a\nb\nc", "ab", "abab",
 		"\t", "😀", "😁", "😂", "é", "x", "ana@example.com", "a@b", "ana@exämple.com", "https://example.com/x",
 		"http://a", "javascript:alert(1)", "ftp://x", "00000000-0000-0000-0000-000000000000", "A", "AA", "12", "1 2",
