@@ -284,7 +284,7 @@ app.Use(aemeath.CORS(aemeath.CORSConfig{AllowOrigins: []string{"https://app.exam
 | `Gzip(min...)` | compresses JSON/text for clients that accept it; leaves streams, tiny bodies and WebSockets alone. Keep it off pages that hold a secret next to what a visitor typed ([BREACH](docs/guide/auth.md#compression-and-secrets-breach)) |
 | `Timeout(d)` | deadline on `c.Context()`; `504` when a handler that honors the context runs out |
 | `MaxBodySize(n)` | sets the body limit in place of the default cap (raise it on an upload group, `-1` removes it); reading past it is `413` |
-| `RateLimiter(n, window)` | per-IP fixed window; sends `Retry-After` on `429` |
+| `RateLimiter(n, window)` | per-IP fixed window; sends `Retry-After` on `429`; tracks up to 100,000 clients one by one (`RateLimitMaxClients`) |
 | `RealIP(trusted...)` | behind trusted proxies, takes the client address from `X-Forwarded-For` / `X-Real-IP` |
 
 > **Behind a reverse proxy** (Railway, Fly.io, Render, a Kubernetes ingress), every request comes from the proxy's address. Put `aemeath.RealIP(aemeath.PrivateNetworks()...)` before `RateLimiter` and the loggers so they see the real client. Headers from any other address are ignored, so clients cannot spoof them; only use `PrivateNetworks` when the app is not reachable directly from the internet.
