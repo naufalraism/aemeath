@@ -13,6 +13,7 @@ All notable changes to this project are documented here.
 
 - **`tracing` ignores a `traceparent` whose version is not two lower-case hex digits** (`zz-…`, `0A-…`) and starts a new trace, as the W3C spec says. Such a header was read as a future version and its trace id trusted.
 - **OpenAPI lists 413 and 415 for every route with a body.** A JSON or form body can be refused as too large (413) or sent with the wrong Content-Type (415), but the document only listed 400, 422 and 500, so generated clients did not expect them.
+- **`storage.Local.Save` accepts long file names.** A client name of more than about 225 bytes made the stored name longer than the 255 bytes file systems allow, so every such upload failed with a 500. The original name is now shortened to 100 bytes, keeping its extension and whole characters (and `.txt` is still added to active types).
 
 ## [0.22.0] - 2026-11-30
 
