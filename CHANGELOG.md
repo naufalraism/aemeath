@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Breaking changes
+
+- **The `GroupGET` family is removed** (deprecated since v0.6.0). `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `Route` and `Register` take a group as well as the app:
+
+  | Removed | Use |
+  |---|---|
+  | `GroupGET(g, path, fn)` | `GET(g, path, fn)` |
+  | `GroupPOST`, `GroupPUT`, `GroupPATCH`, `GroupDELETE` | `POST`, `PUT`, `PATCH`, `DELETE` with the group |
+  | `GroupRoute(g, method, path, fn)` | `Route(g, method, path, fn)` |
+  | `RegisterGroup(g, e, fn)` | `Register(g, e, fn)` |
+
 ## [0.23.0] - 2026-11-30
 
 ### Security

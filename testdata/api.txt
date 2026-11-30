@@ -38,12 +38,6 @@ aemeath: func Forbidden(msg string) *HTTPError
 aemeath: func GET[In, Out any](r Router, path string, fn func(*Ctx, In) (Out, error), o ...RouteOption) Endpoint[In, Out]
 aemeath: func GeneratingTypeScript() bool
 aemeath: func Get[T any](c *Ctx) (T, bool)
-aemeath: func GroupDELETE[In, Out any](g *Group, path string, fn func(*Ctx, In) (Out, error), o ...RouteOption) Endpoint[In, Out]
-aemeath: func GroupGET[In, Out any](g *Group, path string, fn func(*Ctx, In) (Out, error), o ...RouteOption) Endpoint[In, Out]
-aemeath: func GroupPATCH[In, Out any](g *Group, path string, fn func(*Ctx, In) (Out, error), o ...RouteOption) Endpoint[In, Out]
-aemeath: func GroupPOST[In, Out any](g *Group, path string, fn func(*Ctx, In) (Out, error), o ...RouteOption) Endpoint[In, Out]
-aemeath: func GroupPUT[In, Out any](g *Group, path string, fn func(*Ctx, In) (Out, error), o ...RouteOption) Endpoint[In, Out]
-aemeath: func GroupRoute[In, Out any](g *Group, method, path string, fn func(*Ctx, In) (Out, error), opts ...RouteOption) Endpoint[In, Out]
 aemeath: func Gzip(minSize ...int) Middleware
 aemeath: func InternalError(msg string) *HTTPError
 aemeath: func Logger() Middleware
@@ -68,7 +62,6 @@ aemeath: func RateLimitMaxClients(n int) RateLimitOption
 aemeath: func RateLimiter(limit int, window time.Duration, opts ...RateLimitOption) Middleware
 aemeath: func RealIP(trusted ...string) Middleware
 aemeath: func Recover() Middleware
-aemeath: func RegisterGroup[In, Out any](g *Group, e Endpoint[In, Out], fn func(*Ctx, In) (Out, error), opts ...RouteOption) Endpoint[In, Out]
 aemeath: func Register[In, Out any](r Router, e Endpoint[In, Out], fn func(*Ctx, In) (Out, error), opts ...RouteOption) Endpoint[In, Out]
 aemeath: func RequestID() Middleware
 aemeath: func RequireAuth() RouteOption
