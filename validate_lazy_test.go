@@ -35,7 +35,7 @@ type lazyIn struct {
 // validateBoth runs the validation the way bind does (first without the keys,
 // decoding the body only if asked) and the way it used to (always decoding),
 // and reports both results.
-func validateBoth(t testing.TB, body []byte) (lazy, eager []FieldError, decoded bool, ok bool) {
+func validateBoth(_ testing.TB, body []byte) (lazy, eager []FieldError, decoded bool, ok bool) {
 	var in lazyIn
 	if json.Unmarshal(body, &in) != nil {
 		return nil, nil, false, false

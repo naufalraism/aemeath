@@ -406,7 +406,9 @@ func jsRegexp(src string) (pattern, flags string, ok bool) {
 // it goes in a group, which means the same.
 func writeAssertion(b *strings.Builder, a, src string, next int) {
 	if next < len(src) && (strings.IndexByte("*+?", src[next]) >= 0 || repetition.MatchString(src[next:])) {
-		b.WriteString("(?:" + a + ")")
+		b.WriteString("(?:")
+		b.WriteString(a)
+		b.WriteByte(')')
 		return
 	}
 	b.WriteString(a)
@@ -495,9 +497,13 @@ func jsEscape(b *strings.Builder, src string, i *int, inClass, ci bool) bool {
 			return false
 		}
 		if neg {
-			b.WriteString(`\P{` + prop + `}`)
+			b.WriteString(`\P{`)
+			b.WriteString(prop)
+			b.WriteByte('}')
 		} else {
-			b.WriteString(`\p{` + prop + `}`)
+			b.WriteString(`\p{`)
+			b.WriteString(prop)
+			b.WriteByte('}')
 		}
 	case n == 'x':
 		if *i < len(src) && src[*i] == '{' {
@@ -505,7 +511,9 @@ func jsEscape(b *strings.Builder, src string, i *int, inClass, ci bool) bool {
 			if end < 0 {
 				return false
 			}
-			b.WriteString(`\u{` + src[*i+1:*i+end] + `}`)
+			b.WriteString(`\u{`)
+			b.WriteString(src[*i+1 : *i+end])
+			b.WriteByte('}')
 			*i += end + 1
 		} else if *i+2 <= len(src) {
 			b.WriteString(src[start : *i+2])
@@ -522,7 +530,9 @@ func jsEscape(b *strings.Builder, src string, i *int, inClass, ci bool) bool {
 		if err != nil {
 			return false
 		}
-		b.WriteString(`\u{` + strconv.FormatUint(v, 16) + `}`)
+		b.WriteString(`\u{`)
+		b.WriteString(strconv.FormatUint(v, 16))
+		b.WriteByte('}')
 		*i = end
 	case n == 'Q':
 		lit := src[*i:]

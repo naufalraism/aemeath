@@ -51,3 +51,16 @@ func (p *Plugin) Apply(app *aemeath.App) error {
 	return nil
 }
 ```
+
+A plugin that needs another plugin's value while it starts (there is no request yet, so `Get` cannot be used) calls `aemeath.Lookup`:
+
+```go
+func (p *Plugin) Apply(app *aemeath.App) error {
+	gormDB, ok := aemeath.Lookup[*gorm.DB](app)
+	if !ok {
+		return errors.New("register the db plugin first")
+	}
+	p.db = gormDB
+	return nil
+}
+```

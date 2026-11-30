@@ -23,14 +23,17 @@ export default defineConfig({
           { text: 'Routing', link: '/guide/routing' },
           { text: 'Validation', link: '/guide/validation' },
           { text: 'Forms & uploads', link: '/guide/forms' },
+          { text: 'Middleware & security', link: '/guide/middleware' },
           { text: 'Authentication', link: '/guide/auth' },
           { text: 'Databases', link: '/guide/database' },
+          { text: 'Realtime: SSE & WebSocket', link: '/guide/realtime' },
           { text: 'Logging, metrics & tracing', link: '/guide/observability' },
           { text: 'Plugins', link: '/guide/plugins' },
           { text: 'Background jobs', link: '/guide/jobs' },
           { text: 'TypeScript, Zod & hooks', link: '/guide/typescript' },
           { text: 'Mobile apps', link: '/guide/mobile' },
           { text: 'Testing', link: '/guide/testing' },
+          { text: 'Deploy & production', link: '/guide/deploy' },
           { text: 'Protecting against DDoS', link: '/guide/ddos' },
           { text: 'Comparison', link: '/guide/comparison' }
         ]
@@ -38,13 +41,20 @@ export default defineConfig({
       {
         text: 'Aemeath CLI',
         items: [
-          { text: 'Overview', link: '/cli/overview' }
+          { text: 'Overview', link: '/cli/overview' },
+          { text: 'Creating a project', link: '/cli/new' },
+          { text: 'Generating code', link: '/cli/generate' },
+          { text: 'Development server & TypeScript', link: '/cli/dev' },
+          { text: 'Upgrading the framework', link: '/cli/upgrade' }
         ]
       }
     ],
     socialLinks: [
       { icon: 'github', link: 'https://github.com/naufalraism/aemeath' }
     ],
+    // Full-text search over every page, built into the static site (no
+    // outside service): the box in the top bar, or Ctrl+K / "/".
+    search: { provider: 'local' },
     footer: {
       message: 'Released under the MIT License.',
       copyright: 'Copyright © 2026 Naufal Raism'

@@ -59,5 +59,7 @@ func jsString(s string) string {
 
 func writeU(b *strings.Builder, r rune) {
 	h := strconv.FormatInt(int64(r), 16)
-	b.WriteString(`\u` + strings.Repeat("0", 4-len(h)) + h)
+	b.WriteString(`\u`)
+	b.WriteString(strings.Repeat("0", 4-len(h)))
+	b.WriteString(h)
 }
