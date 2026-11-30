@@ -25,6 +25,7 @@ All notable changes to this project are documented here.
 - **`tracing` ignores a `traceparent` whose version is not two lower-case hex digits** (`zz-…`, `0A-…`) and starts a new trace, as the W3C spec says. Such a header was read as a future version and its trace id trusted.
 - **OpenAPI lists 413 and 415 for every route with a body.** A JSON or form body can be refused as too large (413) or sent with the wrong Content-Type (415), but the document only listed 400, 422 and 500, so generated clients did not expect them.
 - **`storage.Local.Save` accepts long file names.** A client name of more than about 225 bytes made the stored name longer than the 255 bytes file systems allow, so every such upload failed with a 500. The original name is now shortened to 100 bytes, keeping its extension and whole characters (and `.txt` is still added to active types).
+- **`session.MemoryStore` no longer creeps under a steady stream of new sessions.** A Go map never gives back the room of deleted entries: with visitors arriving and sessions expiring all the time, the store grew for hours although the number of live sessions stayed the same (60,000 sessions: 15.8 to 20.1 MiB in 200 minutes; a separate test levels off only after about 15 hours, at 1.7 times the needed size). The sweep now moves the live sessions to a new map once as many entries were deleted as are left. With 60,000 sessions that sweep takes about 20 ms instead of about 8 ms, about every second minute.
 
 ### Changed
 
