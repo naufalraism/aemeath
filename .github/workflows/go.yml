@@ -22,7 +22,7 @@ jobs:
       run:
         shell: bash # the same commands on every OS
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     - uses: actions/setup-go@v6
       with:
@@ -60,7 +60,7 @@ jobs:
     name: Known vulnerabilities (govulncheck)
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     - uses: actions/setup-go@v6
       with:
@@ -97,7 +97,7 @@ jobs:
       AEMEATH_TEST_POSTGRES_DSN: postgres://postgres:postgres@localhost:5432/aemeath_test?sslmode=disable
       AEMEATH_TEST_MYSQL_DSN: root:root@tcp(localhost:3306)/aemeath_test
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     - uses: actions/setup-go@v6
       with:
@@ -113,13 +113,13 @@ jobs:
     name: TypeScript generators
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     - uses: actions/setup-go@v6
       with:
         go-version-file: go.mod
 
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
         node-version: 22
 
@@ -155,7 +155,7 @@ jobs:
     name: Benchmarks module
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     - uses: actions/setup-go@v6
       with:

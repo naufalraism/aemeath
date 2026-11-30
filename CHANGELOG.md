@@ -25,6 +25,10 @@ All notable changes to this project are documented here.
 - **OpenAPI lists 413 and 415 for every route with a body.** A JSON or form body can be refused as too large (413) or sent with the wrong Content-Type (415), but the document only listed 400, 422 and 500, so generated clients did not expect them.
 - **`storage.Local.Save` accepts long file names.** A client name of more than about 225 bytes made the stored name longer than the 255 bytes file systems allow, so every such upload failed with a 500. The original name is now shortened to 100 bytes, keeping its extension and whole characters (and `.txt` is still added to active types).
 
+### Changed
+
+- **CI runs on Node.js 24 actions.** `actions/checkout` v7, `actions/setup-node` v7, `actions/upload-pages-artifact` v5, `actions/deploy-pages` v5 and `golangci/golangci-lint-action` v9 replace the versions that ran on Node.js 20, which GitHub marks deprecated in every run.
+
 ## [0.22.0] - 2026-11-30
 
 ### Security
