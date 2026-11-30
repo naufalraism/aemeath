@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-11-30
+
 ### Breaking changes
 
 - **The `GroupGET` family is removed** (deprecated since v0.6.0). `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `Route` and `Register` take a group as well as the app:
