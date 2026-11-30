@@ -35,6 +35,8 @@ Types implementing `encoding.TextUnmarshaler` (`time.Time`, UUIDs, ...) can be u
 
 A `json`-tagged field on a `GET` or `DELETE` route is never bound, because those requests have no body. Use `query:"..."` instead.
 
+A plain handler registered with `app.Handle` has no input struct; it reads a path parameter with `c.Param("id")` and everything else from `c.R`.
+
 ## Errors and status codes
 
 ```go

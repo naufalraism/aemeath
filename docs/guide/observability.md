@@ -115,6 +115,14 @@ if err != nil {
 
 To continue the trace into another service, send `span.Traceparent()` as the `traceparent` header.
 
+To find a request's trace from its log lines, add the trace id to them. `tracing.FromContext` returns the request's current span (`nil` when the request is not traced):
+
+```go
+if span := tracing.FromContext(c.Context()); span != nil && span.Sampled() {
+	c.Logger().Info("payment failed", "trace_id", span.TraceID(), "span_id", span.SpanID())
+}
+```
+
 Guarantees:
 
 - Tracing **never blocks or fails a request**. The queue is bounded (`QueueSize`, default 2048); when the collector is slow or down, new spans that find the queue full are dropped, and so are the spans of an export that fails; `tr.Dropped()` counts both.

@@ -35,6 +35,19 @@ aemeath.POST(app, "/logout", func(c *aemeath.Ctx, _ struct{}) (struct{}, error) 
 })
 ```
 
+What a handler can do with `s := session.From(c)`:
+
+| Method | What it does |
+| :--- | :--- |
+| `s.Set(key, v)`, `s.Get(key)`, `s.Delete(key)` | change and read values |
+| `s.String(key)`, `s.Int(key)` | read a value of that type (`""` or `0` when missing) |
+| `s.Login(ctx, key, v)` | new id, then set the user: use it where a login succeeds |
+| `s.Renew(ctx)` | new id, same data: after a privilege change |
+| `s.Destroy()` | end the session (logout) |
+| `s.ExpireIn(d)` | save this time with lifetime `d` instead of `Config.TTL` |
+| `s.IsNew()` | whether the visitor came without a stored session |
+| `s.ID()` | the session id (do not log or show it) |
+
 `MemoryStore` sweeps expired sessions by itself and keeps at most 100,000 live sessions (`WithMaxSessions(n)` changes it). When it is full, new visitors get no session until older ones expire: they receive the handler's response without a session cookie (not an error, so clients do not repeat work that was already done), and one line a minute is logged. Existing sessions keep working; a `Renew` in that time loses its session. It lives in one process and is lost on restart, so use the Redis store when you run more than one instance.
 
 Every store keeps values as JSON, `MemoryStore` included, so what works on your laptop works on Redis: on the next request a number comes back as `float64`, a struct as `map[string]any`, a slice as `[]any`. Read numbers with `s.Int("user_id")` (it takes any integer type and a whole `float64`) rather than `s.Get("user_id").(int)`, which only works in the request that set the value. A value JSON cannot encode (a channel, a function) is refused when the session is saved, with every store.
@@ -136,6 +149,19 @@ What it enforces:
 - RSA keys under 2048 bits are rejected.
 
 Read the verified claims with `jwt.Claims(c)` and `jwt.UserID(c)`. Create tokens with `jwt.Issue("RS256", privateKey, jwt.IssueOptions{Subject: "42", TTL: 15 * time.Minute, KeyID: "2026-01"})`; `kid` lets verifiers pick the right key after a rotation.
+
+To check a token outside the middleware (the first message of a WebSocket, a token in a query string for a download link, a worker), build a verifier from the same configuration:
+
+```go
+verifier := jwt.NewVerifier(jwt.Config{JWKSURL: "https://example.auth0.com/.well-known/jwks.json", Audience: "my-api"})
+
+claims, err := verifier.VerifyContext(c.Context(), token)
+if err != nil {
+	return aemeath.Unauthorized("invalid token")
+}
+```
+
+It enforces the same rules as the middleware. A secret shorter than `jwt.MinSecretBytes` (32) panics when the verifier is built.
 
 ## OpenID Connect
 
