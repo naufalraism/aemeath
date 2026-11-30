@@ -14,6 +14,7 @@ All notable changes to this project are documented here.
 
 - **Five more fuzz targets**, each against an independent reference: `FuzzTraceparent` (the W3C header shape), `FuzzHeaderAddr` (forwarding-header addresses, against `net/netip`), `FuzzZeroQuality` (`q=0` in `Accept-Encoding`, against the RFC 9110 grammar), `FuzzParseSize` (`MaxSize` tags, against exact big-integer arithmetic) and `FuzzSafeName` (multipart file names). `FuzzTraceparent` found the non-hex version fixed above; the others ran clean.
 - **`internal/pentest`**: the attacks of this release's penetration test, kept as tests over real TCP. Oversized, deeply nested and malformed JSON, header floods, path traversal spellings, session fixation, ten CSRF variants, hostile upload names, NUL and invalid UTF-8 against PostgreSQL, and 1,000 slowloris connections while normal requests are served.
+- **`internal/soak`**, a long-running load test: `go run ./internal/soak -duration 90m` serves sessions, CSRF, validation errors, gzip, panics, rate limiting, metrics, tracing, jobs, WebSockets and abandoned requests, pauses the load for a moment every minute to record the live heap, goroutines and open files to a CSV file, and ends with `RESULT: PASS` when they stay flat: no growth over 10% between the middle and last thirds, and no clear upward trend after the warm-up.
 
 ### Fixed
 
