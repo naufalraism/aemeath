@@ -132,7 +132,9 @@ var activeExts = map[string]bool{
 	".html": true, ".htm": true, ".xhtml": true, ".xht": true, ".shtml": true, ".mht": true, ".mhtml": true,
 	".svg": true, ".svgz": true, ".xml": true, ".xsl": true, ".xslt": true,
 	".js": true, ".mjs": true, ".cjs": true, ".swf": true, ".hta": true, ".htc": true,
-	".php": true, ".phtml": true, ".asp": true, ".aspx": true, ".jsp": true, ".cgi": true,
+	".php": true, ".phtml": true, ".phar": true, ".pht": true, ".phps": true,
+	".php3": true, ".php4": true, ".php5": true, ".php6": true, ".php7": true, ".php8": true,
+	".asp": true, ".aspx": true, ".jsp": true, ".cgi": true,
 }
 
 // neutralize appends ".txt" to a name with an active extension, so the file

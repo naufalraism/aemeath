@@ -206,3 +206,18 @@ func TestLongNamesAreShortened(t *testing.T) {
 		}
 	}
 }
+
+// Apache with mod_php runs more than .php: the default handler also takes
+// .phar, .php3 to .php8, .pht and .phps (shown as highlighted source).
+func TestNeutralizesPHPVariants(t *testing.T) {
+	s := storage.NewLocal(t.TempDir())
+	for _, ext := range []string{".phar", ".php3", ".php4", ".php5", ".php6", ".php7", ".php8", ".pht", ".phps", ".PHAR"} {
+		stored, err := s.Save(t.Context(), "shell"+ext, strings.NewReader("<?php system($_GET['c']);"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasSuffix(stored, ext+".txt") {
+			t.Errorf("shell%s stored as %q, want .txt appended", ext, stored)
+		}
+	}
+}
