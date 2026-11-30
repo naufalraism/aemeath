@@ -33,6 +33,7 @@ export default defineConfig({
           { text: 'TypeScript, Zod & hooks', link: '/guide/typescript' },
           { text: 'Mobile apps', link: '/guide/mobile' },
           { text: 'Testing', link: '/guide/testing' },
+          { text: 'Deploy & production', link: '/guide/deploy' },
           { text: 'Protecting against DDoS', link: '/guide/ddos' },
           { text: 'Comparison', link: '/guide/comparison' }
         ]
