@@ -42,18 +42,18 @@ Aemeath adds typed binding and validation on top of `net/http` for a small fixed
 
 ### Under load
 
-Requests per second as a share of plain `net/http` (higher is better), with the p99 latency. Median of three 30-second runs, 0 errors in about 20 million requests. `POST /users` validates a name (3 to 50 characters) and an email.
+Requests per second as a share of plain `net/http` (higher is better), with the p99 latency. Median of three 30-second runs, 0 errors in about 19 million requests. `POST /users` validates a name (3 to 50 characters) and an email.
 
 | Route | Connections | `net/http` | **Aemeath** | Gin |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET /hello` | 50 | 56,573 req/s · p99 4.1 ms | **97% · p99 4.3 ms** | 100% · p99 4.0 ms |
-| `GET /hello` | 200 | 65,074 req/s · p99 12.2 ms | **96% · p99 13.0 ms** | 99% · p99 12.4 ms |
-| `POST /users` | 50 | 47,446 req/s · p99 5.0 ms | **98% · p99 5.0 ms** | 98% · p99 5.0 ms |
-| `POST /users` | 200 | 53,463 req/s · p99 15.6 ms | **98% · p99 16.4 ms** | 98% · p99 18.6 ms |
+| `GET /hello` | 50 | 53,641 req/s · p99 4.2 ms | **100% · p99 4.3 ms** | 104% · p99 4.1 ms |
+| `GET /hello` | 200 | 62,079 req/s · p99 12.8 ms | **99% · p99 13.0 ms** | 101% · p99 12.5 ms |
+| `POST /users` | 50 | 47,222 req/s · p99 4.9 ms | **97% · p99 5.0 ms** | 98% · p99 4.9 ms |
+| `POST /users` | 200 | 52,793 req/s · p99 15.7 ms | **97% · p99 16.8 ms** | 94% · p99 19.6 ms |
 
-**Stress test** (50 up to 1,600 connections, one 15-second run each): throughput stops growing at 200 to 400 connections (around 63,000 to 66,000 req/s for `GET /hello` and 51,000 to 55,000 for `POST /users`), after which latency grows instead, for all three servers. None of them returned a single error in about 31 million requests; memory grew to about 100 MiB at 1,600 connections for all three (Aemeath 103 MiB). Under heavy `POST` load Aemeath's p99 stayed between `net/http` and Gin up to 800 connections (52.6 ms against 45.6 and 56.3 ms) and matched Gin at 1,600 (78.9 against 78.4 ms; `net/http` 71.1 ms). For `GET /hello` at 1,600 connections its p99 was the highest of the three (56.6 ms against 49.3 and 50.7 ms), in a single run.
+**Stress test** (measured with v0.18.0 on 29 November; 50 up to 1,600 connections, one 15-second run each): throughput stops growing at 200 to 400 connections (around 63,000 to 66,000 req/s for `GET /hello` and 51,000 to 55,000 for `POST /users`), after which latency grows instead, for all three servers. None of them returned a single error in about 31 million requests; memory grew to about 100 MiB at 1,600 connections for all three (Aemeath 103 MiB). Under heavy `POST` load Aemeath's p99 stayed between `net/http` and Gin up to 800 connections (52.6 ms against 45.6 and 56.3 ms) and matched Gin at 1,600 (78.9 against 78.4 ms; `net/http` 71.1 ms). For `GET /hello` at 1,600 connections its p99 was the highest of the three (56.6 ms against 49.3 and 50.7 ms), in a single run.
 
-Measured on 29 November 2026 with Aemeath v0.18.0, Go 1.27.4 on Windows, Intel i7-10750H (12 threads), on mains power. Every row runs on a server process of its own, so its memory is that row's peak. The servers and the load generator share that machine, so the absolute numbers are lower than on a real server; the comparison is what matters. Reproduce with `cd benchmarks && go run ./load all` (stress: `go run ./load all -c 50,100,200,400,800,1600 -d 15s -runs 1`).
+Measured on 30 November 2026 with Aemeath v0.24.0, Go 1.27.4 on Windows, Intel i7-10750H (12 threads), on mains power. Every row runs on a server process of its own, so its memory is that row's peak. The servers and the load generator share that machine, so the absolute numbers are lower than on a real server; the comparison is what matters. Reproduce with `cd benchmarks && go run ./load all` (stress: `go run ./load all -c 50,100,200,400,800,1600 -d 15s -runs 1`).
 
 ### Microbenchmark
 
@@ -61,11 +61,11 @@ Measured on 29 November 2026 with Aemeath v0.18.0, Go 1.27.4 on Windows, Intel i
 
 | Framework | Time (ns/op) | Memory (B/op) | Allocations |
 | :--- | :--- | :--- | :--- |
-| `net/http` (baseline) | 1,210 | 1,040 B | 10 |
-| **Aemeath** | **1,880** | **1,153 B** | **12** |
-| Gin | 2,180 | 1,433 B | 16 |
+| `net/http` (baseline) | 1,131 | 1,040 B | 10 |
+| **Aemeath** | **1,915** | **1,153 B** | **12** |
+| Gin | 2,220 | 1,433 B | 16 |
 
-That table is the median of ten runs of `go test -run '^$' -bench 'NetHTTP|Gin|Aemeath' -benchmem -count 10 -benchtime 2s` on 29 November 2026, with Aemeath v0.18.0 and Go 1.27.4 on the same i7-10750H, on mains power. On battery power the same laptop gave times four to five times higher for all three, so only compare numbers from one run: here Aemeath takes about 1.55 times as long as `net/http` and 0.86 times as long as Gin. A microbenchmark says nothing about real-world throughput, where your handlers and database dominate.
+That table is the median of ten runs of `go test -run '^$' -bench 'NetHTTP|Gin|Aemeath' -benchmem -count 10 -benchtime 2s` on 30 November 2026, with Aemeath v0.24.0 and Go 1.27.4 on the same i7-10750H, on mains power. On battery power the same laptop gave times four to five times higher for all three, so only compare numbers from one run: here Aemeath takes about 1.69 times as long as `net/http` and 0.86 times as long as Gin. A microbenchmark says nothing about real-world throughput, where your handlers and database dominate.
 
 Allocation counts do not depend on the machine (they do depend on the Go version), so they are the part worth watching. The framework's own benchmarks, which also count building the test request, on the current code with Go 1.27:
 
