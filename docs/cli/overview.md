@@ -3,60 +3,56 @@ title: Aemeath CLI
 ---
 # Aemeath CLI
 
-The official command line interface: it creates projects, generates code and runs a hot-reload development server.
+The command line companion of the framework: it creates projects,
+generates code with its tests, writes the TypeScript client and runs a
+development server that rebuilds on every change.
 
 ## Installation
 
 ```bash
 go install github.com/naufalraism/aemeath-cli/cmd/aemeath@latest
+aemeath --version
 ```
 
-This installs a command named `aemeath`. Make sure `$(go env GOPATH)/bin` is in your `PATH`. Without Go installed, download a binary for Windows, macOS or Linux from the [Releases page](https://github.com/naufalraism/aemeath-cli/releases).
+This installs a command named `aemeath`. Make sure `$(go env GOPATH)/bin`
+is in your `PATH`. Without Go installed, download a binary for Windows,
+macOS or Linux from the
+[Releases page](https://github.com/naufalraism/aemeath-cli/releases).
 
 ## Commands
 
-### `aemeath new`
+| Command | What it does | Page |
+| :--- | :--- | :--- |
+| `aemeath new <name>` | a new project from the `api`, `db` or `fullstack` template | [Creating a project](./new.md) |
+| `aemeath generate <kind> <Name>` | CRUD handlers with tests, jobs, models, middleware, tests, Docker files | [Generating code](./generate.md) |
+| `aemeath dev` | runs the server and rebuilds it when a Go file changes | [Development server & TypeScript](./dev.md) |
+| `aemeath ts` | writes `client.ts`, `schemas.ts` and `hooks.ts` for the frontend | [Development server & TypeScript](./dev.md) |
+| `aemeath completion <shell>` | tab completion for bash, zsh, fish or PowerShell | below |
+
+A five-minute start:
 
 ```bash
-aemeath new my-app                       # a minimal API
-aemeath new my-app --template db         # + SQLite and a Task CRUD resource
-aemeath new my-app -t db --database postgres   # or mysql; docker compose starts the server
-aemeath new my-app --template fullstack  # + a React + TypeScript app in web/
+aemeath new shop -t db          # SQLite and a Task resource with tests
+cd shop
+aemeath generate api Product --db
+aemeath dev                     # http://localhost:3000/docs
 ```
 
-The fullstack template generates the typed client, the Zod schemas and the React Query hooks into `web/src/api`, so `npm run dev` works right away.
+## Help and tab completion
 
-The new project's `go.mod` requires the framework release the CLI was tested with (v0.19.0 for CLI v0.7.1) instead of the newest one; upgrade later with `go get github.com/naufalraism/aemeath@latest`. CORS is not enabled: no generated project needs it, and `main.go` shows how to allow one origin if a frontend elsewhere calls the API.
-
-### `aemeath generate`
+`aemeath help` lists every command, and `aemeath <command> --help` (also
+`aemeath generate api --help`) shows its flags with examples.
 
 ```bash
-aemeath generate api Product            # CRUD handlers + tests, registered in main.go
-aemeath generate api Product --db       # backed by GORM (the database main.go already uses)
-aemeath generate api Product --prefix /api
-aemeath generate job SendEmail          # a background job; registers the job runner
-aemeath generate model|middleware|test|docker
+aemeath completion powershell | Out-String | Invoke-Expression   # PowerShell, this session
+source <(aemeath completion bash)                                 # bash, this session
 ```
 
-`generate` registers what it creates in `main.go` right after the `// aemeath:plugins` and `// aemeath:handlers` comments. It edits `main.go` only when it parses and only by inserting lines, and otherwise leaves it alone and prints what to add. It never overwrites a file without `--force`, and it writes nothing at all if one of the files already exists.
+`aemeath completion <shell> --help` shows how to load it in every new
+shell.
 
-It also checks the framework version in `go.mod`: on a release older than the one the CLI was tested with, it writes nothing and prints the `go get` command to run. The list route of `generate api` is paged: `?limit=` (1 to 100, default 50) and `?offset=`.
+## Versions
 
-`generate docker` writes a `Dockerfile`, `docker-compose.yml` and `.dockerignore`. A SQLite project keeps its file in a volume (`DATABASE_PATH=/app/data/app.db`), so it survives `docker compose up --build`.
-
-### `aemeath ts`
-
-```bash
-aemeath ts --out web/src/api
-```
-
-It builds the program and runs it so it writes the three files into an empty folder; only the files whose content changed are copied to `--out`.
-
-### `aemeath dev`
-
-```bash
-aemeath dev                              # hot reload
-aemeath dev --ts-out web/src/api         # also rewrites the TypeScript files after every successful build
-```
-
-`dev` and `ts` read `.env` in the project folder (copy `.env.example`) and pass its variables to the program; a variable already set in your shell wins, and editing `.env` restarts the server. In production, set the variables on your platform.
+Each CLI release writes a framework version it was tested with into new
+projects, and `generate` refuses projects on a framework too old for the
+code it writes. See [Upgrading the framework](./upgrade.md).
