@@ -35,7 +35,7 @@ var snippetImports = map[string]string{
 	"http": "net/http", "time": "time", "log": "log", "os": "os", "context": "context", "errors": "errors",
 	"fmt": "fmt", "slog": "log/slog", "strings": "strings", "json": "encoding/json", "testing": "testing",
 	"httptest": "net/http/httptest", "io": "io", "sync": "sync", "cmp": "cmp", "strconv": "strconv",
-	"multipart": "mime/multipart",
+	"multipart": "mime/multipart", "url": "net/url", "cookiejar": "net/http/cookiejar", "filepath": "path/filepath",
 }
 
 var namedImports = map[string]string{
