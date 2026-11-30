@@ -256,6 +256,10 @@ func (s routeSpec) operation(sb *schemaBuilder) map[string]any {
 		responses["400"] = map[string]any{"description": "Malformed request (for example an invalid JSON body or parameter)", "content": jsonContent(schemaRef("Error"))}
 		responses["422"] = map[string]any{"description": "Validation failed", "content": jsonContent(schemaRef("ValidationError"))}
 	}
+	if hasBody {
+		responses["413"] = map[string]any{"description": "Request body too large", "content": jsonContent(schemaRef("Error"))}
+		responses["415"] = map[string]any{"description": "Unsupported Content-Type", "content": jsonContent(schemaRef("Error"))}
+	}
 	if s.cfg.secure {
 		responses["401"] = map[string]any{"description": "Missing or invalid token", "content": jsonContent(schemaRef("Error"))}
 	}
