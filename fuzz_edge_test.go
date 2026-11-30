@@ -1,6 +1,7 @@
 package aemeath_test
 
 import (
+	"errors"
 	"io"
 	"net"
 	"net/http/httptest"
@@ -71,7 +72,7 @@ func FuzzRealIP(f *testing.F) {
 			// The right-most valid, untrusted hop with only valid trusted hops after it must win.
 			hops := strings.Split(xff, ",")
 			for i := len(hops) - 1; i >= 0; i-- {
-				a, err := netip.ParseAddr(strings.TrimSpace(hops[i]))
+				a, err := hopAddr(hops[i])
 				if err != nil {
 					break
 				}
@@ -86,9 +87,26 @@ func FuzzRealIP(f *testing.F) {
 	})
 }
 
+// hopAddr reads one forwarding-header entry the way RealIP documents it: an
+// IP address, or an IP address with a port ("203.0.113.7:51234",
+// "[2001:db8::7]:443"), never with an IPv6 zone.
+func hopAddr(s string) (netip.Addr, error) {
+	s = strings.TrimSpace(s)
+	a, err := netip.ParseAddr(s)
+	if err != nil {
+		var ap netip.AddrPort
+		ap, err = netip.ParseAddrPort(s)
+		a = ap.Addr()
+	}
+	if err == nil && a.Zone() != "" {
+		err = errors.New("zone")
+	}
+	return a, err
+}
+
 func containsUnmapped(s string, addr netip.Addr) bool {
 	for _, part := range strings.Split(s, ",") {
-		if a, err := netip.ParseAddr(strings.TrimSpace(part)); err == nil && a.Unmap() == addr {
+		if a, err := hopAddr(part); err == nil && a.Unmap() == addr {
 			return true
 		}
 	}

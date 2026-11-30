@@ -284,7 +284,7 @@ app.Use(aemeath.CORS(aemeath.CORSConfig{AllowOrigins: []string{"https://app.exam
 | `Gzip(min...)` | compresses JSON/text for clients that accept it; leaves streams, tiny bodies and WebSockets alone. Keep it off pages that hold a secret next to what a visitor typed ([BREACH](docs/guide/auth.md#compression-and-secrets-breach)) |
 | `Timeout(d)` | deadline on `c.Context()`; `504` when a handler that honors the context runs out |
 | `MaxBodySize(n)` | sets the body limit in place of the default cap (raise it on an upload group, `-1` removes it); reading past it is `413` |
-| `RateLimiter(n, window)` | per-IP fixed window; sends `Retry-After` on `429` |
+| `RateLimiter(n, window)` | per-IP fixed window; sends `Retry-After` on `429`; tracks up to 100,000 clients one by one (`RateLimitMaxClients`) |
 | `RealIP(trusted...)` | behind trusted proxies, takes the client address from `X-Forwarded-For` / `X-Real-IP` |
 
 > **Behind a reverse proxy** (Railway, Fly.io, Render, a Kubernetes ingress), every request comes from the proxy's address. Put `aemeath.RealIP(aemeath.PrivateNetworks()...)` before `RateLimiter` and the loggers so they see the real client. Headers from any other address are ignored, so clients cannot spoof them; only use `PrivateNetworks` when the app is not reachable directly from the internet.
@@ -476,9 +476,10 @@ For custom timeouts, limits or TLS: `srv := app.NewServer(":3000"); srv.WriteTim
 
 What the server does under pressure (each point is tested in `internal/hostile`):
 
-- **Shutdown**: after SIGINT/SIGTERM new connections are refused, streams and WebSockets end at once, and requests in flight get 10 seconds (`app.SetShutdownTimeout(d)` changes it). After that their connections are closed: the client gets no response. Keep `SetShutdownDelay` plus this timeout below the platform's grace period.
+- **Shutdown**: after SIGINT/SIGTERM new connections are refused, streams and WebSockets end at once, and requests in flight get 10 seconds (`app.SetShutdownTimeout(d)` changes it). After that their connections are closed: the client gets no response. Keep `SetShutdownDelay` plus this timeout below the platform's grace period. A connection that has not finished its first header is only closed once it is 5 seconds old (a net/http rule), so a stop during a slowloris flood can take up to 5 seconds longer.
+- **Request smuggling**: a request with a `Transfer-Encoding` (for example both `Content-Length` and `Transfer-Encoding: chunked`) is answered with `Connection: close`, as RFC 9112 requires, so a proxy in front cannot be made to read part of its body as another request.
 - **Slow clients** are closed by the timeouts above: headers after 5 s, a request (body included) after 60 s, a response the client does not read after 15 s, an idle keep-alive after 60 s.
-- **No limit on the number of connections**: a thousand slow clients cost a thousand goroutines until the timeouts close them. On the open internet, put a reverse proxy or load balancer (nginx, Caddy, a cloud load balancer) in front to cap connections per client.
+- **No limit on the number of connections**: a thousand slow clients cost a thousand goroutines until the timeouts close them. On the open internet, put a reverse proxy or load balancer (nginx, Caddy, a cloud load balancer) in front to cap connections per client; [Protecting against DDoS](docs/guide/ddos.md) has the measurements and examples.
 - **`Timeout(d)`** cancels `c.Context()` and answers `504`, but cannot stop a handler that ignores its context: such a handler runs to the end and its response is discarded. Pass `c.Context()` to database and HTTP calls.
 - **A client that leaves** cancels `c.Context()`; the request is recorded as `499`, not as a server error. `c.Context()` is also cancelled once the response is sent, so background work must use `context.WithoutCancel(c.Context())` or the `jobs` package.
 

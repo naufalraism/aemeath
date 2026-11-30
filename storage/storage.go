@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Storage is the contract implemented by every file storage backend.
@@ -66,19 +67,14 @@ func NewLocal(uploadDir string) *Local {
 	return s
 }
 
-// safeBase strips any directory part (both / and \ separators) from a
-// client-supplied file name so it can never escape UploadDir. Trailing dots
-// and spaces are removed too, because Windows drops them when it creates the
-// file ("x.html." would become "x.html").
-// cleanName replaces control characters (newlines, tabs, NUL) and invisible
-// formatting characters (right-to-left override, zero-width space, ...) with
-// "_". Kept, "evil\u202Egnp.exe" displays as "evilexe.png" in a file list,
-// and a newline forges lines in a log that prints the name.
-// cleanName replaces control and invisible format characters, and the
-// characters Windows does not allow in a file name (<>:"|?*), with "_" on
-// every OS, so a stored name means the same file everywhere. A colon matters
-// most: on NTFS "x.html::$DATA" writes the file x.html (and "a.png:b" a
-// hidden stream of a.png), slipping past the check that renames .html.
+// cleanName replaces control characters (newlines, tabs, NUL), invisible
+// format characters (right-to-left override, zero-width space, ...) and the
+// characters Windows does not allow in a file name (<>:"|?*) with "_", on
+// every OS, so a stored name means the same file everywhere. Kept,
+// "evil\u202Egnp.exe" displays as "evilexe.png" in a file list, and a
+// newline forges lines in a log that prints the name. A colon matters most:
+// on NTFS "x.html::$DATA" writes the file x.html (and "a.png:b" a hidden
+// stream of a.png), slipping past the check that renames .html.
 func cleanName(name string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || strings.ContainsRune(`<>:"|?*`, r) {
@@ -88,6 +84,10 @@ func cleanName(name string) string {
 	}, name)
 }
 
+// safeBase strips any directory part (both / and \ separators) from a
+// client-supplied file name so it can never escape UploadDir, and cleans it
+// with cleanName. Trailing dots and spaces are removed too, because Windows
+// drops them when it creates the file ("x.html." would become "x.html").
 func safeBase(filename string) string {
 	if i := strings.LastIndexAny(filename, `/\`); i >= 0 {
 		filename = filename[i+1:]
@@ -99,6 +99,30 @@ func safeBase(filename string) string {
 	return filename
 }
 
+// maxNameBytes caps the client's part of a stored name. File systems take
+// 255 bytes per name; with the time and random prefix (28 bytes) and a
+// possible ".txt", 100 leaves room to spare.
+const maxNameBytes = 100
+
+// shorten cuts name to at most max bytes, on a character boundary, keeping
+// its extension when the extension is short (16 bytes at most): a longer
+// "extension" is just part of the name.
+func shorten(name string, max int) string {
+	if len(name) <= max {
+		return name
+	}
+	ext := filepath.Ext(name)
+	if len(ext) > 16 {
+		ext = ""
+	}
+	base := name[:len(name)-len(ext)]
+	cut := max - len(ext)
+	for cut > 0 && !utf8.RuneStart(base[cut]) {
+		cut--
+	}
+	return base[:cut] + ext
+}
+
 // activeExts are extensions a browser renders or runs (HTML, SVG, XML,
 // JavaScript), or that a web server executes. An upload with one of them,
 // served from your origin, is stored XSS or worse, whatever its first bytes
@@ -107,7 +131,9 @@ var activeExts = map[string]bool{
 	".html": true, ".htm": true, ".xhtml": true, ".xht": true, ".shtml": true, ".mht": true, ".mhtml": true,
 	".svg": true, ".svgz": true, ".xml": true, ".xsl": true, ".xslt": true,
 	".js": true, ".mjs": true, ".cjs": true, ".swf": true, ".hta": true, ".htc": true,
-	".php": true, ".phtml": true, ".asp": true, ".aspx": true, ".jsp": true, ".cgi": true,
+	".php": true, ".phtml": true, ".phar": true, ".pht": true, ".phps": true,
+	".php3": true, ".php4": true, ".php5": true, ".php6": true, ".php7": true, ".php8": true,
+	".asp": true, ".aspx": true, ".jsp": true, ".cgi": true,
 }
 
 // neutralize appends ".txt" to a name with an active extension, so the file
@@ -121,7 +147,9 @@ func neutralize(name string) string {
 
 // Save writes src to a new file and returns the stored name. The stored name
 // is "<unix time>_<random>_<original name>", so uploads with the same original
-// name never overwrite each other. Names with an extension a browser would
+// name never overwrite each other. The original name is shortened to 100
+// bytes (keeping its extension), since file systems refuse names over 255.
+// Names with an extension a browser would
 // render or run (.html, .svg, .js, ...) get ".txt" appended ("x.html" is
 // stored as "..._x.html.txt"), so serving the upload folder cannot become
 // stored XSS. Check the type with the accept tag to refuse
@@ -138,7 +166,7 @@ func (s *Local) Save(ctx context.Context, filename string, src io.Reader) (strin
 	if _, err := rand.Read(rnd[:]); err != nil {
 		return "", fmt.Errorf("storage: failed to generate file name: %w", err)
 	}
-	stored := fmt.Sprintf("%d_%s_%s", time.Now().Unix(), hex.EncodeToString(rnd[:]), neutralize(safeBase(filename)))
+	stored := fmt.Sprintf("%d_%s_%s", time.Now().Unix(), hex.EncodeToString(rnd[:]), neutralize(shorten(safeBase(filename), maxNameBytes)))
 	destPath := filepath.Join(s.UploadDir, stored)
 
 	destFile, err := os.OpenFile(destPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, s.fileMode())

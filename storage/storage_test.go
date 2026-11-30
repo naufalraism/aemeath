@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/naufalraism/aemeath"
 	"github.com/naufalraism/aemeath/storage"
@@ -174,5 +175,49 @@ func TestSaveAndDeleteStopWhenTheContextIsDone(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 		t.Errorf("Delete with a cancelled context removed the file: %v", err)
+	}
+}
+
+// A file system takes names up to 255 bytes. A longer client name (or one
+// that becomes longer with the prefix) made every such upload fail with a
+// 500; the stored name is now shortened, keeping the extension and whole
+// characters.
+func TestLongNamesAreShortened(t *testing.T) {
+	s := storage.NewLocal(t.TempDir())
+	for _, name := range []string{
+		strings.Repeat("a", 300) + ".png",
+		strings.Repeat("é", 200) + ".pdf",
+		strings.Repeat("日", 120) + ".html", // active: still neutralized after shortening
+		"x." + strings.Repeat("e", 300),    // an "extension" that long is part of the name
+	} {
+		stored, err := s.Save(context.Background(), name, strings.NewReader("data"))
+		if err != nil {
+			t.Fatalf("%d-byte name: %v", len(name), err)
+		}
+		if len(stored) > 200 || !utf8.ValidString(stored) {
+			t.Errorf("stored name %q: %d bytes, valid UTF-8 %v", stored, len(stored), utf8.ValidString(stored))
+		}
+		ext := filepath.Ext(name)
+		if len(ext) <= 16 && strings.ToLower(ext) != ".html" && !strings.HasSuffix(stored, ext) {
+			t.Errorf("%q lost its extension %s", stored, ext)
+		}
+		if strings.HasSuffix(name, ".html") && !strings.HasSuffix(stored, ".html.txt") {
+			t.Errorf("%q: an .html upload must still be neutralized", stored)
+		}
+	}
+}
+
+// Apache with mod_php runs more than .php: the default handler also takes
+// .phar, .php3 to .php8, .pht and .phps (shown as highlighted source).
+func TestNeutralizesPHPVariants(t *testing.T) {
+	s := storage.NewLocal(t.TempDir())
+	for _, ext := range []string{".phar", ".php3", ".php4", ".php5", ".php6", ".php7", ".php8", ".pht", ".phps", ".PHAR"} {
+		stored, err := s.Save(t.Context(), "shell"+ext, strings.NewReader("<?php system($_GET['c']);"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasSuffix(stored, ext+".txt") {
+			t.Errorf("shell%s stored as %q, want .txt appended", ext, stored)
+		}
 	}
 }

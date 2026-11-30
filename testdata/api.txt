@@ -1,4 +1,5 @@
 aemeath: const DefaultMaxHeaderBytes
+aemeath: const DefaultRateLimitMaxClients
 aemeath: const DefaultSSEWriteTimeout
 aemeath: const DefaultShutdownTimeout
 aemeath: const EnvTypeScriptOut
@@ -63,7 +64,8 @@ aemeath: func PUT[In, Out any](r Router, path string, fn func(*Ctx, In) (Out, er
 aemeath: func PayloadTooLarge(msg string) *HTTPError
 aemeath: func PrivateNetworks() []string
 aemeath: func Provide[T any](a *App, v T)
-aemeath: func RateLimiter(limit int, window time.Duration) Middleware
+aemeath: func RateLimitMaxClients(n int) RateLimitOption
+aemeath: func RateLimiter(limit int, window time.Duration, opts ...RateLimitOption) Middleware
 aemeath: func RealIP(trusted ...string) Middleware
 aemeath: func Recover() Middleware
 aemeath: func RegisterGroup[In, Out any](g *Group, e Endpoint[In, Out], fn func(*Ctx, In) (Out, error), opts ...RouteOption) Endpoint[In, Out]
@@ -166,6 +168,7 @@ aemeath: type HealthCheck func(ctx context.Context) error
 aemeath: type Info struct
 aemeath: type Middleware func(HandlerFunc) HandlerFunc
 aemeath: type Plugin interface
+aemeath: type RateLimitOption func(*rateLimiter)
 aemeath: type RouteOption func(*routeConfig)
 aemeath: type Router interface
 aemeath: type SSE struct

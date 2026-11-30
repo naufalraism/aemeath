@@ -14,16 +14,60 @@ type visitor struct {
 }
 
 type rateLimiter struct {
-	mu        sync.Mutex
-	visitors  map[string]*visitor
-	limit     int
-	window    time.Duration
-	lastSweep time.Time
+	mu         sync.Mutex
+	visitors   map[string]*visitor
+	limit      int
+	window     time.Duration
+	lastSweep  time.Time
+	maxClients int
+	overflow   visitor // shared by new clients while visitors is full
+	warned     bool    // the "full" warning was logged
+}
+
+// DefaultRateLimitMaxClients is how many clients a RateLimiter tracks one by
+// one unless RateLimitMaxClients says otherwise: about 10 MB of memory.
+const DefaultRateLimitMaxClients = 100_000
+
+// RateLimitOption configures RateLimiter.
+type RateLimitOption func(*rateLimiter)
+
+// RateLimitMaxClients caps how many clients RateLimiter tracks one by one in
+// a window (default DefaultRateLimitMaxClients). Without a cap, a flood from
+// many addresses (an IPv4 botnet, or IPv6 clients spread over many /64s)
+// grows memory without bound and slows the periodic sweep. While the cap is
+// reached, new clients share one bucket that allows limit × 100 requests per
+// window in all; clients already tracked keep their own limit. Raise it when
+// more distinct clients than that legitimately visit within one window.
+func RateLimitMaxClients(n int) RateLimitOption {
+	if n <= 0 {
+		panic("aemeath: RateLimitMaxClients requires n > 0")
+	}
+	return func(rl *rateLimiter) { rl.maxClients = n }
+}
+
+func newRateLimiter(limit int, window time.Duration, opts []RateLimitOption) *rateLimiter {
+	rl := &rateLimiter{
+		visitors:   make(map[string]*visitor),
+		limit:      limit,
+		window:     window,
+		maxClients: DefaultRateLimitMaxClients,
+	}
+	for _, o := range opts {
+		o(rl)
+	}
+	return rl
 }
 
 // allow records a request for key and reports whether it is within the limit.
 // When it is not, the returned duration says how long until the window resets.
-func (rl *rateLimiter) allow(key string, now time.Time) (bool, time.Duration) {
+func (rl *rateLimiter) allow(key string, now time.Time) (ok bool, retry time.Duration) {
+	ok, retry, _ = rl.allowFull(key, now)
+	return ok, retry
+}
+
+// allowFull is allow that also reports, once, that the limiter is full and
+// key went to the shared overflow bucket, so the caller can log it.
+func (rl *rateLimiter) allowFull(key string, now time.Time) (ok bool, retry time.Duration, firstFull bool) {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
@@ -37,12 +81,28 @@ func (rl *rateLimiter) allow(key string, now time.Time) (bool, time.Duration) {
 		rl.lastSweep = now
 	}
 
-	v, ok := rl.visitors[key]
-	if !ok || now.Sub(v.windowStart) >= rl.window {
-		rl.visitors[key] = &visitor{windowStart: now, count: 1}
+	if _, tracked := rl.visitors[key]; !tracked && len(rl.visitors) >= rl.maxClients {
+		firstFull = !rl.warned
+		rl.warned = true
+		ok, retry = rl.count(&rl.overflow, rl.limit*100, now)
+		return ok, retry, firstFull
+	}
+	v, tracked := rl.visitors[key]
+	if !tracked {
+		v = &visitor{}
+		rl.visitors[key] = v
+	}
+	ok, retry = rl.count(v, rl.limit, now)
+	return ok, retry, false
+}
+
+// count adds a request to v, starting a new window when the last one ended.
+func (rl *rateLimiter) count(v *visitor, limit int, now time.Time) (bool, time.Duration) {
+	if now.Sub(v.windowStart) >= rl.window { // a new visitor has the zero time
+		v.windowStart, v.count = now, 1
 		return true, 0
 	}
-	if v.count >= rl.limit {
+	if v.count >= limit {
 		return false, rl.window - now.Sub(v.windowStart)
 	}
 	v.count++
@@ -57,19 +117,23 @@ func (rl *rateLimiter) allow(key string, now time.Time) (bool, time.Duration) {
 // The client IP is taken from the connection (RemoteAddr). Behind a reverse
 // proxy every request shares the proxy's address: install RealIP before this
 // middleware so the limit applies to each client.
-func RateLimiter(limit int, window time.Duration) Middleware {
+//
+// At most DefaultRateLimitMaxClients clients are tracked one by one (see
+// RateLimitMaxClients); the first time that cap is reached, a warning is
+// logged. The counts live in this process: each instance of a scaled-out app
+// limits on its own.
+func RateLimiter(limit int, window time.Duration, opts ...RateLimitOption) Middleware {
 	if limit <= 0 || window <= 0 {
 		panic("aemeath: RateLimiter requires limit > 0 and window > 0")
 	}
-	rl := &rateLimiter{
-		visitors: make(map[string]*visitor),
-		limit:    limit,
-		window:   window,
-	}
+	rl := newRateLimiter(limit, window, opts)
 
 	return func(next HandlerFunc) HandlerFunc {
 		return func(c *Ctx) error {
-			ok, retry := rl.allow(clientKey(c.R.RemoteAddr), time.Now())
+			ok, retry, firstFull := rl.allowFull(clientKey(c.R.RemoteAddr), time.Now())
+			if firstFull {
+				c.Logger().Warn("aemeath: RateLimiter is tracking its maximum number of clients; new clients now share one bucket (raise RateLimitMaxClients if this is normal traffic)", "max_clients", rl.maxClients)
+			}
 			if !ok {
 				secs := int((retry + time.Second - 1) / time.Second)
 				c.W.Header().Set("Retry-After", strconv.Itoa(secs))

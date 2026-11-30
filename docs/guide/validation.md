@@ -37,6 +37,8 @@ Every failure is reported at once, with status `422`, up to 100 per request:
 
 Nested fields are named `address.city`, `items[1].qty` or `extra[home].city`.
 
+Before validation, a request that cannot be read is answered `400`: malformed JSON, a parameter that does not fit its type, and any string (path, query, header, cookie, form field or JSON) that contains a NUL character or invalid UTF-8. Neither is ever meaningful text, and databases refuse both, so they would otherwise end as a `500`. A `[]byte` field (base64 in JSON) may hold any byte.
+
 Validation stops after 100 errors, and only those are listed, in the order of the fields. Without a limit, a 1 MiB body of empty objects made the server build a 25 MB response. Change it with `app.SetMaxValidationErrors(n)` before the server starts; `0` means no limit. The Go client returns it as `*aemeath.HTTPError` with `Errors`, and the generated TypeScript `ApiError` has an `errors` array.
 
 ## Rules to know

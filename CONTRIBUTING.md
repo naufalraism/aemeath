@@ -44,7 +44,7 @@ Mention in the pull request what the test said when it was red, and which mutati
 | `aetest/` | in-process test client |
 | `internal/docclaims` | tests for what the README and the docs claim, and a build of every Go example in them |
 | `internal/depcheck` | which packages may depend on what |
-| `internal/hostile`, `internal/securityaudit*`, `internal/streamtest` | the server under attack, slow clients, streams |
+| `internal/hostile`, `internal/securityaudit*`, `internal/pentest`, `internal/streamtest` | the server under attack, slow clients, streams; `internal/pentest` keeps the v0.23.0 penetration test (set `AEMEATH_TEST_POSTGRES_DSN` for its PostgreSQL case), and `go run ./internal/soak -duration 90m` runs a long mixed load and checks the heap and goroutines stay flat |
 | `examples/` | runnable programs; `examples/tscheck` checks the generated TypeScript |
 | `benchmarks/` | comparison with other frameworks (separate module) |
 | `docs/` | the documentation site (VitePress) |

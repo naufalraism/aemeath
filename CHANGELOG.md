@@ -4,6 +4,35 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-11-30
+
+### Security
+
+- **Made-up HTTP methods no longer name tracing spans.** On a path that matches no route, the span was named after whatever method the client sent (`M123 unmatched`), so anyone could create unlimited span names in the tracing backend, the class of problem fixed for metrics in v0.22.0. Such requests are now `_OTHER unmatched`, with the method in `http.request.method_original`, as OpenTelemetry recommends; registered and standard methods keep their names.
+- **A NUL character or invalid UTF-8 in a string is a 400 at binding.** Path, query, header, cookie and form values and JSON strings passed them on to the handler; PostgreSQL refuses both ("invalid byte sequence"), so any client could turn requests into 500 errors and fill the error log (`?q=a%00b`, `{"title":"a\u0000b"}`, `?q=%FF`). `[]byte` fields (base64) still take any byte.
+- **`storage.Local` neutralizes more PHP extensions.** `.phar`, `.pht`, `.phps` and `.php3` to `.php8` were stored as is, and Apache with mod_php runs (or shows the source of) files with those names. They now get `.txt` appended, like `.php`.
+- **`RateLimiter` caps the clients it tracks.** A flood from many addresses (a botnet, or IPv6 clients spread over many /64 blocks) grew its map without bound: 300,000 clients cost 28 MB and a 52 ms pause for every request while the sweep held the lock. It now tracks at most 100,000 clients one by one (`RateLimitMaxClients(n)` to change it); past that, new clients share one bucket of `limit × 100` requests per window, clients already tracked keep their own limit, and a warning is logged once. The same flood now costs 8 MB and a 14 ms sweep.
+- **A request with `Transfer-Encoding` closes its connection.** net/http serves a request that has both `Content-Length` and `Transfer-Encoding: chunked` by the chunked body and keeps the connection open, and the bytes after the chunked body were read as a second request. Behind a proxy that trusts the `Content-Length`, that is request smuggling; RFC 9112 says the server must close the connection. Every HTTP/1.x request with a `Transfer-Encoding` is now answered with `Connection: close`. Browsers never send chunked request bodies, and HTTP/2 is not affected.
+
+### Added
+
+- **Five more fuzz targets**, each against an independent reference: `FuzzTraceparent` (the W3C header shape), `FuzzHeaderAddr` (forwarding-header addresses, against `net/netip`), `FuzzZeroQuality` (`q=0` in `Accept-Encoding`, against the RFC 9110 grammar), `FuzzParseSize` (`MaxSize` tags, against exact big-integer arithmetic) and `FuzzSafeName` (multipart file names). `FuzzTraceparent` found the non-hex version fixed above; the others ran clean.
+- **`internal/pentest`**: the attacks of this release's penetration test, kept as tests over real TCP. Oversized, deeply nested and malformed JSON, header floods, path traversal spellings, session fixation, ten CSRF variants, hostile upload names, NUL and invalid UTF-8 against PostgreSQL, and 1,000 slowloris connections while normal requests are served.
+- **`internal/soak`**, a long-running load test: `go run ./internal/soak -duration 90m` serves sessions, CSRF, validation errors, gzip, panics, rate limiting, metrics, tracing, jobs, WebSockets and abandoned requests, pauses the load for a moment every minute to record the live heap, goroutines and open files to a CSV file, and ends with `RESULT: PASS` when they stay flat: no growth over 10% between the middle and last thirds, and no clear upward trend after the warm-up.
+- **`RateLimitMaxClients(n)`**, an option for `RateLimiter` (which now takes options after `limit` and `window`), and `DefaultRateLimitMaxClients` (100,000).
+- **Guide: [Protecting against DDoS](docs/guide/ddos.md)**: the limits the server applies to each connection and request, what was measured under a connection flood, what the framework does not do (no connection cap, a per-process rate limiter, nothing below HTTP), and what to put in front (a CDN, nginx `limit_conn`/`limit_req`, a firewall rule). The README and the guide also say that a stop during a slowloris flood can take up to 5 seconds longer, because net/http only treats a connection without a finished header as idle once it is 5 seconds old.
+
+### Fixed
+
+- **`tracing` ignores a `traceparent` whose version is not two lower-case hex digits** (`zz-…`, `0A-…`) and starts a new trace, as the W3C spec says. Such a header was read as a future version and its trace id trusted.
+- **OpenAPI lists 413 and 415 for every route with a body.** A JSON or form body can be refused as too large (413) or sent with the wrong Content-Type (415), but the document only listed 400, 422 and 500, so generated clients did not expect them.
+- **`storage.Local.Save` accepts long file names.** A client name of more than about 225 bytes made the stored name longer than the 255 bytes file systems allow, so every such upload failed with a 500. The original name is now shortened to 100 bytes, keeping its extension and whole characters (and `.txt` is still added to active types).
+- **`session.MemoryStore` no longer creeps under a steady stream of new sessions.** A Go map never gives back the room of deleted entries: with visitors arriving and sessions expiring all the time, the store grew for hours although the number of live sessions stayed the same (60,000 sessions: 15.8 to 20.1 MiB in 200 minutes; a separate test levels off only after about 15 hours, at 1.7 times the needed size). The sweep now moves the live sessions to a new map once as many entries were deleted as are left. With 60,000 sessions that sweep takes about 20 ms instead of about 8 ms, about every second minute.
+
+### Changed
+
+- **CI runs on Node.js 24 actions.** `actions/checkout` v7, `actions/setup-node` v7, `actions/upload-pages-artifact` v5, `actions/deploy-pages` v5 and `golangci/golangci-lint-action` v9 replace the versions that ran on Node.js 20, which GitHub marks deprecated in every run.
+
 ## [0.22.0] - 2026-11-30
 
 ### Security

@@ -199,6 +199,10 @@ func bindForm(c *Ctx, v reflect.Value, info *inputInfo) (cleanup func(), errs []
 			}
 			sl := reflect.MakeSlice(fv.Type(), len(vals), len(vals))
 			for j, raw := range vals {
+				if badText(raw) {
+					cleanup()
+					return nil, nil, BadRequest(fmt.Sprintf("invalid value for form field '%s': %s", name, badTextMsg))
+				}
 				if e := setField(sl.Index(j), raw); e != nil {
 					cleanup()
 					return nil, nil, BadRequest(fmt.Sprintf("invalid value for form field '%s'", name))
@@ -209,6 +213,10 @@ func bindForm(c *Ctx, v reflect.Value, info *inputInfo) (cleanup func(), errs []
 		}
 		if vals[0] == "" {
 			continue
+		}
+		if badText(vals[0]) {
+			cleanup()
+			return nil, nil, BadRequest(fmt.Sprintf("invalid value for form field '%s': %s", name, badTextMsg))
 		}
 		if e := setField(fv, vals[0]); e != nil {
 			cleanup()
