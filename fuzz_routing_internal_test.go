@@ -91,9 +91,10 @@ func FuzzRouting(f *testing.F) {
 		if got.Code == 204 && req.Method == "OPTIONS" && want.Code == 405 {
 			return // a plain OPTIONS on a known path: documented 204
 		}
-		if got.Code == 404 && want.Code == 301 {
-			// The mux cleans the path with a redirect even when the clean
-			// path has no route; the app answers 404 at once. Same outcome.
+		if got.Code == 404 && (want.Code == 301 || want.Code == 307) {
+			// The mux cleans the path with a redirect (301, or 307 for a
+			// method other than GET and HEAD) even when the clean path has
+			// no route; the app answers 404 at once. Same outcome.
 			loc, _, _ := strings.Cut(want.Header().Get("Location"), "?") // routing looks at the path only
 			if r3, err := http.NewRequest(req.Method, loc, nil); err == nil {
 				r3.RequestURI = loc
