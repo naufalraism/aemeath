@@ -14,6 +14,16 @@ All notable changes to this project are documented here.
   | `GroupPOST`, `GroupPUT`, `GroupPATCH`, `GroupDELETE` | `POST`, `PUT`, `PATCH`, `DELETE` with the group |
   | `GroupRoute(g, method, path, fn)` | `Route(g, method, path, fn)` |
   | `RegisterGroup(g, e, fn)` | `Register(g, e, fn)` |
+- **`FileLoggerPlugin` and `NewFileLogger` are removed** (deprecated since v0.6.0). `SlogLogger` logs the same and more (request ID, panics, log levels, JSON); point it at the file and close the file at shutdown:
+
+  ```go
+  f, err := os.OpenFile("access.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+  if err != nil {
+      log.Fatal(err)
+  }
+  app.Use(aemeath.SlogLogger(slog.New(slog.NewJSONHandler(f, nil))))
+  app.OnShutdown(func(context.Context) error { return f.Close() })
+  ```
 
 ## [0.23.0] - 2026-11-30
 

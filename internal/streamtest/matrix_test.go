@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -55,15 +56,17 @@ var (
 	}
 )
 
+// fileLogger installs the access-log-to-a-file recipe that replaced the
+// removed FileLoggerPlugin: SlogLogger writing JSON to a file that the
+// shutdown hook closes.
 func fileLogger(t *testing.T, app *aemeath.App) {
-	p, err := aemeath.NewFileLogger(filepath.Join(t.TempDir(), "app.log")) //nolint:staticcheck // deprecated, still tested until v1.0 removes it
+	f, err := os.OpenFile(filepath.Join(t.TempDir(), "app.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = p.Close() })
-	if err := app.RegisterPlugin(p); err != nil {
-		t.Fatal(err)
-	}
+	t.Cleanup(func() { _ = f.Close() })
+	app.Use(aemeath.SlogLogger(slog.New(slog.NewJSONHandler(f, nil))))
+	app.OnShutdown(func(context.Context) error { return f.Close() })
 }
 
 func stacks() map[string]setup {
@@ -88,10 +91,10 @@ func stacks() map[string]setup {
 		"session+csrf":    use(sessionMW, csrfMW),
 		"metrics":         use(metricsMW),
 		"tracing":         use(tracingMW),
-		"FileLogger":      fileLogger,
+		"log file":        fileLogger,
 		"all":             use(all...),
 		"all reversed":    use(reversed...),
-		"all + FileLogger": func(t *testing.T, app *aemeath.App) {
+		"all + log file": func(t *testing.T, app *aemeath.App) {
 			fileLogger(t, app)
 			use(all...)(t, app)
 		},

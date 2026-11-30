@@ -18,8 +18,6 @@ aemeath: field Endpoint.Path string
 aemeath: field FieldError.Field string
 aemeath: field FieldError.Message string
 aemeath: field FieldError.Rule string
-aemeath: field FileLoggerPlugin.File *os.File
-aemeath: field FileLoggerPlugin.Logger *log.Logger
 aemeath: field HTTPError.Code int
 aemeath: field HTTPError.Errors []FieldError
 aemeath: field HTTPError.Message string
@@ -49,7 +47,6 @@ aemeath: func New() *App
 aemeath: func NewClient(baseURL string, opts ...ClientOption) *Client
 aemeath: func NewEndpoint[In, Out any](method, path string) Endpoint[In, Out]
 aemeath: func NewError(code int, msg string) *HTTPError
-aemeath: func NewFileLogger(path string) (*FileLoggerPlugin, error)
 aemeath: func NotFound(msg string) *HTTPError
 aemeath: func OperationID(id string) RouteOption
 aemeath: func PATCH[In, Out any](r Router, path string, fn func(*Ctx, In) (Out, error), o ...RouteOption) Endpoint[In, Out]
@@ -132,8 +129,6 @@ aemeath: method (*Ctx) SetCookie(ck *http.Cookie)
 aemeath: method (*Ctx) Stopping() <-chan struct{}
 aemeath: method (*Ctx) Text(code int, s string) error
 aemeath: method (*Ctx) Value(key string) any
-aemeath: method (*FileLoggerPlugin) Apply(app *App) error
-aemeath: method (*FileLoggerPlugin) Close() error
 aemeath: method (*Group) EnableClient()
 aemeath: method (*Group) EnableDocs(info Info)
 aemeath: method (*Group) Group(prefix string, mws ...Middleware) *Group
@@ -152,7 +147,6 @@ aemeath: type ClientOption func(*Client)
 aemeath: type Ctx struct
 aemeath: type Endpoint struct
 aemeath: type FieldError struct
-aemeath: type FileLoggerPlugin struct
 aemeath: type Group struct
 aemeath: type HTTPError struct
 aemeath: type Handled struct
