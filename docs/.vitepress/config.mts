@@ -45,6 +45,7 @@ export default defineConfig({
           { text: 'Creating a project', link: '/cli/new' },
           { text: 'Generating code', link: '/cli/generate' },
           { text: 'Development server & TypeScript', link: '/cli/dev' },
+          { text: 'Checking a project', link: '/cli/inspect' },
           { text: 'Upgrading the framework', link: '/cli/upgrade' }
         ]
       }

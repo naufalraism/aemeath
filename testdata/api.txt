@@ -2,6 +2,7 @@ aemeath: const DefaultMaxHeaderBytes
 aemeath: const DefaultRateLimitMaxClients
 aemeath: const DefaultSSEWriteTimeout
 aemeath: const DefaultShutdownTimeout
+aemeath: const EnvOpenAPIOut
 aemeath: const EnvTypeScriptOut
 aemeath: const HeaderRequestID
 aemeath: const StatusClientClosedRequest

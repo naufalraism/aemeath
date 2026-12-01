@@ -2,6 +2,7 @@ package aemeath
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -29,6 +30,7 @@ type App struct {
 	mws        []Middleware
 	specs      []routeSpec
 	errHandler func(*Ctx, error)
+	docsInfo   Info // set by EnableDocs; used for the document written for EnvOpenAPIOut
 
 	depsMu sync.RWMutex
 	deps   map[reflect.Type]any
@@ -420,6 +422,13 @@ const EnvTypeScriptOut = "AEMEATH_TS_OUT"
 // that work; the database plugin already does (see package db).
 func GeneratingTypeScript() bool { return os.Getenv(EnvTypeScriptOut) != "" }
 
+// EnvOpenAPIOut is the environment variable the Aemeath CLI sets, next to
+// EnvTypeScriptOut, to ask for the OpenAPI document as well: Listen then
+// also writes it, as JSON, to the file the variable names. "aemeath dev"
+// compares it between builds to say what changed, and "aemeath routes"
+// lists it. Without EnvTypeScriptOut it does nothing.
+const EnvOpenAPIOut = "AEMEATH_OPENAPI_OUT"
+
 func (a *App) run(srv *http.Server, start func() error) error {
 	// "aemeath ts" and "aemeath dev --ts-out" run the program with this
 	// variable set: write client.ts, schemas.ts and hooks.ts, then exit without
@@ -429,6 +438,15 @@ func (a *App) run(srv *http.Server, start func() error) error {
 		dir := os.Getenv(EnvTypeScriptOut)
 		if err := a.WriteTypeScript(dir); err != nil {
 			return fmt.Errorf("aemeath: writing TypeScript to %s: %w", dir, err)
+		}
+		if path := os.Getenv(EnvOpenAPIOut); path != "" {
+			doc, err := json.MarshalIndent(a.OpenAPI(a.docsInfo), "", "  ")
+			if err == nil {
+				err = writeFileIfChanged(path, append(doc, '\n'))
+			}
+			if err != nil {
+				return fmt.Errorf("aemeath: writing the OpenAPI document to %s: %w", path, err)
+			}
 		}
 		a.Logger().Info("aemeath: "+EnvTypeScriptOut+" is set: wrote the TypeScript files and exited without starting the server", "dir", dir)
 		return nil
