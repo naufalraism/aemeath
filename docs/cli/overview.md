@@ -11,7 +11,7 @@ development server that rebuilds on every change.
 
 ```bash
 go install github.com/naufalraism/aemeath-cli/cmd/aemeath@latest
-aemeath --version
+aemeath version
 ```
 
 This installs a command named `aemeath`. Make sure `$(go env GOPATH)/bin`
@@ -27,6 +27,11 @@ macOS or Linux from the
 | `aemeath generate <kind> <Name>` | CRUD handlers with tests, jobs, models, middleware, tests, Docker files | [Generating code](./generate.md) |
 | `aemeath dev` | runs the server and rebuilds it when a Go file changes | [Development server & TypeScript](./dev.md) |
 | `aemeath ts` | writes `client.ts`, `schemas.ts` and `hooks.ts` for the frontend | [Development server & TypeScript](./dev.md) |
+| `aemeath routes` | lists the API's routes: method, path, login, summary | [Checking a project](./inspect.md) |
+| `aemeath doctor` | checks the project and says how to fix each problem | [Checking a project](./inspect.md) |
+| `aemeath info` | the versions of the CLI, Go, the framework and the project | [Checking a project](./inspect.md) |
+| `aemeath upgrade` | shows newer versions and what changed; `--apply` upgrades the framework | [Upgrading the framework](./upgrade.md) |
+| `aemeath version` | the CLI version (also `--version` and `-v`) | below |
 | `aemeath completion <shell>` | tab completion for bash, zsh, fish or PowerShell | below |
 
 A five-minute start:
