@@ -1,8 +1,10 @@
 package aemeath_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -218,6 +220,47 @@ func TestListenWritesTypeScriptAndExitsWhenAskedByTheCLI(t *testing.T) {
 	for _, name := range []string{"client.ts", "schemas.ts", "hooks.ts"} {
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 			t.Errorf("%s was not written: %v", name, err)
+		}
+	}
+}
+
+// With AEMEATH_OPENAPI_OUT as well, Listen also writes the OpenAPI document
+// (what "aemeath dev" compares between builds), with the EnableDocs title;
+// without it, no such file appears next to the TypeScript.
+func TestListenWritesTheOpenAPIDocumentWhenAskedByTheCLI(t *testing.T) {
+	for _, withOpenAPI := range []bool{true, false} {
+		dir := t.TempDir()
+		doc := filepath.Join(t.TempDir(), "openapi.json")
+		t.Setenv(aemeath.EnvTypeScriptOut, dir)
+		if withOpenAPI {
+			t.Setenv(aemeath.EnvOpenAPIOut, doc)
+		} else {
+			t.Setenv(aemeath.EnvOpenAPIOut, "")
+		}
+		app := zodApp()
+		app.EnableDocs(aemeath.Info{Title: "Shop API", Version: "2.0.0"})
+		if err := app.Listen("127.0.0.1:0"); err != nil {
+			t.Fatalf("Listen returned %v", err)
+		}
+		b, err := os.ReadFile(doc)
+		if !withOpenAPI {
+			if err == nil {
+				t.Error("the OpenAPI document was written without AEMEATH_OPENAPI_OUT")
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(b, &got); err != nil {
+			t.Fatal(err)
+		}
+		want, _ := json.Marshal(app.OpenAPI(aemeath.Info{Title: "Shop API", Version: "2.0.0"}))
+		var wantDoc map[string]any
+		_ = json.Unmarshal(want, &wantDoc)
+		if !reflect.DeepEqual(got, wantDoc) {
+			t.Errorf("the written document differs from app.OpenAPI:\n%.400s", b)
 		}
 	}
 }

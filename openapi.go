@@ -124,6 +124,7 @@ func (g *Group) EnableDocs(info Info) {
 }
 
 func (a *App) enableDocs(handle func(method, path string, h HandlerFunc), info Info) {
+	a.docsInfo = info // also the title of the document written for the CLI (EnvOpenAPIOut)
 	handle("GET", "/openapi.json", func(c *Ctx) error {
 		return c.JSON(200, a.OpenAPI(info))
 	})
