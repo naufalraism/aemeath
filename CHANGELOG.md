@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-01
+
 ### Added
 
 - **`AEMEATH_OPENAPI_OUT`: the OpenAPI document for the CLI.** When the CLI runs the program to write its TypeScript (`AEMEATH_TS_OUT`), it can also set `AEMEATH_OPENAPI_OUT` to a file path (`aemeath.EnvOpenAPIOut`); `Listen` then writes `app.OpenAPI` there as JSON, with the title given to `EnableDocs`. Aemeath CLI v0.8.0 uses it for the change summary of `aemeath dev` and for `aemeath routes`. Without the variable nothing changes, and `AEMEATH_TS_OUT=web/src/api go run .` still writes only the three TypeScript files.
