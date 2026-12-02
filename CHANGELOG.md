@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **MySQL 8.0+ / MariaDB 10.11+.** The MySQL driver (`go-sql-driver/mysql`) is now v1.11.0, which supports MySQL 8.0 and MariaDB 10.11 and later; MySQL 5.7 is no longer supported by the driver. Nothing changes in Aemeath's own API.
+- go-redis is now v9.24.1 (used by `cache`), in which a Redis server or proxy can no longer make the client allocate a large amount of memory up front by announcing a large reply. miniredis (tests only) is v2.41.0.
+
 ## [0.25.0] - 2026-12-01
 
 ### Added
