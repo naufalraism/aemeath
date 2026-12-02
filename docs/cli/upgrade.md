@@ -3,9 +3,9 @@
 The CLI and the framework are released separately. Each CLI release
 knows two framework versions:
 
-| | CLI v0.8.0 | What it decides |
+| | CLI v0.8.1 | What it decides |
 | :--- | :--- | :--- |
-| Written by `aemeath new` | v0.25.0 | the version a new project starts on |
+| Written by `aemeath new` | v0.25.1 | the version a new project starts on |
 | Oldest accepted by `aemeath generate` | v0.19.0 | older projects get the `go get` command instead of code that would not compile |
 
 ## Upgrade a project
@@ -21,15 +21,18 @@ and CLI (as `go get` does, so `GOPROXY` applies) and shows the
 releases between your version and the one `--apply` would install:
 
 ```text
-Framework  v0.22.0 in this project; newest v0.25.0; this CLI is tested with v0.25.0
-CLI        v0.8.0; newest v0.8.0
+Framework  v0.22.0 in this project; newest v0.25.1; this CLI is tested with v0.25.1
+CLI        v0.8.1; newest v0.8.1
 
-Read before upgrading from v0.22.0 to v0.25.0 (from the framework's CHANGELOG):
+Read before upgrading from v0.22.0 to v0.25.1 (from the framework's CHANGELOG):
 
 ## v0.24.0: Breaking changes
 - **The `GroupGET` family is removed** ...
 
-Run 'aemeath upgrade --apply' to upgrade the framework to v0.25.0.
+## v0.23.0: Security
+- **Made-up HTTP methods no longer name tracing spans.** ...
+
+Run 'aemeath upgrade --apply' to upgrade the framework to v0.25.1.
 ```
 
 `--apply` installs the version the CLI is tested with (`--to vX.Y.Z` for
