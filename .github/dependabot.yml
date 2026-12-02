@@ -1,11 +1,19 @@
-# To get started with Dependabot version updates, you'll need to specify which
-# package ecosystems to update and where the package manifests are located.
-# Please see the documentation for all configuration options:
-# https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+# Dependabot opens one pull request a week with every Go module update
+# (group "go-modules") instead of one pull request per module.
+#
+# benchmarks/ is a separate module that uses this one through a replace.
+# Dependabot does not update it when a module both share changes (often
+# golang.org/x/sys), so the "Benchmarks module" check then fails on
+# go mod tidy -diff: run `cd benchmarks && go mod tidy` and commit the
+# result to the Dependabot branch (see CONTRIBUTING.md).
 
 version: 2
 updates:
-  - package-ecosystem: "gomod" # Use "gomod" for Go modules
-    directory: "/" # Location of package manifests
+  - package-ecosystem: "gomod"
+    directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      go-modules:
+        patterns:
+          - "*"

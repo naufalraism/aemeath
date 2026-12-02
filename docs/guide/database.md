@@ -8,6 +8,8 @@
 | PostgreSQL | `aemeath/db/postgres` | `postgres.Open(dsn, db.WithModels(&User{}))` |
 | MySQL / MariaDB | `aemeath/db/mysql` | `mysql.Open(dsn, db.WithModels(&User{}))` |
 
+MySQL needs version 8.0 or later and MariaDB 10.11 or later: those are the oldest the MySQL driver ([go-sql-driver/mysql](https://github.com/go-sql-driver/mysql) v1.11) supports. CI tests against MySQL 8.
+
 `sqlite.Open(":memory:")` gives a database that lives in memory, handy in tests. It uses one connection, kept open until `Close`, because SQLite gives each connection to memory a separate, empty database.
 
 ```go

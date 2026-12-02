@@ -18,6 +18,7 @@ You need the Go version in `go.mod`. To check the generated TypeScript you also 
 - Every behavior change comes with a test. A bug fix comes with a test that fails without the fix.
 - Run `gofmt -l .` (it must print nothing), `go vet ./...`, `go test -race ./...` and [golangci-lint](https://golangci-lint.run) (`golangci-lint run`). CI also runs `govulncheck ./...`, fuzzing, the PostgreSQL and MySQL tests, and the tests of the load tool (`cd benchmarks && go test ./load`).
 - Add an entry under **Unreleased** in `CHANGELOG.md`, and mark breaking changes clearly.
+- `benchmarks/` is a separate module that uses this one through a `replace`. When a dependency update changes a module both share (often `golang.org/x/sys`), the **Benchmarks module** check fails on `go mod tidy -diff`: run `cd benchmarks && go mod tidy` and commit the result to the same branch (Dependabot's too).
 - Keep comments, messages and docs in English.
 - Misusing the API (an invalid `validate` rule, a `required` scalar without a pointer) should `panic` at startup with a clear message, never fail silently at runtime.
 
