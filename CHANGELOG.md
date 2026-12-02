@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.25.1] - 2026-12-02
+
 ### Changed
 
 - **MySQL 8.0+ / MariaDB 10.11+.** The MySQL driver (`go-sql-driver/mysql`) is now v1.11.0, which supports MySQL 8.0 and MariaDB 10.11 and later; MySQL 5.7 is no longer supported by the driver. Nothing changes in Aemeath's own API.
