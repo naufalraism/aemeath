@@ -252,12 +252,12 @@ func TestMiddlewareTable(t *testing.T) {
 			t.Errorf("%d Retry-After %q", r.Code, r.Header().Get("Retry-After"))
 		}
 	})
-	t.Run("SecurityHeaders(): X-Frame-Options, X-Content-Type-Options, Referrer-Policy, HSTS (only over TLS)", func(t *testing.T) {
+	t.Run("SecurityHeaders(): X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Cross-Origin-Resource-Policy, HSTS (only over TLS)", func(t *testing.T) {
 		a := aemeath.New()
 		a.Use(aemeath.SecurityHeaders())
 		aemeath.GET(a, "/", ok)
 		h := do(a, "GET", "/", "").Header()
-		for _, k := range []string{"X-Frame-Options", "X-Content-Type-Options", "Referrer-Policy"} {
+		for _, k := range []string{"X-Frame-Options", "X-Content-Type-Options", "Referrer-Policy", "Cross-Origin-Resource-Policy"} {
 			if h.Get(k) == "" {
 				t.Errorf("%s missing", k)
 			}

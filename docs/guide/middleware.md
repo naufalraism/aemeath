@@ -25,7 +25,7 @@ setting up the app, never while the server is running.
 
 | Middleware | What it does |
 | :--- | :--- |
-| `SecurityHeaders()` | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and HSTS over TLS |
+| `SecurityHeaders()` | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin` (a route that serves files for other sites sets `cross-origin` itself), and HSTS over TLS |
 | `RequestID()` | reads a safe `X-Request-Id` (`aemeath.HeaderRequestID`) or makes one, echoes it in the response and adds it to the logs |
 | `Logger()` / `SlogLogger(l)` | one structured log record per request (see [What Aemeath logs](./observability.md#what-aemeath-logs)) |
 | `Recover()` | turns a panic into a `500` and logs the stack |

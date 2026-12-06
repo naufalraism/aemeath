@@ -19,6 +19,20 @@ jobs:
   zap:
     name: ZAP API scan of examples/basic
     runs-on: ubuntu-latest
+    # The example also has a Redis cache route and a send-email route. Without
+    # these two they only answer 500 and 502, and ZAP never attacks the code
+    # behind them.
+    services:
+      redis:
+        image: redis:7
+        ports: [ "6379:6379" ]
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-retries 30
+      mailpit: # an SMTP server that keeps every message and sends none
+        image: axllent/mailpit
+        ports: [ "1025:1025" ]
+        env:
+          MP_SMTP_AUTH_ACCEPT_ANY: 1
+          MP_SMTP_AUTH_ALLOW_INSECURE: 1
     steps:
     - uses: actions/checkout@v7
 
@@ -32,11 +46,13 @@ jobs:
         cd "$(mktemp -d)"   # the app writes aemeath.db in its working directory
         PORT=3000 APP_ENV=development /tmp/basic > /tmp/basic.log 2>&1 &
         for i in $(seq 1 60); do
-          curl -fsS http://127.0.0.1:3000/openapi.json > /dev/null && exit 0
+          curl -fsS http://127.0.0.1:3000/openapi.json > /dev/null 2>&1 && break
           sleep 1
         done
-        cat /tmp/basic.log
-        exit 1
+        # Redis and SMTP must work, or the scan would only see their errors.
+        for p in /openapi.json /cache-test /send-email; do
+          curl -fsS -o /dev/null "http://127.0.0.1:3000$p" || { echo "$p failed"; cat /tmp/basic.log; exit 1; }
+        done
 
     - name: Scan every endpoint of /openapi.json
       run: |

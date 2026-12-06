@@ -24,6 +24,12 @@ func SecurityHeaders() Middleware {
 			// Do not leak URLs to other origins.
 			h.Set("Referrer-Policy", "no-referrer")
 
+			// Other sites may not load responses with <img>, <script> and
+			// the like (a defence against Spectre-style side channels).
+			// Requests made with CORS are not affected. A route that serves
+			// files meant for other sites sets "cross-origin" itself.
+			h.Set("Cross-Origin-Resource-Policy", "same-origin")
+
 			// Only send HSTS over a real TLS connection.
 			if c.R.TLS != nil {
 				h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
