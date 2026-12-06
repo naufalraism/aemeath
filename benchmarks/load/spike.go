@@ -3,14 +3,18 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -48,6 +52,60 @@ type spikeResult struct {
 	GoroutinesBefore uint64
 	GoroutinesAfter  uint64
 	SysMiB           float64
+	Errors           []errorCount // by kind, most frequent first
+}
+
+type errorCount struct {
+	Kind  string
+	Count int64
+}
+
+// errorKind names why one request failed, in a form that is the same for
+// every request that failed the same way: the operation (dial, read, write)
+// with the operating system's error and its number, a timeout, a connection
+// closed by the server, or an unexpected status. The port and URL are left
+// out, so equal failures add up.
+func errorKind(err error, status, want int) string {
+	if err == nil {
+		if status != want {
+			return fmt.Sprintf("HTTP %d", status)
+		}
+		return ""
+	}
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
+	var ne net.Error
+	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
+		return "timeout"
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return "connection closed by the server (EOF)"
+	}
+	var op *net.OpError
+	var errno syscall.Errno
+	if errors.As(err, &op) && errors.As(err, &errno) {
+		return fmt.Sprintf("%s: %s (errno %d)", op.Op, errno.Error(), uint(errno))
+	}
+	if op != nil {
+		return op.Op + ": " + op.Err.Error()
+	}
+	return err.Error()
+}
+
+func countKinds(kinds map[string]int64) []errorCount {
+	var out []errorCount
+	for k, n := range kinds {
+		out = append(out, errorCount{k, n})
+	}
+	sort.Slice(out, func(a, b int) bool {
+		if out[a].Count != out[b].Count {
+			return out[a].Count > out[b].Count
+		}
+		return out[a].Kind < out[b].Kind
+	})
+	return out
 }
 
 // summarize reads the per-second record of one run: before seconds of steady
@@ -132,14 +190,17 @@ func runSpike(args []string) {
 			panic(err)
 		}
 		_, _, gBefore := memOf(base)
-		secs := spike(base, c)
+		secs, kinds := spike(base, c)
 		time.Sleep(2 * time.Second) // let idle connections close before counting goroutines
 		sys, _, gAfter := memOf(base)
 		stop()
 		r := spikeResult{Server: s.name, Summary: summarize(secs, int(c.Before/time.Second), int(c.During/time.Second)),
-			GoroutinesBefore: gBefore, GoroutinesAfter: gAfter, SysMiB: sys}
+			GoroutinesBefore: gBefore, GoroutinesAfter: gAfter, SysMiB: sys, Errors: countKinds(kinds)}
 		fmt.Printf("  %-8s steady p99 %-9v spike p99 %-9v spike errors %d, recovered %v\n",
 			r.Server, r.Summary.BaseP99, r.Summary.PeakP99, r.Summary.PeakErrors, recoveryText(r.Summary, c.After))
+		for _, e := range r.Errors {
+			fmt.Printf("           %6d × %s\n", e.Count, e.Kind)
+		}
 		results = append(results, r)
 	}
 	out := spikeReport(results, c)
@@ -150,8 +211,8 @@ func runSpike(args []string) {
 }
 
 // spike runs the three phases against one server and returns what happened
-// in each second.
-func spike(base string, c spikeConfig) []second {
+// in each second, and how many requests failed in each way.
+func spike(base string, c spikeConfig) ([]second, map[string]int64) {
 	tr := &http.Transport{MaxIdleConns: c.Peak * 2, MaxIdleConnsPerHost: c.Peak * 2, DisableCompression: true}
 	client := &http.Client{Transport: tr, Timeout: 10 * time.Second}
 	defer tr.CloseIdleConnections()
@@ -162,9 +223,10 @@ func spike(base string, c spikeConfig) []second {
 	}
 
 	type sample struct {
-		at  int // second since the start
-		lat time.Duration
-		ok  bool
+		at   int // second since the start
+		lat  time.Duration
+		ok   bool
+		kind string // why it failed; empty when ok
 	}
 	total := c.Before + c.During + c.After
 	start := time.Now()
@@ -184,7 +246,12 @@ func spike(base string, c spikeConfig) []second {
 			}
 			t0 := time.Now()
 			resp, err := client.Do(req)
-			ok := err == nil && resp.StatusCode == want
+			status := 0
+			if err == nil {
+				status = resp.StatusCode
+			}
+			kind := errorKind(err, status, want)
+			ok := kind == ""
 			if err == nil {
 				_, _ = io.Copy(io.Discard, resp.Body)
 				_ = resp.Body.Close()
@@ -192,7 +259,7 @@ func spike(base string, c spikeConfig) []second {
 			if ctx.Err() != nil {
 				break // stopped by the test, not a failure of the server
 			}
-			mine = append(mine, sample{at: int(t0.Sub(start) / time.Second), lat: time.Since(t0), ok: ok})
+			mine = append(mine, sample{at: int(t0.Sub(start) / time.Second), lat: time.Since(t0), ok: ok, kind: kind})
 		}
 		mu.Lock()
 		all = append(all, mine...)
@@ -218,12 +285,14 @@ func spike(base string, c spikeConfig) []second {
 	n := int(total / time.Second)
 	secs := make([]second, n)
 	lats := make([][]time.Duration, n)
+	kinds := map[string]int64{}
 	for _, s := range all {
 		if s.at < 0 || s.at >= n {
 			continue
 		}
 		if !s.ok {
 			secs[s.at].Errors++
+			kinds[s.kind]++
 			continue
 		}
 		secs[s.at].OK++
@@ -236,7 +305,7 @@ func spike(base string, c spikeConfig) []second {
 		sort.Slice(l, func(a, b int) bool { return l[a] < l[b] })
 		secs[i].P99 = l[int(0.99*float64(len(l)-1))].Round(time.Microsecond)
 	}
-	return secs
+	return secs, kinds
 }
 
 func recoveryText(s spikeSummary, after time.Duration) string {
@@ -255,6 +324,17 @@ func spikeReport(rs []spikeResult, c spikeConfig) string {
 		s := r.Summary
 		fmt.Fprintf(&b, "| %s | %.0f | %v | %.0f | %v | %d | %d | %s | %d → %d | %.1f MiB |\n",
 			r.Server, s.BaseRPS, s.BaseP99, s.PeakRPS, s.PeakP99, s.PeakErrors, s.AllErrors, recoveryText(s, c.After), r.GoroutinesBefore, r.GoroutinesAfter, r.SysMiB)
+	}
+	b.WriteString("\n## Errors by kind\n\n")
+	for _, r := range rs {
+		if len(r.Errors) == 0 {
+			fmt.Fprintf(&b, "- %s: none\n", r.Server)
+			continue
+		}
+		fmt.Fprintf(&b, "- %s:\n", r.Server)
+		for _, e := range r.Errors {
+			fmt.Fprintf(&b, "  - %d × %s\n", e.Count, e.Kind)
+		}
 	}
 	return b.String()
 }
