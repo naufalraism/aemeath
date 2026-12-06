@@ -35,7 +35,7 @@ aemeath.POST(app, "/api/signup", func(c *aemeath.Ctx, in credentials) (meOut, er
 Send a 2-character name and you get **422** with a per-field error list, without writing any checking code:
 
 ```json
-{"error":"validation failed","errors":[{"field":"name","rule":"min","message":"must be at least 3 characters"}]}
+{"error":"validation failed","errors":[{"field":"name","rule":"min","param":"3","message":"must be at least 3 characters"}]}
 ```
 
 ## 3. Sessions

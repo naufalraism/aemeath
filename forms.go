@@ -233,7 +233,7 @@ func checkFiles(name string, f reflect.StructField, files []*multipart.FileHeade
 	}
 	for _, fh := range files {
 		if max >= 0 && fh.Size > max {
-			errs = append(errs, FieldError{Field: name, Rule: "maxsize", Message: fmt.Sprintf("file %q is larger than %s", safeName(fh.Filename), f.Tag.Get("maxsize"))})
+			errs = append(errs, FieldError{Field: name, Rule: "maxsize", Param: f.Tag.Get("maxsize"), Message: fmt.Sprintf("file %q is larger than %s", safeName(fh.Filename), f.Tag.Get("maxsize"))})
 			continue
 		}
 		if len(accept) == 0 {
@@ -241,7 +241,7 @@ func checkFiles(name string, f reflect.StructField, files []*multipart.FileHeade
 		}
 		got, e := sniff(fh)
 		if e != nil || !acceptsType(accept, got) {
-			errs = append(errs, FieldError{Field: name, Rule: "accept", Message: fmt.Sprintf("file %q has type %s; accepted: %s", safeName(fh.Filename), got, strings.Join(accept, ", "))})
+			errs = append(errs, FieldError{Field: name, Rule: "accept", Param: strings.Join(accept, ","), Message: fmt.Sprintf("file %q has type %s; accepted: %s", safeName(fh.Filename), got, strings.Join(accept, ", "))})
 		}
 	}
 	return errs

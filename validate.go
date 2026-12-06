@@ -17,8 +17,13 @@ import (
 
 // FieldError describes one validation failure.
 type FieldError struct {
-	Field   string `json:"field"`
-	Rule    string `json:"rule"`
+	Field string `json:"field"`
+	Rule  string `json:"rule"`
+	// Param is the rule's value as written in the tag: "50" for max=50,
+	// "a b c" for oneof=a b c, "1MB" for maxsize:"1MB". It is empty, and
+	// left out of the JSON, for a rule without one (required, email, ...).
+	// A frontend uses it to write its own message in its own language.
+	Param   string `json:"param,omitempty"`
 	Message string `json:"message"`
 }
 
@@ -668,7 +673,7 @@ func (p *typePlan) validate(v reflect.Value, prefix string, sent any, errs *[]Fi
 			if target := deref(fv); target.IsValid() {
 				for _, r := range fp.rules {
 					if msg := r.check(target); msg != "" {
-						*errs = append(*errs, FieldError{Field: path, Rule: r.name, Message: msg})
+						*errs = append(*errs, FieldError{Field: path, Rule: r.name, Param: r.arg, Message: msg})
 					}
 				}
 			}

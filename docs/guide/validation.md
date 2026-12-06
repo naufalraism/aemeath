@@ -29,13 +29,19 @@ Every failure is reported at once, with status `422`, up to 100 per request:
 {
   "error": "validation failed",
   "errors": [
-    { "field": "age", "rule": "gte", "message": "must be at least 18" },
+    { "field": "age", "rule": "gte", "param": "18", "message": "must be at least 18" },
     { "field": "address.city", "rule": "required", "message": "is required" }
   ]
 }
 ```
 
 Nested fields are named `address.city`, `items[1].qty` or `extra[home].city`.
+
+`param` is the rule's value as written in the tag: `"18"` for `gte=18`, `"a b c"` for `oneof=a b c`, the expression for `pattern=`, and for file fields the `maxsize` or `accept` value. A rule without a value (`required`, `email`, ...) has no `param`. The `message` is in English; a frontend that shows its own language builds the text from `rule` and `param`, so the number is still written only once, in the Go tag:
+
+```ts
+const text = e.rule === "max" ? `Maksimal ${e.param} karakter` : e.message;
+```
 
 Before validation, a request that cannot be read is answered `400`: malformed JSON, a parameter that does not fit its type, and any string (path, query, header, cookie, form field or JSON) that contains a NUL character or invalid UTF-8. Neither is ever meaningful text, and databases refuse both, so they would otherwise end as a `500`. A `[]byte` field (base64 in JSON) may hold any byte.
 

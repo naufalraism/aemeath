@@ -87,6 +87,7 @@ func (a *App) OpenAPI(info Info) map[string]any {
 		"properties": map[string]any{
 			"field":   map[string]any{"type": "string", "description": "Name of the invalid field, e.g. address.city or items[0].name"},
 			"rule":    map[string]any{"type": "string", "description": "The validation rule that failed"},
+			"param":   map[string]any{"type": "string", "description": "The rule's value, e.g. 50 for max=50; absent for rules without one"},
 			"message": map[string]any{"type": "string"},
 		},
 		"required": []string{"field", "rule", "message"},

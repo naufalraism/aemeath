@@ -56,6 +56,10 @@
           "message": {
             "type": "string"
           },
+          "param": {
+            "description": "The rule's value, e.g. 50 for max=50; absent for rules without one",
+            "type": "string"
+          },
           "rule": {
             "description": "The validation rule that failed",
             "type": "string"
