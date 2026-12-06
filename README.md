@@ -80,6 +80,7 @@ Both include the cost of building the test request. To tell `{"website": ""}` fr
 go test -run '^$' -bench . -benchmem .      # Aemeath alone
 cd benchmarks && go test -bench . -benchmem -count 5 -benchtime 2s   # comparison with Gin and Fiber
 cd benchmarks && go run ./load all                                    # load test over TCP: net/http, Aemeath, Gin
+cd benchmarks && go run ./load spike                                  # spike: 50 → 1600 → 50 connections, errors and recovery time
 ```
 
 Fiber is intentionally not listed because its `app.Test` helper goes through an in-memory connection and is not comparable to calling `ServeHTTP` directly.

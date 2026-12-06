@@ -6,6 +6,7 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **`benchmarks/load spike`: a spike test.** 50 connections, then 1,600 at once for 10 seconds, then 50 again, for `net/http`, Aemeath and Gin, each on a server process of its own. It reports errors during the spike, the worst p99, how long until every second is back to normal (no errors, p99 within 1.5× the steady one), and the goroutines before and after, which must be equal. Only targets its own servers on 127.0.0.1.
 - **`param` in validation errors.** Every entry of a `422` now carries the rule's value as written in the tag: `{"field":"name","rule":"max","param":"50","message":"must be at most 50 characters"}`. It is `"a b c"` for `oneof`, the expression for `pattern`, and the `maxsize` or `accept` value for file fields; a rule without a value (`required`, `email`, ...) has none and the key is left out. `FieldError.Param` in Go, `param?: string` in the generated TypeScript, and the `FieldError` schema in OpenAPI. A frontend can now write its own messages in its own language without repeating the number.
 
 ## [0.25.1] - 2026-12-02
