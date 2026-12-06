@@ -43,7 +43,7 @@ It starts with the facts of `aemeath info`, then checks, and for each
 problem says what to do:
 
 ```text
-✅ framework v0.25.1, the version this CLI is tested with
+✅ framework v0.26.0, the version this CLI is tested with
 ⚠️  .env lacks DATABASE_URL from .env.example
    👉 add them to .env (the app may use their defaults)
 ❌ .env is not in .gitignore: its secrets would be committed
@@ -74,11 +74,11 @@ aemeath info
 ```
 
 ```text
-Aemeath CLI    v0.8.1
-  tested with  framework v0.25.1 (accepts v0.19.0 and later)
+Aemeath CLI    v0.9.0
+  tested with  framework v0.26.0 (accepts v0.19.0 and later)
 Go             go1.27.4 windows/amd64
 Project        shop
-  framework    v0.25.1
+  framework    v0.26.0
   template     fullstack (sqlite), guessed from the files
   TypeScript   web/src/api (client.ts, schemas.ts, hooks.ts)
 Node / npm     v22.11.0 / 10.9.0

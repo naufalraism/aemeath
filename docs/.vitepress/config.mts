@@ -35,7 +35,8 @@ export default defineConfig({
           { text: 'Testing', link: '/guide/testing' },
           { text: 'Deploy & production', link: '/guide/deploy' },
           { text: 'Protecting against DDoS', link: '/guide/ddos' },
-          { text: 'Comparison', link: '/guide/comparison' }
+          { text: 'Comparison', link: '/guide/comparison' },
+          { text: 'Compatibility promise', link: '/guide/compatibility' }
         ]
       },
       {
