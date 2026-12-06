@@ -1,0 +1,79 @@
+# OWASP ZAP, a third-party scanner, attacks the example app (examples/basic)
+# through every endpoint of its own OpenAPI document. It only ever targets the
+# app this job starts on the runner itself.
+#
+# Every Monday, and by hand from the Actions tab. The job fails on any alert of
+# high risk; every alert is listed in the job summary, and the full report is
+# kept as an artifact.
+name: ZAP
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zap:
+    name: ZAP API scan of examples/basic
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: actions/setup-go@v6
+      with:
+        go-version-file: go.mod
+
+    - name: Start the example app on 127.0.0.1:3000
+      run: |
+        go build -o /tmp/basic ./examples/basic
+        cd "$(mktemp -d)"   # the app writes aemeath.db in its working directory
+        PORT=3000 APP_ENV=development /tmp/basic > /tmp/basic.log 2>&1 &
+        for i in $(seq 1 60); do
+          curl -fsS http://127.0.0.1:3000/openapi.json > /dev/null && exit 0
+          sleep 1
+        done
+        cat /tmp/basic.log
+        exit 1
+
+    - name: Scan every endpoint of /openapi.json
+      run: |
+        mkdir -p zap && chmod 777 zap
+        set +e
+        docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+          zap-api-scan.py -t http://127.0.0.1:3000/openapi.json -f openapi -I \
+          -r report.html -J report.json
+        code=$?
+        set -e
+        # 0: no alerts, 2: warnings only (-I turns them into 0); 1 or 3: a FAIL rule or an error
+        if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then
+          echo "zap-api-scan.py exited with $code"
+          exit "$code"
+        fi
+
+    - name: Summary, and fail on high-risk alerts
+      if: always()
+      run: |
+        [ -f zap/report.json ] || { echo "no report"; exit 1; }
+        {
+          echo "## ZAP API scan of examples/basic"
+          echo
+          echo "| Risk | Alert | Instances |"
+          echo "|---|---|---|"
+          jq -r '[.site[].alerts[]] | sort_by(-(.riskcode|tonumber)) | .[] | "| \(.riskdesc) | \(.name) | \(.count) |"' zap/report.json
+        } >> "$GITHUB_STEP_SUMMARY"
+        high=$(jq '[.site[].alerts[] | select((.riskcode|tonumber) >= 3)] | length' zap/report.json)
+        echo "high-risk alerts: $high"
+        [ "$high" -eq 0 ]
+
+    - name: The app's log
+      if: always()
+      run: cat /tmp/basic.log || true
+
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: zap-report
+        path: zap/
