@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Docs
+
+- **Compatibility promise** (`docs/guide/compatibility.md`): what a patch, minor and major release may change from 1.0 on, what the promise covers (the exported Go API, error JSON, OpenAPI and generated TypeScript, struct tags) and what it does not (new fields, message text, security fixes, `internal/`), deprecation, Go versions and the CLI.
+- The CLI pages name CLI v0.9.0, which starts new projects on v0.26.0.
+
 ## [0.26.0] - 2026-12-06
 
 ### Added
