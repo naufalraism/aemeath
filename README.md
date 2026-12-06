@@ -55,6 +55,16 @@ Requests per second as a share of plain `net/http` (higher is better), with the 
 
 Measured on 30 November 2026 with Aemeath v0.24.0, Go 1.27.4 on Windows, Intel i7-10750H (12 threads), on mains power. Every row runs on a server process of its own, so its memory is that row's peak. The servers and the load generator share that machine, so the absolute numbers are lower than on a real server; the comparison is what matters. Reproduce with `cd benchmarks && go run ./load all` (stress: `go run ./load all -c 50,100,200,400,800,1600 -d 15s -runs 1`).
 
+**Spike test** (v0.26.0, 6 December, `go run ./load spike` with Chrome and other heavy apps closed): `GET /hello` at 50 connections for 10 seconds, then 1,600 at once for 10 seconds, then 50 again for 20 seconds.
+
+| Server | Steady | Spike | Worst p99 in spike | Refused during spike | Back to normal after | Goroutines before → after |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `net/http` | 52,358 req/s | 56,241 req/s | 333 ms | 3,777 | 0 s | 4 → 3 |
+| **Aemeath** | **53,201 req/s** | **57,950 req/s** | **268 ms** | **3,267** | **0 s** | **3 → 3** |
+| Gin | 54,940 req/s | 58,662 req/s | 397 ms | 5,129 | 0 s | 3 → 3 |
+
+Every failed request, for all three servers, was a connection refused by Windows before the server saw it (`dial`, errno 10061): when 1,550 connections arrive in the same instant, the operating system's queue of connections waiting to be accepted fills up and it turns the rest away. That is about 0.6% to 0.9% of the requests during the spike, nothing outside it, and no request that reached a server failed. The stress test above opened the same 1,600 connections gradually without a single error. All three were back to their steady p99 within the first second after the spike, with no goroutines left behind. An earlier run with Chrome open gave the same picture. In production a reverse proxy or load balancer in front absorbs such bursts.
+
 ### Microbenchmark
 
 *A single JSON route using `httptest`, no network (lower is better).*
