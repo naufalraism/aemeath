@@ -6,7 +6,7 @@ All notable changes to this project are documented here.
 
 ### Docs
 
-- **Compatibility promise** (`docs/guide/compatibility.md`): what a patch, minor and major release may change from 1.0 on, what the promise covers (the exported Go API, error JSON, OpenAPI and generated TypeScript, struct tags) and what it does not (new fields, message text, security fixes, `internal/`), deprecation, Go versions and the CLI.
+- **Compatibility promise** (`docs/guide/compatibility.md`): from 1.0 on there will be no v2, so the import path stays `github.com/naufalraism/aemeath`. Patch releases fix; minor releases add, and may remove an API only after it has been deprecated for at least a year (security fixes may change or remove one at once). It also says what the promise covers (the exported Go API, error JSON, OpenAPI and generated TypeScript, struct tags) and what it does not (new fields, message text, `internal/`), when the minimum Go version may rise, and what it means for code the CLI generates.
 - The CLI pages name CLI v0.9.0, which starts new projects on v0.26.0.
 
 ## [0.26.0] - 2026-12-06
