@@ -185,6 +185,8 @@ func (a *App) enableClient(handle func(method, path string, h HandlerFunc)) {
 const tsRuntime = `export interface FieldError {
   field: string;
   rule: string;
+  /** The rule's value, e.g. "50" for max=50; absent for rules without one. */
+  param?: string;
   message: string;
 }
 

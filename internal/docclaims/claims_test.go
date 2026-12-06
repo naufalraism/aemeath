@@ -76,7 +76,7 @@ func TestQuickStart(t *testing.T) {
 		t.Errorf("README quick start, first curl: %s", got)
 	}
 	rec := do(app, "GET", "/hello/Aemeath?lang=fr", "")
-	want := `{"error":"validation failed","errors":[{"field":"lang","rule":"oneof","message":"must be one of: en, es"}]}`
+	want := `{"error":"validation failed","errors":[{"field":"lang","rule":"oneof","param":"en es","message":"must be one of: en, es"}]}`
 	if rec.Code != 422 || strings.TrimSpace(rec.Body.String()) != want {
 		t.Errorf("README quick start, second curl: %d %s", rec.Code, rec.Body.String())
 	}

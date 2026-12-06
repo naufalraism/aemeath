@@ -3,6 +3,7 @@
 //	go run ./load all                   (3 servers x 2 routes x 2 concurrencies x 3 runs, ~20 min)
 //	go run ./load all -d 10s -runs 1    (quick check, ~3 min)
 //	go run ./load all -c 50,100,200,400,800,1600 -d 15s -runs 1   (stress: find the knee)
+//	go run ./load spike                 (50 → 1600 → 50 connections: errors, worst p99, recovery; see spike.go)
 //	go run ./load server aemeath :18082 (one server, to try by hand)
 //
 // It only ever targets its own servers on 127.0.0.1.
@@ -54,6 +55,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, "unknown server:", os.Args[2])
 		os.Exit(2)
 	}
+	if len(os.Args) >= 2 && os.Args[1] == "spike" {
+		runSpike(os.Args[2:])
+		return
+	}
 	if len(os.Args) >= 2 && os.Args[1] == "all" {
 		fs := flag.NewFlagSet("all", flag.ExitOnError)
 		dur := fs.Duration("d", 30*time.Second, "duration of each measurement")
@@ -64,7 +69,7 @@ func main() {
 		runAll(*dur, *warm, *conc, *runs)
 		return
 	}
-	fmt.Println("usage: go run ./load all   (see the comment at the top of main.go)")
+	fmt.Println("usage: go run ./load all | spike   (see the comment at the top of main.go)")
 }
 
 type result struct {

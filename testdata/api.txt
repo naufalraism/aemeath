@@ -18,6 +18,7 @@ aemeath: field Endpoint.Method string
 aemeath: field Endpoint.Path string
 aemeath: field FieldError.Field string
 aemeath: field FieldError.Message string
+aemeath: field FieldError.Param string
 aemeath: field FieldError.Rule string
 aemeath: field HTTPError.Code int
 aemeath: field HTTPError.Errors []FieldError
