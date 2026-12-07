@@ -1,8 +1,10 @@
 # Compatibility promise
 
-Aemeath follows [semantic versioning](https://semver.org). This page says
-what that means in practice: what an upgrade may and may not change in
-your application.
+Aemeath numbers its releases like [semantic versioning](https://semver.org),
+with one difference: from 1.0 on there is no major release. An API that
+has been deprecated for at least a year may be removed in a minor
+release instead, so the import path never needs a `/v2`. This page says
+what an upgrade may and may not change in your application.
 
 ## Before 1.0 (now)
 
@@ -13,17 +15,17 @@ CHANGELOG under **Breaking changes**, with what to do instead, and
 
 ## From 1.0 on
 
-Within 1.x, a program that compiles and works with v1.N keeps compiling
-and working with every later v1.x release.
+**There will be no v2.** Aemeath grows by adding, like Go itself, and the
+import path stays `github.com/naufalraism/aemeath` for good.
 
 | Release | May contain | Example |
 | :--- | :--- | :--- |
 | Patch (v1.2.0 → v1.2.1) | bug fixes, security fixes, documentation | a validation rule that accepted a value it should have refused |
-| Minor (v1.2 → v1.3) | everything a patch may contain, plus new API | a new function, option, middleware or package, a new field in a struct |
-| Major (v1 → v2) | changes to existing API | a function renamed or removed, a parameter added, a JSON field renamed |
+| Minor (v1.2 → v1.3) | everything a patch may contain, new API, and the removal of API that has been deprecated for at least a year | a new function, option, middleware or package, a new field in a struct |
 
-A v2 would live at the import path `github.com/naufalraism/aemeath/v2`,
-so a project upgrades when it chooses to, not by accident.
+A program that compiles and works with v1.N keeps compiling and working
+with every later 1.x release, as long as it does not use anything marked
+deprecated.
 
 ## What the promise covers
 
@@ -50,16 +52,30 @@ so a project upgrades when it chooses to, not by accident.
 - **Security fixes.** When the only safe fix changes behaviour, it ships
   in a patch release anyway, under **Security** in the CHANGELOG with what
   changed. A request that used to be accepted may then be refused.
+- **Deprecated API**, which may be removed a year after it was deprecated
+  (see below).
 - **Packages under `internal/`**, and the code in `examples/`,
   `benchmarks/` and `website/`.
 - **Performance.** Releases aim to be at least as fast, but speed and
   memory use are not part of the API.
 
-## Deprecation
+## Deprecation and removal
 
-An API that is replaced in 1.x is marked `// Deprecated:` in its Go
-documentation, names its replacement, and is listed in the CHANGELOG. It
-keeps working until v2.0, where it may be removed.
+When an API is replaced, the old one keeps working and is marked
+`// Deprecated:` in its Go documentation, naming its replacement. The
+CHANGELOG lists it under **Deprecated** with the date. Editors show
+deprecated calls struck through, and `staticcheck` (or `golangci-lint`)
+reports them (check SA1019).
+
+A deprecated API is removed only after **at least a year**, in a minor
+release, under **Breaking changes** in the CHANGELOG with what to use
+instead; `aemeath upgrade` shows that note before it upgrades a project.
+Most deprecated APIs are never removed: keeping a one-line wrapper around
+the replacement costs nothing.
+
+The one exception is security: when a vulnerability cannot be fixed any
+other way, a 1.x release may change or remove an API at once, under
+**Security** in the CHANGELOG with what to use instead.
 
 ## Go versions
 
@@ -72,5 +88,6 @@ CHANGELOG under **Upgrading**; a patch release never does.
 The CLI is versioned on its own. Each release names the framework version
 `aemeath new` writes and the oldest one `aemeath generate` accepts (see
 [Upgrading the framework](/cli/upgrade)). From framework 1.0 on, code that
-`aemeath generate` writes for a 1.x project keeps compiling with every
-later 1.x framework release.
+`aemeath generate` writes for a 1.x project keeps compiling with
+later 1.x framework releases under the same rules as your own code, and
+the CLI never writes API that is already deprecated.
