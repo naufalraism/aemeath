@@ -62,7 +62,7 @@ func ignoreTheDisk(t *testing.T, p *db.Plugin, n int) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer c.Close() // after the loop, so that every round gets another one
+		defer func() { _ = c.Close() }() // after the loop, so that every round gets another one
 		for _, pragma := range []string{"PRAGMA busy_timeout = 60000", "PRAGMA synchronous = OFF"} {
 			if _, err := c.ExecContext(context.Background(), pragma); err != nil {
 				t.Fatal(err)
