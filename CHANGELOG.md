@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-25
+
 ### Fixed
 
 - **SQLite: transactions that read and then write no longer fail with `database is locked`.** When two of them ran at the same moment, SQLite refused one at once, without waiting, and the request ended as a `500`. `sqlite.Open` now makes a transaction take the write lock when it starts, so they queue (up to 5 seconds). Found by building an app with Aemeath: two people moving cards on a board.
