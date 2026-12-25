@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **SQLite: transactions that read and then write no longer fail with `database is locked`.** When two of them ran at the same moment, SQLite refused one at once, without waiting, and the request ended as a `500`. `sqlite.Open` now makes a transaction take the write lock when it starts, so they queue (up to 5 seconds). Found by building an app with Aemeath: two people moving cards on a board.
+
+### Upgrading
+
+- Only for SQLite: a transaction that just reads now queues with the writers too. Pass `&sql.TxOptions{ReadOnly: true}` to keep it out of the queue, or put `_txlock=deferred` in the file name (`app.db?_txlock=deferred`) for the old behaviour.
+
 ### Docs
 
 - **Compatibility promise** (`docs/guide/compatibility.md`): from 1.0 on there will be no v2, so the import path stays `github.com/naufalraism/aemeath`. Patch releases fix; minor releases add, and may remove an API only after it has been deprecated for at least a year (security fixes may change or remove one at once). It also says what the promise covers (the exported Go API, error JSON, OpenAPI and generated TypeScript, struct tags) and what it does not (new fields, message text, `internal/`), when the minimum Go version may rise, and what it means for code the CLI generates.

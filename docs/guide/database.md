@@ -12,6 +12,8 @@ MySQL needs version 8.0 or later and MariaDB 10.11 or later: those are the oldes
 
 `sqlite.Open(":memory:")` gives a database that lives in memory, handy in tests. It uses one connection, kept open until `Close`, because SQLite gives each connection to memory a separate, empty database.
 
+SQLite allows one writer at a time. `sqlite.Open` makes every transaction take the write lock when it starts, waiting up to 5 seconds for it, so two requests that read and then write in a transaction queue instead of one failing with `database is locked`. For a transaction that only reads, pass `&sql.TxOptions{ReadOnly: true}` as the second argument of `Transaction`, and it does not queue. Inside a transaction, use only its `tx`: a write through `db.From(c)` would wait for the transaction it is part of. To choose the lock yourself, put it in the file name: `app.db?_txlock=deferred`.
+
 ```go
 import (
 	"github.com/naufalraism/aemeath/db"
