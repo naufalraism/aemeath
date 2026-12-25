@@ -18,6 +18,7 @@ All notable changes to this project are documented here.
 
 - The authentication guide explains how to check **whose row** a request asks for; `RequireAuth` only checks that somebody is logged in. The deploy checklist asks for it.
 - The static files guide says that everything in the folder except dotfiles is public, backups included.
+- The CLI pages describe CLI v0.10.0: `aemeath generate api` warns that its routes are open to anyone, and `--auth` closes them.
 
 ## [0.26.1] - 2026-12-25
 
