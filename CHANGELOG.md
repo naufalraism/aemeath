@@ -4,10 +4,25 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-25
+
+### Fixed
+
+- **SQLite: transactions that read and then write no longer fail with `database is locked`.** When two of them ran at the same moment, SQLite refused one at once, without waiting, and the request ended as a `500`. `sqlite.Open` now makes a transaction take the write lock when it starts, so they wait for each other, up to 5 seconds. Many writers at once on a slow disk can still use up those 5 seconds. Found by building an app with Aemeath: two people moving cards on a board.
+
+### Security
+
+- **CI builds with Go 1.27.5**, the version in the `toolchain` line of `go.mod`. Go 1.27.4 has 6 known vulnerabilities in `net/http`, `mime/multipart` and `encoding/json` that Aemeath's code reaches, most of them ways to waste a server's CPU or memory: [GO-2026-7037](https://pkg.go.dev/vuln/GO-2026-7037), [7038](https://pkg.go.dev/vuln/GO-2026-7038), [7039](https://pkg.go.dev/vuln/GO-2026-7039), [7049](https://pkg.go.dev/vuln/GO-2026-7049), [7051](https://pkg.go.dev/vuln/GO-2026-7051) and [7052](https://pkg.go.dev/vuln/GO-2026-7052). They are in Go, not in Aemeath, so **your own app is only fixed when you build it with Go 1.27.5 or later**. Found by `govulncheck` in CI.
+
+### Upgrading
+
+- Only for SQLite: a transaction that just reads now queues with the writers too. Pass `&sql.TxOptions{ReadOnly: true}` to keep it out of the queue, or put `_txlock=deferred` in the file name (`app.db?_txlock=deferred`) for the old behaviour.
+
 ### Docs
 
 - **Compatibility promise** (`docs/guide/compatibility.md`): from 1.0 on there will be no v2, so the import path stays `github.com/naufalraism/aemeath`. Patch releases fix; minor releases add, and may remove an API only after it has been deprecated for at least a year (security fixes may change or remove one at once). It also says what the promise covers (the exported Go API, error JSON, OpenAPI and generated TypeScript, struct tags) and what it does not (new fields, message text, `internal/`), when the minimum Go version may rise, and what it means for code the CLI generates.
-- The CLI pages name CLI v0.9.0, which starts new projects on v0.26.0.
+- The CLI pages name CLI v0.9.1, which starts new projects on v0.26.1.
+- The CSRF guide says what a proxy in front has to do: pass the browser's `Host` on. With Vite's default proxy settings every login was refused as cross-origin.
 
 ## [0.26.0] - 2026-12-06
 

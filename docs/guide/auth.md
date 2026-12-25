@@ -98,6 +98,14 @@ aemeath.GET(app, "/api/csrf", func(c *aemeath.Ctx, _ struct{}) (map[string]strin
 
 The front end fetches the token once and sends it as `X-CSRF-Token` on every `POST`, `PUT`, `PATCH` and `DELETE`. Requests with a missing or wrong token get 403. If the request has an `Origin` header, it must be same-origin or listed in `TrustedOrigins`. Fetch a new token after login, because the session id (and token) change.
 
+Same-origin means that the `Origin` matches the `Host` the server receives, so **a proxy in front must pass the browser's `Host` on**. If it does not, every login is refused with `csrf: cross-origin request rejected`. For Vite's development proxy that is `changeOrigin: false` (projects from CLI v0.9.1 have it):
+
+```ts
+server: { proxy: { "/api": { target: "http://localhost:3000", changeOrigin: false } } }
+```
+
+For nginx it is `proxy_set_header Host $http_host;`.
+
 For a plain HTML form, which cannot send headers, put the token in a hidden field named `csrf_token` (change it with `FormField`). Both `application/x-www-form-urlencoded` and `multipart/form-data` bodies work, and the route still binds the rest of the form:
 
 ```html
