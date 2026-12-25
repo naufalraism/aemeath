@@ -17,7 +17,7 @@
 //	app.Handle("GET", "/auth/github/callback", func(c *aemeath.Ctx) error {
 //		login, err := gh.Complete(c)
 //		if err != nil { return err }
-//		session.From(c).Set("github_id", login.User["id"]) // Complete renewed the id
+//		if err := session.From(c).Login(c.Context(), "github_id", login.User["id"]); err != nil { return err }
 //		return c.Redirect(302, "/")
 //	})
 //

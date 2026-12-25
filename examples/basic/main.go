@@ -261,8 +261,10 @@ func main() {
 			if err != nil {
 				return err
 			}
-			// Complete has already given the session a new id.
-			session.From(c).Set("user", id.Issuer+"|"+id.Subject) // issuer + subject, never the e-mail
+			// Issuer + subject, never the e-mail.
+			if err := session.From(c).Login(c.Context(), "user", id.Issuer+"|"+id.Subject); err != nil {
+				return err
+			}
 			return c.JSON(200, map[string]any{"message": "Login successful!", "email": id.Email, "name": id.Name})
 		})
 	}
@@ -285,7 +287,10 @@ func main() {
 		if err != nil {
 			return err
 		}
-		session.From(c).Set("github_id", login.User["id"]) // GitHub's numeric id: logins can be renamed; Complete renewed the id
+		// GitHub's numeric id: logins can be renamed.
+		if err := session.From(c).Login(c.Context(), "github_id", login.User["id"]); err != nil {
+			return err
+		}
 		return c.JSON(200, map[string]any{"message": "Login successful!", "login": login.User["login"]})
 	})
 

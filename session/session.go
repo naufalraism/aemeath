@@ -170,7 +170,18 @@ func Middleware(cfg Config) aemeath.Middleware {
 					return err
 				}
 				if ok {
-					s.id, s.data, s.loaded = ck.Value, data, true
+					ended, err := loggedOut(c.Context(), cfg.Store, data)
+					if err != nil {
+						return err
+					}
+					if ended {
+						// Logged out from another device: the visitor starts afresh.
+						if err := cfg.Store.Delete(c.Context(), ck.Value); err != nil {
+							return err
+						}
+					} else {
+						s.id, s.data, s.loaded = ck.Value, data, true
+					}
 				}
 			}
 			// An id we did not issue is never adopted: s.id stays empty.
@@ -449,7 +460,7 @@ func (s *Session) Renew(ctx context.Context) error {
 		}
 	}
 	for k := range s.data {
-		if strings.HasPrefix(k, internalPrefix) {
+		if strings.HasPrefix(k, internalPrefix) && k != loginUser && k != loginMark {
 			delete(s.data, k)
 		}
 	}
@@ -463,11 +474,24 @@ func (s *Session) Renew(ctx context.Context) error {
 // where a login succeeds instead of Set alone: keeping the id lets an
 // attacker who planted that id in the victim's browser share the logged-in
 // session (session fixation).
+//
+// It also remembers whose session this is, for LogoutOthers and LogoutUser.
+// That costs one more Load per request of a logged-in visitor.
 func (s *Session) Login(ctx context.Context, key string, value any) error {
+	note, err := noteID(key, value)
+	if err != nil {
+		return err
+	}
+	mark, err := currentMark(ctx, s.cfg.Store, note)
+	if err != nil {
+		return err
+	}
 	if err := s.Renew(ctx); err != nil {
 		return err
 	}
 	s.Set(key, value)
+	s.Set(loginUser, note)
+	s.Set(loginMark, mark)
 	return nil
 }
 
@@ -507,6 +531,7 @@ const (
 type MemoryStore struct {
 	mu        sync.Mutex
 	m         map[string]entry
+	notes     map[string]entry // LogoutOthers and LogoutUser; not sessions, so outside the cap
 	now       func() time.Time
 	max       int
 	lastSweep time.Time
@@ -524,7 +549,7 @@ type entry struct {
 
 // NewMemoryStore creates a MemoryStore capped at DefaultMaxSessions live sessions.
 func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{m: map[string]entry{}, now: time.Now, max: DefaultMaxSessions}
+	return &MemoryStore{m: map[string]entry{}, notes: map[string]entry{}, now: time.Now, max: DefaultMaxSessions}
 }
 
 // WithClock replaces the clock the store uses to expire sessions. It is
@@ -571,6 +596,11 @@ func (s *MemoryStore) Len() int {
 // were deleted as are left, the live ones move to a new map of their
 // size; the sweep reads every entry anyway, so this at most doubles it.
 func (s *MemoryStore) sweep(now time.Time) {
+	for id, e := range s.notes {
+		if !e.expires.After(now) {
+			delete(s.notes, id)
+		}
+	}
 	for id, e := range s.m {
 		if !e.expires.After(now) {
 			delete(s.m, id)
@@ -592,12 +622,23 @@ func (s *MemoryStore) sweep(now time.Time) {
 func (s *MemoryStore) Load(_ context.Context, id string) (map[string]any, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if note, ok := s.notes[id]; ok {
+		return note.load(s.now())
+	}
 	e, ok := s.m[id]
 	if !ok || !e.expires.After(s.now()) {
 		if ok {
 			delete(s.m, id)
 			s.deleted++
 		}
+		return nil, false, nil
+	}
+	return e.load(s.now())
+}
+
+// load decodes an entry that has not expired.
+func (e entry) load(now time.Time) (map[string]any, bool, error) {
+	if !e.expires.After(now) {
 		return nil, false, nil
 	}
 	var data map[string]any
@@ -617,6 +658,10 @@ func (s *MemoryStore) Save(_ context.Context, id string, d map[string]any, ttl t
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
+	if strings.HasPrefix(id, userPrefix) {
+		s.notes[id] = entry{data: raw, expires: now.Add(ttl)}
+		return nil
+	}
 	_, exists := s.m[id]
 	// Periodic sweep; when full, sweep again (at most once a second) to make room.
 	since := now.Sub(s.lastSweep)

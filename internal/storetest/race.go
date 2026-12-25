@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -86,4 +87,76 @@ func RunEndedSessionStaysEnded(t *testing.T, newStore func(t *testing.T) session
 	if got := do("GET", "/me", cks[0]).Body.String(); got != "" {
 		t.Errorf("after the logout the old cookie still reads user %q: the save brought the session back", got)
 	}
+}
+
+// RunLogoutEverywhere checks Session.LogoutOthers and session.LogoutUser on a
+// store: the sessions of that user end, everyone else's stay.
+func RunLogoutEverywhere(t *testing.T, newStore func(t *testing.T) session.Store) {
+	store := newStore(t)
+	app := aemeath.New()
+	app.Use(session.Middleware(session.Config{Store: store, Insecure: true}))
+	app.Handle("POST", "/login/{id}", func(c *aemeath.Ctx) error {
+		id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+		if err != nil {
+			return err
+		}
+		if err := session.From(c).Login(c.Context(), "user_id", uint(id)); err != nil {
+			return err
+		}
+		return c.Text(200, "ok")
+	})
+	app.Handle("POST", "/renew", func(c *aemeath.Ctx) error { return session.From(c).Renew(c.Context()) })
+	app.Handle("POST", "/password", func(c *aemeath.Ctx) error { return session.From(c).LogoutOthers(c.Context()) })
+	app.Handle("GET", "/me", func(c *aemeath.Ctx) error {
+		return c.Text(200, strconv.Itoa(session.From(c).Int("user_id")))
+	})
+	do := func(method, path string, ck *http.Cookie) (string, *http.Cookie) {
+		t.Helper()
+		r := httptest.NewRequest(method, path, nil)
+		if ck != nil {
+			r.AddCookie(ck)
+		}
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, r)
+		if w.Code != 200 {
+			t.Fatalf("%s %s: status %d: %s", method, path, w.Code, w.Body)
+		}
+		if cks := w.Result().Cookies(); len(cks) == 1 {
+			ck = cks[0]
+		}
+		return w.Body.String(), ck
+	}
+	want := func(when, device string, ck *http.Cookie, id string) {
+		t.Helper()
+		if got, _ := do("GET", "/me", ck); got != id {
+			t.Errorf("%s: %s is logged in as %s, want %s", when, device, got, id)
+		}
+	}
+
+	_, laptop := do("POST", "/login/1", nil)
+	_, phone := do("POST", "/login/1", nil)
+	_, renewed := do("POST", "/login/1", nil)
+	_, renewed = do("POST", "/renew", renewed) // a new id must not lose track of the user
+	_, other := do("POST", "/login/2", nil)
+
+	old := laptop
+	_, laptop = do("POST", "/password", laptop)
+	want("after LogoutOthers", "this device", laptop, "1")
+	want("after LogoutOthers", "this device's old id", old, "0")
+	want("after LogoutOthers", "the phone", phone, "0")
+	want("after LogoutOthers", "a renewed session", renewed, "0")
+	want("after LogoutOthers", "another user", other, "2")
+
+	_, phone = do("POST", "/login/1", nil)
+	want("after a new login", "the phone", phone, "1")
+	want("after a new login", "the laptop", laptop, "1")
+
+	// The value may have another integer type than at login (an int64 from a
+	// database, the uint of a model).
+	if err := session.LogoutUser(context.Background(), store, "user_id", int64(1)); err != nil {
+		t.Fatal(err)
+	}
+	want("after LogoutUser", "the laptop", laptop, "0")
+	want("after LogoutUser", "the phone", phone, "0")
+	want("after LogoutUser", "another user", other, "2")
 }
