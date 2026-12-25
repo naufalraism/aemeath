@@ -1,6 +1,7 @@
 package sqlite_test
 
 import (
+	"context"
 	"database/sql"
 	"path/filepath"
 	"sync"
@@ -43,6 +44,33 @@ func addOne(p *db.Plugin) error {
 	})
 }
 
+// ignoreTheDisk opens the pool's n connections and makes them wait a minute for
+// the write lock instead of 5 seconds, without waiting for the disk. SQLite's
+// queue is not first come, first served, so on a slow disk an unlucky
+// transaction ran out of its 5 seconds (seen on a Windows CI machine). That is
+// the documented limit, not the bug tested here, which fails without waiting.
+func ignoreTheDisk(t *testing.T, p *db.Plugin, n int) {
+	t.Helper()
+	pool, err := p.DB.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.SetMaxOpenConns(n)
+	pool.SetMaxIdleConns(n)
+	for range n {
+		c, err := pool.Conn(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close() // after the loop, so that every round gets another one
+		for _, pragma := range []string{"PRAGMA busy_timeout = 60000", "PRAGMA synchronous = OFF"} {
+			if _, err := c.ExecContext(context.Background(), pragma); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
 // SQLite starts a transaction as a reader. When two transactions had both
 // read, neither could become the writer, and one failed at once with
 // "database is locked", without waiting for its turn: a 500 in the handler.
@@ -55,6 +83,7 @@ func TestTransactionsThatReadThenWriteWaitForEachOther(t *testing.T) {
 	} {
 		p := openCounter(t, name)
 		const people, times = 8, 25
+		ignoreTheDisk(t, p, people)
 		var wg sync.WaitGroup
 		errs := make(chan error, people*times)
 		for range people {
