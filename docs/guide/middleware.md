@@ -139,6 +139,13 @@ is sent with `X-Content-Type-Options: nosniff`, and a file of unknown
 type as `application/octet-stream`, so a folder of user uploads cannot
 become stored XSS. Global middlewares apply to these files too.
 
+Everything else in the folder is public, without a login. A backup
+(`backup.sql`, `env.bak`), a database file or an export with a name that
+can be guessed (`report-2026-01.pdf`) is served to anyone who asks for
+it. Keep those outside the folder. For files that only some people may
+read, store them elsewhere with `storage` and send them from a route that
+checks who asks, with `c.File`.
+
 ## Health checks
 
 ```go

@@ -14,6 +14,11 @@ All notable changes to this project are documented here.
 - Sessions started with `session.Login` do one more `Load` from the store per request, to notice that the user was logged out elsewhere. With Redis that is one more round trip.
 - Use `Login` instead of `Set` after `oidc` and `oauth2` `Complete` too, as the docs now do: `LogoutOthers` only knows the user from `Login`.
 
+### Docs
+
+- The authentication guide explains how to check **whose row** a request asks for; `RequireAuth` only checks that somebody is logged in. The deploy checklist asks for it.
+- The static files guide says that everything in the folder except dotfiles is public, backups included.
+
 ## [0.26.1] - 2026-12-25
 
 ### Fixed

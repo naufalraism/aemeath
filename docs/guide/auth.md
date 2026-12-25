@@ -264,6 +264,30 @@ app.Handle("GET", "/auth/github/callback", func(c *aemeath.Ctx) error {
 
 Like `oidc`, it needs `session.Middleware`: `Begin` keeps the state in the server-side session and `Complete` checks it once, within `MaxLoginAge` (10 minutes). Set `PKCE: true` in the config when the provider supports PKCE. Identify users by the provider's stable id (`id` on GitHub), not by login name or e-mail, which can change hands. `AuthURL`, `Exchange` and `UserInfo` remain for apps that keep the state themselves.
 
+## Who may see which row
+
+`aemeath.RequireAuth()` answers one question: is somebody logged in? It does not know whose data a route returns. With only that check, every user can open every other user's rows by changing the number in the URL (`/notes/7` to `/notes/8`). This hole is so common that it has a name, IDOR (insecure direct object reference), and hiding the button in the frontend does not close it.
+
+Put the owner in the query, in every route that takes an id:
+
+```go
+aemeath.GET(app, "/notes/{id}", func(c *aemeath.Ctx, in NoteID) (Note, error) {
+	var note Note
+	err := db.From(c).Where("id = ? AND owner_id = ?", in.ID, session.From(c).Int("user_id")).First(&note).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return note, aemeath.NotFound("note not found") // the same answer as for an id that does not exist
+	}
+	return note, err
+}, aemeath.RequireAuth())
+```
+
+- **The owner comes from the session**, never from the request: no `owner_id` in the input type, or a visitor picks who they are.
+- **Change and delete need it too**: `Where("id = ? AND owner_id = ?", ...)` before `Updates` and `Delete`, then a `404` when `RowsAffected` is 0. A list needs `Where("owner_id = ?", ...)`.
+- **Something only admins may do** needs a check of the role in the route or its group, on the server.
+- **Test it with two users**: log in as the second one and ask for the first one's row. The [tutorial's](./tutorial.md) tests do.
+
+`aemeath routes` lists every route with whether it needs a login, which finds the routes where even `RequireAuth` is missing.
+
 ## API docs in production
 
 `app.EnableDocs` and `app.EnableClient` are public: anyone can read your routes and their input and output types at `/docs`, `/openapi.json` and `/client.ts`. FastAPI and springdoc do the same by default. This is not a hole by itself, since hiding the docs does not protect a route: the check in the route does (`aemeath.RequireAuth()`, a session check). But a map of the API makes it quicker to find the one route you forgot to protect, so decide what fits:
