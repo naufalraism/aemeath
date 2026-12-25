@@ -26,6 +26,7 @@ type Ctx struct {
 	app       *App
 	cleanups  []func()
 	authed    bool            // set by MarkAuthenticated; checked by routes with RequireAuth
+	user      string          // set by MarkAuthenticatedAs; goes into the logs
 	requestID string          // set by the RequestID middleware
 	rw        responseTracker // c.W starts as &rw; lives inside Ctx, so it costs no allocation
 }
@@ -93,6 +94,22 @@ func (c *Ctx) Stopping() <-chan struct{} { return c.app.stopping }
 //
 // Routes registered with RequireAuth answer 401 unless it was called.
 func (c *Ctx) MarkAuthenticated() { c.authed = true }
+
+// MarkAuthenticatedAs is MarkAuthenticated for a caller whose name you know.
+// The access log and everything logged through Ctx.Logger then carry it as
+// "user", so the log can tell who deleted something, not only when and from
+// which address:
+//
+//	if id := session.From(c).Int("user_id"); id > 0 {
+//		c.MarkAuthenticatedAs(strconv.Itoa(id))
+//	}
+//
+// Logs are copied and kept, so pass an id rather than an email address, and
+// never a token or a session id.
+func (c *Ctx) MarkAuthenticatedAs(user string) { c.authed, c.user = true, user }
+
+// AuthenticatedUser returns what MarkAuthenticatedAs was given, or "".
+func (c *Ctx) AuthenticatedUser() string { return c.user }
 
 // Authenticated reports whether MarkAuthenticated was called for this request.
 func (c *Ctx) Authenticated() bool { return c.authed }

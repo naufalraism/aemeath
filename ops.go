@@ -86,6 +86,9 @@ func accessLog(logger func(*Ctx) *slog.Logger) Middleware {
 				if id := c.RequestID(); id != "" {
 					attrs = append(attrs, "request_id", id)
 				}
+				if c.user != "" {
+					attrs = append(attrs, "user", c.user)
+				}
 				if r := recover(); r != nil {
 					l.Error("request panicked", append(attrs, "status", http.StatusInternalServerError, "panic", fmt.Sprint(r))...)
 					panic(r)

@@ -22,7 +22,7 @@ func (a *App) Logger() *slog.Logger {
 }
 
 // Logger returns the app's logger with the request's method, path and, when
-// RequestID is installed, request_id, so a handler's own messages can be
+// known, request_id (see RequestID) and user (see MarkAuthenticatedAs), so a handler's own messages can be
 // matched with the request and with the framework's messages about it.
 func (c *Ctx) Logger() *slog.Logger {
 	l := c.app.Logger()
@@ -32,6 +32,9 @@ func (c *Ctx) Logger() *slog.Logger {
 	args := []any{"method", c.R.Method, "path", c.R.URL.Path}
 	if c.requestID != "" {
 		args = append(args, "request_id", c.requestID)
+	}
+	if c.user != "" {
+		args = append(args, "user", c.user)
 	}
 	return l.With(args...)
 }

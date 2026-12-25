@@ -73,6 +73,8 @@ once it has verified the caller. `jwt.Middleware` does this for you. A
 route with `aemeath.RequireAuth()` answers `401` to every request that no
 middleware marked, and is documented as protected in the OpenAPI docs;
 `c.Authenticated()` reports the mark.
+When you know who the caller is, call `c.MarkAuthenticatedAs(id)` instead:
+the logs then say [who did it](./observability.md#who-did-it).
 
 ```go
 func sessionAuth(next aemeath.HandlerFunc) aemeath.HandlerFunc {

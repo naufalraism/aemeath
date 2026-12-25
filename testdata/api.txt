@@ -115,12 +115,14 @@ aemeath: method (*App) WriteTypeScript(dir string) error
 aemeath: method (*App) ZodSchemas() string
 aemeath: method (*Client) BaseURL() string
 aemeath: method (*Ctx) Authenticated() bool
+aemeath: method (*Ctx) AuthenticatedUser() string
 aemeath: method (*Ctx) BodyLimits() (body, multipart int64)
 aemeath: method (*Ctx) Context() context.Context
 aemeath: method (*Ctx) File(path string) error
 aemeath: method (*Ctx) JSON(code int, v any) error
 aemeath: method (*Ctx) Logger() *slog.Logger
 aemeath: method (*Ctx) MarkAuthenticated()
+aemeath: method (*Ctx) MarkAuthenticatedAs(user string)
 aemeath: method (*Ctx) Param(name string) string
 aemeath: method (*Ctx) Query(name string) string
 aemeath: method (*Ctx) Redirect(code int, url string) error
