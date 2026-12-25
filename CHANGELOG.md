@@ -10,6 +10,10 @@ All notable changes to this project are documented here.
 
 - **SQLite: transactions that read and then write no longer fail with `database is locked`.** When two of them ran at the same moment, SQLite refused one at once, without waiting, and the request ended as a `500`. `sqlite.Open` now makes a transaction take the write lock when it starts, so they queue (up to 5 seconds). Found by building an app with Aemeath: two people moving cards on a board.
 
+### Security
+
+- **CI builds with Go 1.27.5**, the version in the `toolchain` line of `go.mod`. Go 1.27.4 has 6 known vulnerabilities in `net/http`, `mime/multipart` and `encoding/json` that Aemeath's code reaches, most of them ways to waste a server's CPU or memory: [GO-2026-7037](https://pkg.go.dev/vuln/GO-2026-7037), [7038](https://pkg.go.dev/vuln/GO-2026-7038), [7039](https://pkg.go.dev/vuln/GO-2026-7039), [7049](https://pkg.go.dev/vuln/GO-2026-7049), [7051](https://pkg.go.dev/vuln/GO-2026-7051) and [7052](https://pkg.go.dev/vuln/GO-2026-7052). They are in Go, not in Aemeath, so **your own app is only fixed when you build it with Go 1.27.5 or later**. Found by `govulncheck` in CI.
+
 ### Upgrading
 
 - Only for SQLite: a transaction that just reads now queues with the writers too. Pass `&sql.TxOptions{ReadOnly: true}` to keep it out of the queue, or put `_txlock=deferred` in the file name (`app.db?_txlock=deferred`) for the old behaviour.
