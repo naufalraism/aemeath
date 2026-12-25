@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-26
+
 ### Added
 
 - **The logs can say who.** `c.MarkAuthenticatedAs(user)` does what `MarkAuthenticated` does and adds `user` to the access log and to everything logged through `c.Logger()`. Before, the log had the time and the address of a `DELETE`, but not who sent it. `c.AuthenticatedUser()` reads the name back.
