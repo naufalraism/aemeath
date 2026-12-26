@@ -249,14 +249,11 @@ func isCustomJSON(t reflect.Type) bool {
 }
 
 // elemNullable reports whether an element of a slice, array or map can be
-// JSON null in a response: a nil pointer, slice or map. An interface can be
-// nil too, but the generators describe it as unknown, which includes null.
+// JSON null in a response: a nil pointer (a nil slice or map only where
+// nilIsNull). An interface can be nil too, but the generators describe it as
+// unknown, which includes null.
 func elemNullable(t reflect.Type) bool {
-	switch t.Kind() {
-	case reflect.Pointer, reflect.Slice, reflect.Map:
-		return true
-	}
-	return false
+	return t.Kind() == reflect.Pointer || (nilIsNull && nilable(t))
 }
 
 // jsRegexp translates a Go (RE2) regular expression into a JavaScript one

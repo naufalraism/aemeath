@@ -80,9 +80,12 @@ func FuzzBindMatchesEncodingJSON(f *testing.F) {
 		case jsonErr == nil && rec.Code == 400:
 			t.Fatalf("%s: encoding/json reads it but the app answers 400 %s", body, rec.Body.String())
 		case rec.Code == 200:
-			wantJSON, _ := json.Marshal(want)
-			if got := strings.TrimSpace(rec.Body.String()); got != string(wantJSON) {
-				t.Fatalf("%s:\n app bound %s\n json read %s", body, got, wantJSON)
+			var wantJSON bytes.Buffer // as a response writes it: a nil list is []
+			if err := encodeJSON(&wantJSON, want); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.TrimSpace(rec.Body.String()); got != wantJSON.String() {
+				t.Fatalf("%s:\n app bound %s\n json read %s", body, got, wantJSON.String())
 			}
 		}
 	})

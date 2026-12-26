@@ -430,8 +430,8 @@ func TestGeneratorClaims(t *testing.T) {
 	t.Run("hooks: useGetUsers, usePostUsers", func(t *testing.T) {
 		has(t, "hooks.ts", hooks, "useGetUsers", "usePostUsers", "useQuery", "useMutation")
 	})
-	t.Run("Output: nil slices and maps are T[] | null, pointers T | null, omitempty optional", func(t *testing.T) {
-		for _, re := range []string{`tags: Array<string> \| null`, `nick: string \| null`, `bio\?: string`, `attrs: Record<string, string> \| null`} {
+	t.Run("Output: nil slices and maps are [] and {}, pointers T | null, omitempty optional", func(t *testing.T) {
+		for _, re := range []string{`tags: Array<string>;`, `nick: string \| null`, `bio\?: string`, `attrs: Record<string, string>;`} {
 			if !regexp.MustCompile(re).MatchString(client) {
 				t.Errorf("client.ts does not match %s", re)
 			}

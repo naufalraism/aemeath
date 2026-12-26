@@ -375,9 +375,9 @@ func (sb *schemaBuilder) kindSchema(t reflect.Type, input bool) map[string]any {
 		if t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8 {
 			return map[string]any{"type": "string", "format": "byte"}
 		}
-		return withNull(map[string]any{"type": "array", "items": sb.schemaOf(t.Elem(), input)}, !input && t.Kind() == reflect.Slice)
+		return withNull(map[string]any{"type": "array", "items": sb.schemaOf(t.Elem(), input)}, !input && nilIsNull && t.Kind() == reflect.Slice)
 	case reflect.Map:
-		return withNull(map[string]any{"type": "object", "additionalProperties": sb.schemaOf(t.Elem(), input)}, !input)
+		return withNull(map[string]any{"type": "object", "additionalProperties": sb.schemaOf(t.Elem(), input)}, !input && nilIsNull)
 	case reflect.Struct:
 		if t.Name() != "" {
 			return sb.ref(t, input)
@@ -628,7 +628,7 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 	return out
 }
 
-// withNull marks a schema nullable: a nil pointer, slice or map is encoded as JSON null in responses.
+// withNull marks a schema nullable: a nil pointer is encoded as JSON null in responses.
 func withNull(schema map[string]any, nullable bool) map[string]any {
 	if !nullable {
 		return schema

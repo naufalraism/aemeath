@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **A list without rows is `[]` in a response, not `null`**, and a map without entries is `{}`, however deep they are and in server-sent events too. A nil slice used to be `null`, so a frontend crashed on `.map` only when there was no data yet, and every list was typed `T[] | null`. Now the generated TypeScript, Zod schemas and OpenAPI document say `T[]`. A nil pointer stays `null`, and requests are read as before.
+
 ## [0.27.0] - 2026-12-26
 
 ### Added
