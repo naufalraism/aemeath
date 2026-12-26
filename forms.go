@@ -108,7 +108,7 @@ func checkFormTags(t reflect.Type, f reflect.StructField) {
 
 // bindForm reads an urlencoded or multipart body into the form-tagged fields.
 // File content types are detected from the bytes, never taken from the client.
-func bindForm(c *Ctx, v reflect.Value, info *inputInfo) (cleanup func(), errs []FieldError, err error) {
+func bindForm(c *Ctx, v reflect.Value, info *inputInfo) (cleanup func(), errs []FieldError, zeros [][]int, err error) {
 	ct := c.R.Header.Get("Content-Type")
 	mt, _, _ := mime.ParseMediaType(ct)
 	limit := c.app.bodyBytes()
@@ -117,13 +117,13 @@ func bindForm(c *Ctx, v reflect.Value, info *inputInfo) (cleanup func(), errs []
 		limit = c.app.multipartBytes()
 	case "application/x-www-form-urlencoded":
 		if info.hasFileField() {
-			return nil, nil, UnsupportedMediaType("Content-Type must be multipart/form-data")
+			return nil, nil, nil, UnsupportedMediaType("Content-Type must be multipart/form-data")
 		}
 	default:
 		if info.hasFileField() {
-			return nil, nil, UnsupportedMediaType("Content-Type must be multipart/form-data")
+			return nil, nil, nil, UnsupportedMediaType("Content-Type must be multipart/form-data")
 		}
-		return nil, nil, UnsupportedMediaType("Content-Type must be multipart/form-data or application/x-www-form-urlencoded")
+		return nil, nil, nil, UnsupportedMediaType("Content-Type must be multipart/form-data or application/x-www-form-urlencoded")
 	}
 	c.R.Body = http.MaxBytesReader(c.W, c.R.Body, limit)
 	var perr error
@@ -141,9 +141,9 @@ func bindForm(c *Ctx, v reflect.Value, info *inputInfo) (cleanup func(), errs []
 		cleanup()
 		var mbe *http.MaxBytesError
 		if errors.As(perr, &mbe) {
-			return nil, nil, PayloadTooLarge(fmt.Sprintf("request body exceeds the limit of %d bytes", mbe.Limit))
+			return nil, nil, nil, PayloadTooLarge(fmt.Sprintf("request body exceeds the limit of %d bytes", mbe.Limit))
 		}
-		return nil, nil, BadRequest("invalid form body")
+		return nil, nil, nil, BadRequest("invalid form body")
 	}
 
 	for _, ff := range info.forms {
@@ -193,11 +193,11 @@ func bindForm(c *Ctx, v reflect.Value, info *inputInfo) (cleanup func(), errs []
 			for j, raw := range vals {
 				if badText(raw) {
 					cleanup()
-					return nil, nil, BadRequest(fmt.Sprintf("invalid value for form field '%s': %s", name, badTextMsg))
+					return nil, nil, nil, BadRequest(fmt.Sprintf("invalid value for form field '%s': %s", name, badTextMsg))
 				}
 				if e := setField(sl.Index(j), raw); e != nil {
 					cleanup()
-					return nil, nil, BadRequest(fmt.Sprintf("invalid value for form field '%s'", name))
+					return nil, nil, nil, BadRequest(fmt.Sprintf("invalid value for form field '%s'", name))
 				}
 			}
 			fv.Set(sl)
@@ -208,14 +208,17 @@ func bindForm(c *Ctx, v reflect.Value, info *inputInfo) (cleanup func(), errs []
 		}
 		if badText(vals[0]) {
 			cleanup()
-			return nil, nil, BadRequest(fmt.Sprintf("invalid value for form field '%s': %s", name, badTextMsg))
+			return nil, nil, nil, BadRequest(fmt.Sprintf("invalid value for form field '%s': %s", name, badTextMsg))
 		}
 		if e := setField(fv, vals[0]); e != nil {
 			cleanup()
-			return nil, nil, BadRequest(fmt.Sprintf("invalid value for form field '%s'", name))
+			return nil, nil, nil, BadRequest(fmt.Sprintf("invalid value for form field '%s'", name))
+		}
+		if isAbsent(fv) {
+			zeros = append(zeros, ff.Path)
 		}
 	}
-	return cleanup, errs, nil
+	return cleanup, errs, zeros, nil
 }
 
 // checkFiles enforces `maxsize` and `accept` on uploaded files.
@@ -294,21 +297,24 @@ func bindWithForm(c *Ctx, in any, info *inputInfo) error {
 		v = v.Elem()
 	}
 	var formErrs []FieldError
+	var zeros [][]int // see bindParams
 	if c.R.Body != nil && c.R.Body != http.NoBody {
-		cleanup, errs, err := bindForm(c, v, info)
+		cleanup, errs, sent, err := bindForm(c, v, info)
 		if err != nil {
 			return err
 		}
 		c.cleanups = append(c.cleanups, cleanup)
-		formErrs = errs
+		formErrs, zeros = errs, sent
 	}
-	if err := bindParams(c, v, info); err != nil {
+	paramZeros, err := bindParams(c, v, info)
+	if err != nil {
 		return err
 	}
+	zeros = append(zeros, paramZeros...)
 	errs := formErrs
 	maxErrs := c.app.validationErrors()
 	if !errorsFull(errs, maxErrs) {
-		info.plan.validate(v, "", nil, &errs, maxErrs, nil) // a form always submits its empty inputs: presence adds nothing
+		info.plan.validate(v, "", nil, zeros, &errs, maxErrs, nil)
 	}
 	if errs = capErrors(errs, maxErrs); len(errs) > 0 {
 		return ValidationError(errs...)

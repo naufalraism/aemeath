@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -682,7 +683,8 @@ func (r rule) checkNumber(x float64) string {
 //     when it is empty: {"website": ""} fails `url`, {"tags": []} fails
 //     `min=1`. A missing key or null is not provided.
 //   - elsewhere (forms, query, headers), an empty value counts as not sent,
-//     because an HTML form always submits its empty inputs.
+//     because an HTML form always submits its empty inputs. A zero is not
+//     empty: ?page=0 fails `min=1`. zeros lists the fields sent that way.
 //
 // Decoding the body a second time to learn its keys costs as much as the first
 // decode, so the caller may pass sent as nil together with a non-nil needSent.
@@ -690,7 +692,7 @@ func (r rule) checkNumber(x float64) string {
 // rule is skipped only because the keys are unknown; most bodies never reach
 // that point, and the caller decodes and validates again only when it happens.
 // In the second run needSent is nil, so there is no third run.
-func (p *typePlan) validate(v reflect.Value, prefix string, sent any, errs *[]FieldError, limit int, needSent *bool) {
+func (p *typePlan) validate(v reflect.Value, prefix string, sent any, zeros [][]int, errs *[]FieldError, limit int, needSent *bool) {
 	keys, _ := sent.(map[string]any)
 	for _, fp := range p.fields {
 		if errorsFull(*errs, limit) {
@@ -719,7 +721,7 @@ func (p *typePlan) validate(v reflect.Value, prefix string, sent any, errs *[]Fi
 			*errs = append(*errs, FieldError{Field: path, Rule: "required", Message: "is required"})
 			continue
 		}
-		if !empty || sentValue != nil {
+		if !empty || sentValue != nil || sentAsZero(zeros, fp.path) {
 			if target := deref(fv); target.IsValid() {
 				for _, r := range fp.rules {
 					if msg := r.check(target); msg != "" {
@@ -742,6 +744,16 @@ func (p *typePlan) validate(v reflect.Value, prefix string, sent any, errs *[]Fi
 	}
 }
 
+// sentAsZero reports whether the field at path is one of zeros.
+func sentAsZero(zeros [][]int, path []int) bool {
+	for _, z := range zeros {
+		if slices.Equal(z, path) {
+			return true
+		}
+	}
+	return false
+}
+
 // validateNested descends into structs reached through pointers, slices and
 // maps, keeping the matching part of the JSON body alongside.
 func (p *typePlan) validateNested(v reflect.Value, path string, sent any, errs *[]FieldError, limit int, needSent *bool) {
@@ -751,7 +763,7 @@ func (p *typePlan) validateNested(v reflect.Value, path string, sent any, errs *
 	}
 	switch v.Kind() {
 	case reflect.Struct:
-		p.validate(v, path, sent, errs, limit, needSent)
+		p.validate(v, path, sent, nil, errs, limit, needSent)
 	case reflect.Slice, reflect.Array:
 		items, _ := sent.([]any)
 		for i := 0; i < v.Len(); i++ {
