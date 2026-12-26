@@ -4,6 +4,7 @@ Plugins live in their own packages, so you only pay for what you import.
 
 | Package | Provides |
 | :--- | :--- |
+| `aemeath/password` | password hashes for your own accounts (`password.Hash`, `password.Check`) |
 | `aemeath/jwt` | Bearer tokens: shared secret, public key or JWKS (`jwt.Middleware`, `jwt.Issue`) |
 | `aemeath/session`, `aemeath/csrf` | Server-side sessions and CSRF protection |
 | `aemeath/oidc` | OpenID Connect login (PKCE, nonce, JWKS) |

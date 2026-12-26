@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -28,6 +27,7 @@ type Ctx struct {
 	authed    bool            // set by MarkAuthenticated; checked by routes with RequireAuth
 	user      string          // set by MarkAuthenticatedAs; goes into the logs
 	requestID string          // set by the RequestID middleware
+	body      jsonBody        // set by typed routes; see Sent
 	rw        responseTracker // c.W starts as &rw; lives inside Ctx, so it costs no allocation
 }
 
@@ -176,13 +176,14 @@ func writeJSON(c *Ctx, w http.ResponseWriter, code int, v any) {
 			jsonBufPool.Put(buf)
 		}
 	}()
-	if err := json.NewEncoder(buf).Encode(v); err != nil {
+	if err := encodeJSON(buf, v); err != nil {
 		c.Logger().Error("aemeath: encoding the JSON response failed", "error", err)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)
 		_, _ = io.WriteString(w, `{"error":"internal server error"}`+"\n")
 		return
 	}
+	buf.WriteByte('\n')
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_, _ = w.Write(buf.Bytes())
@@ -288,8 +289,8 @@ func (s *SSE) Send(event string, data any) error {
 	if strings.ContainsAny(event, "\r\n") {
 		return fmt.Errorf("aemeath: SSE event name must not contain line breaks")
 	}
-	b, err := json.Marshal(data)
-	if err != nil {
+	var b bytes.Buffer
+	if err := encodeJSON(&b, data); err != nil {
 		return err
 	}
 	s.arm()
@@ -298,7 +299,7 @@ func (s *SSE) Send(event string, data any) error {
 			return err
 		}
 	}
-	if _, err := fmt.Fprintf(s.c.W, "data: %s\n\n", b); err != nil {
+	if _, err := fmt.Fprintf(s.c.W, "data: %s\n\n", b.Bytes()); err != nil {
 		return err
 	}
 	return s.rc.Flush()

@@ -116,6 +116,7 @@ type StrictIn struct {
 	Email    string    `json:"email" validate:"email"`
 	URL      string    `json:"url" validate:"url"`
 	UUID     string    `json:"uuid" validate:"uuid"`
+	Day      string    `json:"day" validate:"date"`
 	Ratio    float64   `json:"ratio" validate:"gt=0,lt=1"`
 	Children []Child   `json:"children"`
 	When     time.Time `json:"when"`

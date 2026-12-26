@@ -22,7 +22,7 @@ Aemeath is a Go web framework built on the standard `net/http` (Go 1.22+ `ServeM
 ## ✨ Features
 
 - **Type-safe routes**: define request/response structs once; binding and validation are automatic.
-- **Rich validation**: `required`, `min`, `max`, `len`, `gt/gte/lt/lte`, `oneof`, `email`, `url`, `uuid`, `pattern`. Every failure (up to 100 per request) is reported at once as a `422` with per-field errors.
+- **Rich validation**: `required`, `min`, `max`, `len`, `gt/gte/lt/lte`, `oneof`, `email`, `url`, `uuid`, `date`, `pattern`. Every failure (up to 100 per request) is reported at once as a `422` with per-field errors.
 - **One source of truth**: the same tags drive the server, the OpenAPI document (`$ref` components, constraints, security, error schemas), the TypeScript client, the Zod schemas and the React Query hooks.
 - **Binding** from path, query (including repeated keys), headers, cookies, JSON, and **forms and file uploads** (`form:` tag, type detected from the file's bytes, size limits); embedded structs; `time.Time`, UUIDs and any `encoding.TextUnmarshaler`.
 - **Typed dependencies**: `aemeath.Get[*gorm.DB](c)`, checked by the compiler, instead of a value looked up by a string key and cast.
@@ -239,6 +239,7 @@ type CreateUserIn struct {
 | `gt`, `gte`, `lt`, `lte` | numbers | comparisons |
 | `oneof=a b c` | string, number | one of the space separated values |
 | `email`, `url`, `uuid` | string | `email`: `local@domain.tld` (non-ASCII letters allowed; `a@b` is refused). `url`: absolute http/https. `uuid`: 8-4-4-4-12 hex, any version. The generated Zod schemas and OpenAPI use the same patterns as the server |
+| `date` | string | A day that exists, `YYYY-MM-DD` (`2026-02-30` is refused) |
 | `pattern=REGEX` | string | regular expression (RE2); must be the last rule (it may contain commas) |
 
 How it behaves:
@@ -318,6 +319,7 @@ Import only what you use; each plugin's dependencies are only compiled into your
 | `aemeath/aetest` | in-process typed test client | none |
 | `aemeath/jwt` | Bearer auth: secret (HS*), public key (RS*/PS*/ES*/EdDSA) or JWKS URL; `jwt.Issue` | `golang-jwt/jwt` |
 | `aemeath/session` | server-side sessions (`MemoryStore`; Redis store in `aemeath/cache`) | none |
+| `aemeath/password` | password hashes (PBKDF2-SHA256, 600,000 iterations): `Hash`, `Check`, `Outdated` | none |
 | `aemeath/csrf` | CSRF token + Origin checks for cookie auth | none |
 | `aemeath/oidc` | OpenID Connect login: discovery, PKCE, nonce, ID-token verification | `golang-jwt/jwt`, `golang.org/x/oauth2` |
 | `aemeath/metrics` | Prometheus metrics and an HTTP middleware | none |
@@ -441,7 +443,7 @@ postUsersBodySchema.safeParse(formValues); // the same rules the server enforces
 The generated Zod schemas and the server make the same accept/reject decision: a test compares them on more than 120,000 values in node, and 4,000 random regular expressions on 140 strings each. A few details:
 
 - **Input**: a field is required only if it has `validate:"required"` (or is a non-pointer struct containing a required field). `oneof` becomes a literal union / `z.enum`. Constraints appear as JSDoc and Zod checks. A required pointer is not nullable.
-- **Output**: a field is required unless it has `json:",omitempty"`. Nil slices and maps are nullable (`Array<T> | null`, `Record<K, V> | null`), because Go encodes them as `null`; initialize them with `make([]T, 0)` to send `[]`. Pointers are typed `T | null`.
+- **Output**: a field is required unless it has `json:",omitempty"`. Nil slices and maps are sent as `[]` and `{}`, so a list is never `null` (`Array<T>`, `Record<K, V>`); a nil pointer is `null`.
 - `pattern` rules are Go (RE2) expressions. They are translated so that JavaScript (with the `u` flag) accepts exactly the same strings: `.` is `[^\n]`, `\s` is `[\t\n\f\r ]`, `\pL` and `[[:alpha:]]` are spelled the JavaScript way, and so on. The few constructs with no faithful translation (`(?m)`, flags in the middle of a pattern, `\b` or `\p` together with `(?i)`) are left out of Zod and OpenAPI; the server still enforces them.
 - Cookie parameters are not part of the browser client (the browser manages cookies).
 - The function name comes from `aemeath.OperationID("...")`, or from the method and path (`getHelloByName`).
@@ -476,6 +478,7 @@ Both are public. To show them only to admins, register them on a group: `admin :
 
 ```go
 app.Static("/public", "./public") // no directory listings, no dotfiles, no links leading outside ./public; global middlewares apply
+app.SPA("/", "web/dist")          // a React or Vue build: reloading /tasks/7 gets index.html instead of a 404
 if err := app.Listen(":3000"); err != nil { // read header 5 s, read 60 s, write 15 s, idle 60 s, headers 64 KiB
 	log.Fatal(err)
 }

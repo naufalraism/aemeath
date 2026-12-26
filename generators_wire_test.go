@@ -42,9 +42,9 @@ func TestGeneratorsFollowTheWireFormat(t *testing.T) {
 		"note?: string | undefined;",
 		"money: unknown;",
 		"raw: unknown;",
-		"ptrs: Array<WireChild | null> | null;",
-		"nested: Record<string, Array<WireChild> | null> | null;",
-		"plain: Array<WireChild> | null;",
+		"ptrs: Array<WireChild | null>;",
+		"nested: Record<string, Array<WireChild>>;",
+		"plain: Array<WireChild>;",
 	} {
 		if !strings.Contains(ts, want) {
 			t.Errorf("TypeScript is missing %q", want)
@@ -57,8 +57,8 @@ func TestGeneratorsFollowTheWireFormat(t *testing.T) {
 		"note: z.string().optional()",
 		"money: z.unknown()",
 		"raw: z.unknown()",
-		"ptrs: z.array(z.lazy(() => WireChildSchema).nullable()).nullable()",
-		"nested: z.record(z.string(), z.array(z.lazy(() => WireChildSchema)).nullable()).nullable()",
+		"ptrs: z.array(z.lazy(() => WireChildSchema).nullable())",
+		"nested: z.record(z.string(), z.array(z.lazy(() => WireChildSchema)))",
 	} {
 		if !strings.Contains(zod, want) {
 			t.Errorf("Zod is missing %q", want)

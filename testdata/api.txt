@@ -79,14 +79,14 @@ aemeath: func ValidationError(errs ...FieldError) *HTTPError
 aemeath: func WithHTTPClient(h *http.Client) ClientOption
 aemeath: func WithHeader(k, v string) ClientOption
 aemeath: imethod Plugin.Apply(app *App) error
-aemeath: imethod Router.Handle(method, path string, h HandlerFunc)
+aemeath: imethod Router.Handle(method, path string, h HandlerFunc, opts ...RouteOption)
 aemeath: imethod Router.target(path string, opts []RouteOption) (a *App, full string, merged []RouteOption)
 aemeath: method (*App) AddReadyCheck(name string, fn HealthCheck)
 aemeath: method (*App) EnableClient()
 aemeath: method (*App) EnableDocs(info Info)
 aemeath: method (*App) EnableHealth()
 aemeath: method (*App) Group(prefix string, mws ...Middleware) *Group
-aemeath: method (*App) Handle(method, path string, h HandlerFunc)
+aemeath: method (*App) Handle(method, path string, h HandlerFunc, opts ...RouteOption)
 aemeath: method (*App) Listen(addr string) error
 aemeath: method (*App) ListenTLS(addr, certFile, keyFile string) error
 aemeath: method (*App) Logger() *slog.Logger
@@ -96,6 +96,7 @@ aemeath: method (*App) OnShutdown(fn func(context.Context) error)
 aemeath: method (*App) OpenAPI(info Info) map[string]any
 aemeath: method (*App) ReactQueryHooks() string
 aemeath: method (*App) RegisterPlugin(p Plugin) error
+aemeath: method (*App) SPA(prefix, dir string)
 aemeath: method (*App) Serve(srv *http.Server) error
 aemeath: method (*App) ServeHTTP(w http.ResponseWriter, r *http.Request)
 aemeath: method (*App) SetLogger(l *slog.Logger)
@@ -128,6 +129,7 @@ aemeath: method (*Ctx) Query(name string) string
 aemeath: method (*Ctx) Redirect(code int, url string) error
 aemeath: method (*Ctx) RequestID() string
 aemeath: method (*Ctx) SSE() (*SSE, error)
+aemeath: method (*Ctx) Sent(name string) bool
 aemeath: method (*Ctx) Set(key string, v any)
 aemeath: method (*Ctx) SetCookie(ck *http.Cookie)
 aemeath: method (*Ctx) Stopping() <-chan struct{}
@@ -136,7 +138,7 @@ aemeath: method (*Ctx) Value(key string) any
 aemeath: method (*Group) EnableClient()
 aemeath: method (*Group) EnableDocs(info Info)
 aemeath: method (*Group) Group(prefix string, mws ...Middleware) *Group
-aemeath: method (*Group) Handle(method, path string, h HandlerFunc)
+aemeath: method (*Group) Handle(method, path string, h HandlerFunc, opts ...RouteOption)
 aemeath: method (*Group) Options(opts ...RouteOption)
 aemeath: method (*Group) Use(m ...Middleware)
 aemeath: method (*HTTPError) Error() string
@@ -347,6 +349,10 @@ oidc: type Config struct
 oidc: type Identity struct
 oidc: type Provider struct
 oidc: var ErrLogin
+password: func Check(hash, plain string) (bool, error)
+password: func Hash(plain string) (string, error)
+password: func Outdated(hash string) bool
+password: var ErrMalformed
 session: const DefaultMaxSessions
 session: field Config.AllowCrossOrigin bool
 session: field Config.CookieName string

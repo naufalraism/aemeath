@@ -405,27 +405,6 @@ func TestPlainOptionsOnKnownPathIs204(t *testing.T) {
 	}
 }
 
-func TestNilSlicesAreTypedAsNullable(t *testing.T) {
-	type Item struct {
-		Tags []string `json:"tags"`
-	}
-	app := aemeath.New()
-	aemeath.GET(app, "/i", func(*aemeath.Ctx, none) (Item, error) { return Item{}, nil })
-	aemeath.GET(app, "/l", func(*aemeath.Ctx, none) ([]Item, error) { return nil, nil })
-
-	// What the server really sends for a nil slice:
-	if body := strings.TrimSpace(get(app, "/i").Body.String()); body != `{"tags":null}` {
-		t.Fatalf("body = %s", body)
-	}
-	ts := app.TypeScriptClient()
-	if !strings.Contains(ts, "tags: Array<string> | null;") {
-		t.Fatalf("TypeScript output should mark nil-able slices as nullable:\n%s", ts)
-	}
-	if !strings.Contains(ts, "request<Array<Item> | null>") {
-		t.Fatalf("TypeScript output should mark a nil-able top-level slice as nullable:\n%s", ts)
-	}
-}
-
 // log.Fatal(app.Listen(...)) prints "<nil>" and exits with status 1 after a
 // graceful shutdown, so a clean stop looks like a crash to Docker and CI.
 //

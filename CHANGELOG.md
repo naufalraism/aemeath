@@ -2,7 +2,43 @@
 
 All notable changes to this project are documented here.
 
-## [Unreleased]
+## [0.28.0] - 2026-12-26
+
+What a real app built on Aemeath ran into. Four small changes may need a change in yours; see Upgrading.
+
+### Changed
+
+- **A list without rows is `[]` in a response, not `null`**, and a map without entries is `{}`, however deep they are and in server-sent events too. A nil slice used to be `null`, so a frontend crashed on `.map` only when there was no data yet, and every list was typed `T[] | null`. Now the generated TypeScript, Zod schemas and OpenAPI document say `T[]`. A nil pointer stays `null`, and requests are read as before.
+- **`RequireAuth` in a group's `Options` also protects its plain routes**: `Handle`, `EnableDocs` and `EnableClient`. They were left open without a word, for example a stream of server-sent events in a group that required a login.
+- **`hooks.ts`: a query without input is cached under `["getTasks"]`**, also when the route has optional parameters. It was `["getTasks", undefined]` then, so the key changed when a route got its first optional parameter and `setQueryData` with the old key silently stopped working.
+
+### Added
+
+- **`c.Sent("due")` tells `{"due": null}` from `{}`.** Both left a pointer `nil`, so a `PATCH` could not clear a field. It reports whether the JSON body has the field, `null` included, and panics for a name the input type does not have.
+- **`Handle` takes `RequireAuth`**: `app.Handle("GET", "/events", events, aemeath.RequireAuth())`. Before, each plain handler had to check the login itself. Any other option panics at startup: it describes a typed route.
+- **`hooks.ts` exports `queryKeys`**, the cache key of each query hook: `queryClient.invalidateQueries({ queryKey: queryKeys.getTasks() })`. Before, you had to copy the key out of the generated code.
+- **`app.SPA("/", "web/dist")` serves a React or Vue app**, so that reloading `/tasks/7` works: it gets `index.html`, where `Static` answers `404`. Missing scripts and API routes stay a `404`.
+- **`aemeath/password` hashes passwords**: `password.Hash` and `password.Check`, PBKDF2-SHA256 from Go's standard library with 600,000 iterations. There was nothing for it, and it is easy to get wrong. `Check` does the same work for an account that does not exist, so the time of the answer does not tell which emails do.
+- **`validate:"date"`**: a day that exists, as `YYYY-MM-DD`. A `pattern=` can check the digits, but lets 2026-02-30 through. The Zod schema and OpenAPI use the same check as the server, leap years included.
+
+### Upgrading
+
+- **Lists**: generate the TypeScript again (`aemeath dev`, or `aemeath ts --out web/src/api`). Code such as `(data.items ?? [])` keeps working; `data.items === null` is never true any more, so use `data.items.length === 0`. A client that needs the `null` gets it from a pointer: `*[]Item`. A server built with `GOEXPERIMENT=nojsonv2` still answers `null`, and its generated types say so.
+- **Groups with `RequireAuth`**: if a plain route, `EnableDocs` or `EnableClient` in such a group was meant to be open, it now answers `401`. Register it on the app or on another group.
+- **React Query keys**: if you wrote `["getTasks", undefined]` by hand, use `queryKeys.getTasks()`.
+- **`Handle` has a new last parameter** (`...RouteOption`). Calls stay the same; an interface of your own that lists `Handle` needs the parameter too.
+- **`Static` for a React app** keeps working. Change it to `SPA` to make reloading a page work.
+
+### Dependencies
+
+- `coder/websocket` 1.8.17 and `golang-jwt/jwt` 5.4.0.
+
+### Docs
+
+- The CLI pages describe CLI v0.11.0, which starts new projects on v0.28.0.
+
+- **Reaching every open page** with server-sent events: a small hub to copy, which also ends the streams of a user who logs out ([Realtime](docs/guide/realtime.md)).
+- **Three reasons a login fails while developing**, and what to do: `Secure` cookies over plain `http://`, the old CSRF token of a page that was open when the server restarted, and one login limit for everybody behind Vite's proxy ([Authentication](docs/guide/auth.md), [Middleware](docs/guide/middleware.md)).
 
 ## [0.27.0] - 2026-12-26
 

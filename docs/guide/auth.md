@@ -67,7 +67,42 @@ Safety properties, each covered by a test:
 - **`s.Login(ctx, key, value)`** issues a new id, deletes the old one and sets the value: use it where a login succeeds, never `Set` alone, so an id planted before the login does not share the logged-in session. `oidc` and `oauth2` `Complete` renew the id themselves. Call `Renew` whenever the user's privilege changes otherwise (becoming admin), and `LogoutOthers` when the password changes.
 - A cookie is only sent when the session was touched, so anonymous visitors get none.
 - A session ended by `Destroy` or `Renew` stays ended: a request of the same visitor that was still running does not store it again.
-- `Config.Insecure` exists for `http://localhost` development only. The default is `Secure`.
+- `Config.Insecure` is for development over plain `http://` only. The default is `Secure`, and a browser that refuses such a cookie shows a login that seems to work and is forgotten at the next request. Chrome and Firefox make an exception for `http://localhost`; Safari does not, and no browser does for `http://192.168.1.10:3000` (your computer, opened from a phone). Turn it on from the environment, so that production stays safe when nobody thinks of it:
+
+```go
+session.Config{Store: store, Insecure: os.Getenv("DEV") == "1"}
+```
+
+### Passwords
+
+`aemeath/password` hashes them with PBKDF2-SHA256 from Go's standard library (600,000 iterations, a random salt). Store the hash, never the password:
+
+```go
+import "github.com/naufalraism/aemeath/password"
+
+hash, err := password.Hash(in.Password) // when the account is made, or the password changes
+
+login := app.Group("/login", aemeath.RateLimiter(5, time.Minute)) // each check costs CPU, and guessing needs many
+aemeath.POST(login, "/", func(c *aemeath.Ctx, in LoginIn) (Me, error) {
+	var user User // stays empty when no account has this email
+	if err := db.From(c).Where("email = ?", in.Email).Limit(1).Find(&user).Error; err != nil {
+		return Me{}, err
+	}
+	ok, err := password.Check(user.PasswordHash, in.Password)
+	if err != nil {
+		return Me{}, err
+	}
+	if !ok {
+		return Me{}, aemeath.Unauthorized("wrong email or password")
+	}
+	return Me{Name: user.Name}, session.From(c).Login(c.Context(), "user_id", user.ID)
+})
+```
+
+- **Call `Check` also when there is no such account**: for an empty hash it does the same work and answers `false`. A quick answer would tell an attacker which emails have an account.
+- **One message for both mistakes**, for the same reason.
+- `validate:"min=8,max=72"` on the password field is a good start: the length matters more than special characters.
+- A check takes about a tenth of a second on purpose. Several on one server at the same moment wait for the CPU, so keep the limit on the login route.
 
 ### Log out on every device
 
@@ -88,7 +123,7 @@ err := session.LogoutUser(ctx, store, "user_id", user.ID) // store: the one in s
 
 - Both know a session's user from **`Login`**. A session whose user was stored with `Set`, or that started before you upgraded to v0.27.0, is not ended this way; `LogoutOthers` in such a session returns `session.ErrNoLogin`.
 - They work with every store, also your own: the store keeps one small note per user who was logged out this way. For that, each request of a logged-in visitor does one more `Load`. If the store cannot answer it, the request gets a `500` instead of being let in.
-- A server that keeps connections open (server-sent events, WebSockets) has to close them itself: the check runs when a request starts.
+- A server that keeps connections open (server-sent events, WebSockets) has to close them itself: the check runs when a request starts. [An example](./realtime.md#tell-every-open-page-that-something-changed).
 
 ### Redis store (several servers, survives restarts)
 
@@ -119,6 +154,16 @@ aemeath.GET(app, "/api/csrf", func(c *aemeath.Ctx, _ struct{}) (map[string]strin
 ```
 
 The front end fetches the token once and sends it as `X-CSRF-Token` on every `POST`, `PUT`, `PATCH` and `DELETE`. Requests with a missing or wrong token get 403. If the request has an `Origin` header, it must be same-origin or listed in `TrustedOrigins`. Fetch a new token after login, because the session id (and token) change.
+
+Fetch one **right before login** too. The token belongs to the session, and `MemoryStore` forgets every session when the server restarts, so a login page that was already open would send an old token and get `csrf: missing or invalid token` for a correct password:
+
+```ts
+async function login(name: string, password: string) {
+  await refreshCsrf() // GET /api/csrf, keep the token for X-CSRF-Token
+  await client.postLogin({ body: { name, password } })
+  await refreshCsrf() // the login changed it
+}
+```
 
 Same-origin means that the `Origin` matches the `Host` the server receives, so **a proxy in front must pass the browser's `Host` on**. If it does not, every login is refused with `csrf: cross-origin request rejected`. For Vite's development proxy that is `changeOrigin: false` (projects from CLI v0.9.1 have it):
 

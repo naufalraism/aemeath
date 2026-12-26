@@ -26,7 +26,7 @@ var fuzzKinds = []reflect.Type{
 func FuzzValidatorTags(f *testing.F) {
 	for i, tag := range []string{
 		"required", "min=1", "max=3", "len=2", "gt=0", "gte=-1", "lt=10", "lte=1e3", "oneof=a b",
-		"email", "url", "uuid", "pattern=^a+$", "required,min=2,max=1", "min=", "len=-1", "oneof=",
+		"email", "url", "uuid", "date", "pattern=^a+$", "required,min=2,max=1", "min=", "len=-1", "oneof=",
 		"pattern=(", "pattern=a,b", "max=99999999999999999999", "gt=NaN", "min=0x10", "lte=1e400",
 		"oneof=1 2", "min=1,required", ",,", "unknownrule", "required,omitempty", "oneof=a  b",
 		"pattern=", "gte=+Inf", "len=1.5", "min=-0", "oneof=\"a\" b", "max=-1",

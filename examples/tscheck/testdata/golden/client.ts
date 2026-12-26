@@ -4,9 +4,9 @@
 export interface User {
   id: number;
   name: string;
-  tags: Array<string> | null;
+  tags: Array<string>;
   nickname: string | null;
-  friends?: Array<User | null> | null | undefined;
+  friends?: Array<User | null> | undefined;
 }
 
 export interface Address {
@@ -21,10 +21,10 @@ export interface Wire {
   ptr: string | null;
   ptr_omit?: string | null | undefined;
   str_omit?: string | undefined;
-  slice: Array<string> | null;
-  map: Record<string, number> | null;
-  int_keys: Record<string, string> | null;
-  bytes: string | null;
+  slice: Array<string>;
+  map: Record<string, number>;
+  int_keys: Record<string, string>;
+  bytes: string;
   array: Array<number>;
   status: string;
   money: unknown;
@@ -34,13 +34,13 @@ export interface Wire {
   any: unknown;
   quoted: string;
   Untagged: string;
-  children: Array<ChildOut> | null;
-  child_ptrs: Array<ChildOut | null> | null;
+  children: Array<ChildOut>;
+  child_ptrs: Array<ChildOut | null>;
   ptr_child: ChildOut | null;
   when: string | null;
   zero?: string | undefined;
-  nested: Record<string, Array<ChildOut> | null> | null;
-  deep: Array<Record<string, Array<string | null> | null> | null> | null;
+  nested: Record<string, Array<ChildOut>>;
+  deep: Array<Record<string, Array<string | null>>>;
 }
 
 export interface Meta {
@@ -138,7 +138,7 @@ async function request<T>(opts: ClientOptions, method: string, path: string, inp
 export function createClient(opts: ClientOptions) {
   return {
     getItems: (input?: { query?: { /** @maxItems 3 */ tag?: Array<string> | null | undefined; /** @maximum 100 */ limit?: number | null | undefined }; headers?: { "X-Trace"?: string | undefined } }) =>
-      request<Array<User> | null>(opts, "GET", "/items", input ?? {}),
+      request<Array<User>>(opts, "GET", "/items", input ?? {}),
     postSignup: (input: { body: { /** Display name @minLength 3 @maxLength 10 @example Bob */ name: string; /** @minLength 1 @format email */ email: string; role?: "admin" | "user" | null | undefined; /** @minimum 18 @maximum 120 (maximum is exclusive) */ age: number; level?: 1 | 2 | 3 | null | undefined; /** @maxItems 2 */ tags?: Array<string> | null | undefined; /** @pattern ^[A-Z]{3}-[0-9]+$ */ code?: string | null | undefined; address: Address; nickname?: string | null | undefined } }) =>
       request<User>(opts, "POST", "/signup", input),
     getItemsById: (input: { path: { id: number } }) =>
@@ -146,13 +146,13 @@ export function createClient(opts: ClientOptions) {
     deleteItemsById: (input: { path: { id: number } }) =>
       request<void>(opts, "DELETE", "/items/{id}", input),
     getPing: () =>
-      request<Record<string, string> | null>(opts, "GET", "/ping", {}),
+      request<Record<string, string>>(opts, "GET", "/ping", {}),
     getWireZero: () =>
       request<Wire>(opts, "GET", "/wire/zero", {}),
     getWireFull: () =>
       request<Wire>(opts, "GET", "/wire/full", {}),
-    postStrict: (input: { body: { /** @minLength 2 @maxLength 5 */ name: string; /** @maxLength 3 */ short?: string | null | undefined; /** @minimum 1 */ age: number; flag: boolean; /** @minimum 1 */ opt_ptr?: number | null | undefined; /** @minItems 1 @maxItems 2 */ tags?: Array<string> | null | undefined; kind?: 1 | 2 | null | undefined; status?: "a" | "b" | null | undefined; /** @format email */ email?: string | null | undefined; /** @format uri */ url?: string | null | undefined; /** @format uuid */ uuid?: string | null | undefined; /** @minimum 0 @maximum 1 (minimum is exclusive) (maximum is exclusive) */ ratio?: number | null | undefined; children?: Array<ChildIn> | null | undefined; when?: string | null | undefined; /** @minLength 3 */ omit?: string | null | undefined; code_i?: string | null | undefined; /** @pattern (\d{1,3})-x */ code_n?: string | null | undefined; /** @pattern ^ab$ */ code_a?: string | null | undefined } }) =>
-      request<Record<string, boolean> | null>(opts, "POST", "/strict", input),
+    postStrict: (input: { body: { /** @minLength 2 @maxLength 5 */ name: string; /** @maxLength 3 */ short?: string | null | undefined; /** @minimum 1 */ age: number; flag: boolean; /** @minimum 1 */ opt_ptr?: number | null | undefined; /** @minItems 1 @maxItems 2 */ tags?: Array<string> | null | undefined; kind?: 1 | 2 | null | undefined; status?: "a" | "b" | null | undefined; /** @format email */ email?: string | null | undefined; /** @format uri */ url?: string | null | undefined; /** @format uuid */ uuid?: string | null | undefined; /** @format date */ day?: string | null | undefined; /** @minimum 0 @maximum 1 (minimum is exclusive) (maximum is exclusive) */ ratio?: number | null | undefined; children?: Array<ChildIn> | null | undefined; when?: string | null | undefined; /** @minLength 3 */ omit?: string | null | undefined; code_i?: string | null | undefined; /** @pattern (\d{1,3})-x */ code_n?: string | null | undefined; /** @pattern ^ab$ */ code_a?: string | null | undefined } }) =>
+      request<Record<string, boolean>>(opts, "POST", "/strict", input),
   };
 }
 

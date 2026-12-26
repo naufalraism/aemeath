@@ -147,24 +147,24 @@ func writeFileIfChanged(path string, content []byte) error {
 // They are public. To serve them only to some users, use Group.EnableClient
 // on a group whose middleware checks them.
 func (a *App) EnableClient() {
-	a.enableClient(a.Handle)
+	a.enableClient(a)
 }
 
 // EnableClient registers <prefix>/client.ts, <prefix>/schemas.ts and
 // <prefix>/hooks.ts inside the group, behind the group's middlewares. The
 // files still cover every route of the app.
 func (g *Group) EnableClient() {
-	g.app.enableClient(g.Handle)
+	g.app.enableClient(g)
 }
 
-func (a *App) enableClient(handle func(method, path string, h HandlerFunc)) {
+func (a *App) enableClient(r Router) {
 	serve := func(path string, gen func() string) {
 		var (
 			mu          sync.Mutex
 			cached      string
 			cachedCount = -1
 		)
-		handle("GET", path, func(c *Ctx) error {
+		r.Handle("GET", path, func(c *Ctx) error {
 			mu.Lock()
 			if cachedCount != len(a.specs) {
 				cached = gen()
@@ -464,7 +464,7 @@ func (g *tsGen) typeRef(t reflect.Type, depth int, input bool) string {
 }
 
 // elemRef is the type of an element of a slice, array or map. In a response,
-// a nil pointer, slice or map inside a collection is JSON null.
+// a nil pointer inside a collection is JSON null.
 func (g *tsGen) elemRef(t reflect.Type, depth int, input bool) string {
 	ref := g.typeRef(t, depth, input)
 	if !input && elemNullable(t) && ref != "unknown" {
@@ -512,8 +512,7 @@ func (g *tsGen) fieldType(f reflect.StructField, depth int, input bool) string {
 			typ = "string" // `json:",string"`: the number travels as a JSON string
 		}
 	}
-	// A nil pointer, slice, or map is encoded as JSON null in responses. In a
-	// request, null is only accepted where the field is optional.
+	// A nil pointer is encoded as JSON null in responses. In a request, null is only accepted where the field is optional.
 	if typ != "unknown" && acceptsNull(f, input) {
 		typ += " | null"
 	}
@@ -571,7 +570,7 @@ func tsDoc(f reflect.StructField, input bool) string {
 		c := ruleConstraints(f)
 		for _, k := range []string{"minLength", "maxLength", "minimum", "maximum", "minItems", "maxItems", "minProperties", "maxProperties", "format", "pattern"} {
 			if _, isFormat := c["format"]; k == "pattern" && isFormat {
-				continue // email, url, uuid: the format says it; skip the long pattern
+				continue // email, url, uuid, date: the format says it; skip the long pattern
 			}
 			if v, ok := c[k]; ok {
 				parts = append(parts, fmt.Sprintf("@%s %v", k, v))
@@ -711,7 +710,7 @@ func (g *tsGen) outType(s routeSpec) string {
 		return "void"
 	}
 	out := g.typeRef(s.out, 0, false)
-	if nilable(s.out) {
+	if nilIsNull && nilable(s.out) {
 		out += " | null"
 	}
 	return out
@@ -852,10 +851,8 @@ func tsIdent(s string) string {
 	return out
 }
 
-// nilable reports whether a nil value of t is encoded as JSON null
-// (a nil slice or map, which is easy to forget to initialize).
 // acceptsNull reports whether the field can be JSON null. In a response, a
-// nil pointer, slice or map is null. In a JSON request body, encoding/json
+// nil pointer is null (a nil slice or map is [] or {}, see nilIsNull). In a JSON request body, encoding/json
 // reads null as "not provided" for any type (a string stays "", an int 0), so
 // null is accepted unless the field is required; a non-pointer struct that
 // contains a required field counts as required, since null leaves those
@@ -863,7 +860,7 @@ func tsIdent(s string) string {
 func acceptsNull(f reflect.StructField, input bool) bool {
 	pointerLike := f.Type.Kind() == reflect.Pointer || nilable(f.Type)
 	if !input {
-		return pointerLike
+		return f.Type.Kind() == reflect.Pointer || (nilIsNull && nilable(f.Type))
 	}
 	if src, _ := paramSource(f); src != "" || formName(f) != "" || isFileType(f.Type) {
 		return pointerLike && !hasRequired(f)
@@ -874,6 +871,8 @@ func acceptsNull(f reflect.StructField, input bool) bool {
 	return !inputRequired(f)
 }
 
+// nilable reports whether t is a slice or a map, whose nil value is easy to
+// forget to initialize.
 func nilable(t reflect.Type) bool {
 	return t.Kind() == reflect.Slice || t.Kind() == reflect.Map
 }

@@ -6,17 +6,17 @@ import { z } from "zod";
 export interface User {
   id: number;
   name: string;
-  tags: Array<string> | null;
+  tags: Array<string>;
   nickname: string | null;
-  friends?: Array<User | null> | null | undefined;
+  friends?: Array<User | null> | undefined;
 }
 
 export const UserSchema: z.ZodType<User> = z.object({
   id: z.number().int(),
   name: z.string(),
-  tags: z.array(z.string()).nullable(),
+  tags: z.array(z.string()),
   nickname: z.string().nullable(),
-  friends: z.array(z.lazy(() => UserSchema).nullable()).nullable().optional(),
+  friends: z.array(z.lazy(() => UserSchema).nullable()).optional(),
 });
 
 export interface Address {
@@ -35,10 +35,10 @@ export interface Wire {
   ptr: string | null;
   ptr_omit?: string | null | undefined;
   str_omit?: string | undefined;
-  slice: Array<string> | null;
-  map: Record<string, number> | null;
-  int_keys: Record<string, string> | null;
-  bytes: string | null;
+  slice: Array<string>;
+  map: Record<string, number>;
+  int_keys: Record<string, string>;
+  bytes: string;
   array: Array<number>;
   status: string;
   money: unknown;
@@ -48,13 +48,13 @@ export interface Wire {
   any: unknown;
   quoted: string;
   Untagged: string;
-  children: Array<ChildOut> | null;
-  child_ptrs: Array<ChildOut | null> | null;
+  children: Array<ChildOut>;
+  child_ptrs: Array<ChildOut | null>;
   ptr_child: ChildOut | null;
   when: string | null;
   zero?: string | undefined;
-  nested: Record<string, Array<ChildOut> | null> | null;
-  deep: Array<Record<string, Array<string | null> | null> | null> | null;
+  nested: Record<string, Array<ChildOut>>;
+  deep: Array<Record<string, Array<string | null>>>;
 }
 
 export const WireSchema: z.ZodType<Wire> = z.object({
@@ -65,10 +65,10 @@ export const WireSchema: z.ZodType<Wire> = z.object({
   ptr: z.string().nullable(),
   ptr_omit: z.string().nullable().optional(),
   str_omit: z.string().optional(),
-  slice: z.array(z.string()).nullable(),
-  map: z.record(z.string(), z.number().int()).nullable(),
-  int_keys: z.record(z.string(), z.string()).nullable(),
-  bytes: z.string().nullable(),
+  slice: z.array(z.string()),
+  map: z.record(z.string(), z.number().int()),
+  int_keys: z.record(z.string(), z.string()),
+  bytes: z.string(),
   array: z.array(z.number().int()),
   status: z.string(),
   money: z.unknown(),
@@ -78,13 +78,13 @@ export const WireSchema: z.ZodType<Wire> = z.object({
   any: z.unknown(),
   quoted: z.string().regex(/^\d+$/),
   Untagged: z.string(),
-  children: z.array(z.lazy(() => ChildOutSchema)).nullable(),
-  child_ptrs: z.array(z.lazy(() => ChildOutSchema).nullable()).nullable(),
+  children: z.array(z.lazy(() => ChildOutSchema)),
+  child_ptrs: z.array(z.lazy(() => ChildOutSchema).nullable()),
   ptr_child: z.lazy(() => ChildOutSchema).nullable(),
   when: z.string().datetime({ offset: true }).nullable(),
   zero: z.string().datetime({ offset: true }).optional(),
-  nested: z.record(z.string(), z.array(z.lazy(() => ChildOutSchema)).nullable()).nullable(),
-  deep: z.array(z.record(z.string(), z.array(z.string().datetime({ offset: true }).nullable()).nullable()).nullable()).nullable(),
+  nested: z.record(z.string(), z.array(z.lazy(() => ChildOutSchema))),
+  deep: z.array(z.record(z.string(), z.array(z.string().datetime({ offset: true }).nullable()))),
 });
 
 export interface Meta {
@@ -152,6 +152,7 @@ export const postStrictBodySchema = z.object({
   email: z.string().regex(new RegExp("^[^\\x00-\\x20\\x7f@<>()\\[\\],;:\"\\\\.]+(\\.[^\\x00-\\x20\\x7f@<>()\\[\\],;:\"\\\\.]+)*@[^\\x00-\\x20\\x7f@<>()\\[\\],;:\"\\\\.]+(\\.[^\\x00-\\x20\\x7f@<>()\\[\\],;:\"\\\\.]+)+$"), "Invalid email address").nullable().optional(),
   url: z.string().regex(new RegExp("^[hH][tT][tT][pP][sS]?://[^\\x00-\\x20\\x7f/?#\\\\]+([/?#][^\\x00-\\x20\\x7f]*)?$"), "Invalid http(s) URL").nullable().optional(),
   uuid: z.string().regex(new RegExp("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"), "Invalid UUID").nullable().optional(),
+  day: z.string().regex(new RegExp("^([0-9]{4}-((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8]))|([0-9]{2}(0[48]|[2468][048]|[13579][26])|([02468][048]|[13579][26])00)-02-29)$"), "Invalid date").nullable().optional(),
   ratio: z.number().gt(0).lt(1).nullable().optional(),
   children: z.array(z.lazy(() => ChildInSchema)).nullable().optional(),
   when: z.string().datetime({ offset: true }).nullable().optional(),

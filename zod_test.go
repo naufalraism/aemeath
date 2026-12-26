@@ -71,7 +71,7 @@ func TestZodSchemas(t *testing.T) {
 	for _, want := range []string{
 		`import { z } from "zod";`,
 		`export const ZUserSchema: z.ZodType<ZUser> = z.object({`,
-		`friends: z.array(z.lazy(() => ZUserSchema).nullable()).nullable().optional()`, // recursive type; a []*T can hold nil
+		`friends: z.array(z.lazy(() => ZUserSchema).nullable()).optional()`, // recursive type; a []*T can hold nil
 		`nick: z.string().nullable()`,
 		`export const postSignupBodySchema = z.object({`,
 		`name: z.string().min(3).max(10)`,
@@ -102,7 +102,7 @@ func TestReactQueryHooks(t *testing.T) {
 		`import { useMutation, useQuery`,
 		`useGetUsers: (input?: Input<"getUsers">`,                                  // GET with optional input: query
 		`useGetUsersById: (input: Input<"getUsersById">`,                           // GET with required input
-		`queryKey: ["getUsersById", input]`,                                        //
+		`queryKey: queryKeys.getUsersById(input)`,                                  //
 		`usePostSignup: (options?: Omit<UseMutationOptions<Output<"postSignup">`,   // POST: mutation
 		`useDeleteUsersById: (options?: Omit<UseMutationOptions<`,                  // DELETE: mutation
 		`useGetPing: (options?: Omit<UseQueryOptions<Output<"getPing">, ApiError>`, // no input: no argument

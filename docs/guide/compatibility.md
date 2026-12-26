@@ -8,7 +8,7 @@ what an upgrade may and may not change in your application.
 
 ## Before 1.0 (now)
 
-Every minor release (v0.26.0 → v0.27.0) may still change the API. Every
+Every minor release (v0.27.0 → v0.28.0) may still change the API. Every
 change that can break a program that compiled before is listed in the
 CHANGELOG under **Breaking changes**, with what to do instead, and
 `aemeath upgrade` shows those notes before it upgrades a project.

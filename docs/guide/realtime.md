@@ -54,6 +54,99 @@ events.addEventListener("tick", (e) => console.log(JSON.parse(e.data).n))
 - The response carries `X-Accel-Buffering: no`, so nginx passes events
   through at once, and `Gzip` leaves `text/event-stream` uncompressed.
 
+### Tell every open page that something changed
+
+`c.SSE()` is one stream to one page. To reach all of them, keep a list of the open streams. This is all it takes on one server:
+
+```go
+type hub struct {
+	mu   sync.Mutex
+	open map[chan string]string // one channel per open page, and whose page it is
+}
+
+func newHub() *hub { return &hub{open: map[chan string]string{}} }
+
+// send tells the pages of one user what changed; "" means everybody.
+func (h *hub) send(user, what string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for ch, owner := range h.open {
+		if user == "" || user == owner {
+			select {
+			case ch <- what:
+			default: // this page is behind: do not make the others wait for it
+				h.drop(ch) // it reconnects and loads everything again
+			}
+		}
+	}
+}
+
+// disconnect ends the streams of a user: call it after a logout.
+func (h *hub) disconnect(user string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for ch, owner := range h.open {
+		if user == owner {
+			h.drop(ch)
+		}
+	}
+}
+
+// drop ends one stream; h.mu is held.
+func (h *hub) drop(ch chan string) {
+	if _, ok := h.open[ch]; ok {
+		delete(h.open, ch)
+		close(ch)
+	}
+}
+
+func (h *hub) events(c *aemeath.Ctx) error {
+	sse, err := c.SSE()
+	if err != nil {
+		return err
+	}
+	ch := make(chan string, 16)
+	h.mu.Lock()
+	h.open[ch] = session.From(c).String("user")
+	h.mu.Unlock()
+	defer func() { h.mu.Lock(); h.drop(ch); h.mu.Unlock() }()
+	for {
+		select {
+		case <-c.Context().Done(): // the page was closed, or the server is stopping
+			return nil
+		case what, ok := <-ch:
+			if !ok || sse.Send("changed", what) != nil {
+				return nil
+			}
+		}
+	}
+}
+```
+
+Register it once, and call `send` after a change:
+
+```go
+live := newHub()
+app.Handle("GET", "/api/events", live.events, aemeath.RequireAuth())
+
+aemeath.POST(app, "/api/tasks", func(c *aemeath.Ctx, in NewTask) (Task, error) {
+	// ... save the task ...
+	live.send("", "tasks")
+	return task, nil
+}, aemeath.RequireAuth())
+```
+
+The page then loads the data again through the usual route, which checks who may see it, so nothing secret goes over the stream:
+
+```ts
+const events = new EventSource("/api/events")
+events.addEventListener("changed", () => queryClient.invalidateQueries())
+events.onopen = () => queryClient.invalidateQueries() // also after a lost connection: something may have been missed
+```
+
+- **Log out ends the stream only if you do it**: the login is checked when a request starts, and this one is already running. Call `live.disconnect(user)` after `Destroy`, [`LogoutOthers` or `LogoutUser`](./auth.md#log-out-on-every-device). The browser reconnects by itself, and a page that is not logged in any more gets a `401` and stops.
+- **Several servers**: each one has its own list, so a change on one does not reach the pages of the other. Pass it on through Redis pub/sub, which calls `send` on every server.
+
 The TypeScript client does not generate typed SSE yet; use `EventSource`
 directly.
 

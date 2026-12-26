@@ -280,6 +280,8 @@ func zodRules(expr string, f reflect.StructField) string {
 				expr += zodFormat(urlPattern, "Invalid http(s) URL")
 			case "uuid":
 				expr += zodFormat(uuidPattern, "Invalid UUID")
+			case "date":
+				expr += zodFormat(datePattern, "Invalid date")
 			case "pattern":
 				// Go and JavaScript regular expressions differ; a pattern that
 				// cannot be translated is left to the server.
@@ -387,6 +389,31 @@ import { type ApiError, type Client } from "./client";
 type Input<K extends keyof Client> = Parameters<Client[K]>[0];
 type Output<K extends keyof Client> = Awaited<ReturnType<Client[K]>>;
 
+/**
+ * The cache key of each query hook, for setQueryData and invalidateQueries:
+ * queryClient.invalidateQueries({ queryKey: queryKeys.getUsers() }) covers every
+ * input of getUsers.
+ */
+export const queryKeys = {
+`)
+	for _, op := range ops {
+		if op.method != "GET" && op.method != "HEAD" {
+			continue
+		}
+		q := jsString(op.name)
+		switch op.mode {
+		case noInput:
+			fmt.Fprintf(&b, "  %s: () => [%s] as const,\n", op.name, q)
+		case optionalInput:
+			// Without input the key stays short, so a route that gets its first
+			// optional parameter keeps the key it had.
+			fmt.Fprintf(&b, "  %s: (input?: Input<%s>) => (input === undefined ? ([%s] as const) : ([%s, input] as const)),\n", op.name, q, q, q)
+		default:
+			fmt.Fprintf(&b, "  %s: (input: Input<%s>) => [%s, input] as const,\n", op.name, q, q)
+		}
+	}
+	b.WriteString(`};
+
 export function createHooks(client: Client) {
   return {
 `)
@@ -396,11 +423,11 @@ export function createHooks(client: Client) {
 		isQuery := op.method == "GET" || op.method == "HEAD"
 		switch {
 		case isQuery && op.mode == noInput:
-			fmt.Fprintf(&b, "    %s: (options?: Omit<UseQueryOptions<Output<%s>, ApiError>, \"queryKey\" | \"queryFn\">) =>\n      useQuery<Output<%s>, ApiError>({ queryKey: [%s], queryFn: () => client.%s(), ...options }),\n", hook, q, q, q, op.name)
+			fmt.Fprintf(&b, "    %s: (options?: Omit<UseQueryOptions<Output<%s>, ApiError>, \"queryKey\" | \"queryFn\">) =>\n      useQuery<Output<%s>, ApiError>({ queryKey: queryKeys.%s(), queryFn: () => client.%s(), ...options }),\n", hook, q, q, op.name, op.name)
 		case isQuery && op.mode == optionalInput:
-			fmt.Fprintf(&b, "    %s: (input?: Input<%s>, options?: Omit<UseQueryOptions<Output<%s>, ApiError>, \"queryKey\" | \"queryFn\">) =>\n      useQuery<Output<%s>, ApiError>({ queryKey: [%s, input], queryFn: () => client.%s(input), ...options }),\n", hook, q, q, q, q, op.name)
+			fmt.Fprintf(&b, "    %s: (input?: Input<%s>, options?: Omit<UseQueryOptions<Output<%s>, ApiError>, \"queryKey\" | \"queryFn\">) =>\n      useQuery<Output<%s>, ApiError>({ queryKey: queryKeys.%s(input), queryFn: () => client.%s(input), ...options }),\n", hook, q, q, q, op.name, op.name)
 		case isQuery:
-			fmt.Fprintf(&b, "    %s: (input: Input<%s>, options?: Omit<UseQueryOptions<Output<%s>, ApiError>, \"queryKey\" | \"queryFn\">) =>\n      useQuery<Output<%s>, ApiError>({ queryKey: [%s, input], queryFn: () => client.%s(input), ...options }),\n", hook, q, q, q, q, op.name)
+			fmt.Fprintf(&b, "    %s: (input: Input<%s>, options?: Omit<UseQueryOptions<Output<%s>, ApiError>, \"queryKey\" | \"queryFn\">) =>\n      useQuery<Output<%s>, ApiError>({ queryKey: queryKeys.%s(input), queryFn: () => client.%s(input), ...options }),\n", hook, q, q, q, op.name, op.name)
 		case op.mode == noInput:
 			fmt.Fprintf(&b, "    %s: (options?: Omit<UseMutationOptions<Output<%s>, ApiError, void>, \"mutationFn\">) =>\n      useMutation<Output<%s>, ApiError, void>({ mutationFn: () => client.%s(), ...options }),\n", hook, q, q, op.name)
 		default:

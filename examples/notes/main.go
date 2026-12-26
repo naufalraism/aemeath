@@ -16,6 +16,7 @@ import (
 	"github.com/naufalraism/aemeath"
 	"github.com/naufalraism/aemeath/csrf"
 	"github.com/naufalraism/aemeath/metrics"
+	"github.com/naufalraism/aemeath/password"
 	"github.com/naufalraism/aemeath/session"
 )
 
@@ -32,7 +33,7 @@ type store struct {
 	mu    sync.Mutex
 	next  int
 	notes map[int]Note
-	users map[string]string // name -> password (a real app stores a password HASH, see the guide)
+	users map[string]string // name -> password hash, never the password
 }
 
 type credentials struct {
@@ -88,10 +89,14 @@ func newApp(insecureCookies bool) *aemeath.App {
 	}, aemeath.Summary("Get the CSRF token to send as X-CSRF-Token"))
 
 	aemeath.POST(app, "/api/signup", func(c *aemeath.Ctx, in credentials) (meOut, error) {
+		hash, err := password.Hash(in.Password)
+		if err != nil {
+			return meOut{}, err
+		}
 		st.mu.Lock()
 		_, exists := st.users[in.Name]
 		if !exists {
-			st.users[in.Name] = in.Password
+			st.users[in.Name] = hash
 		}
 		st.mu.Unlock()
 		if exists {
@@ -102,9 +107,13 @@ func newApp(insecureCookies bool) *aemeath.App {
 
 	aemeath.POST(app, "/api/login", func(c *aemeath.Ctx, in credentials) (meOut, error) {
 		st.mu.Lock()
-		pw, ok := st.users[in.Name]
+		hash := st.users[in.Name] // "" for an unknown name: Check then takes as long and says no
 		st.mu.Unlock()
-		if !ok || pw != in.Password {
+		ok, err := password.Check(hash, in.Password)
+		if err != nil {
+			return meOut{}, err
+		}
+		if !ok {
 			return meOut{}, aemeath.Unauthorized("wrong name or password")
 		}
 		return meOut{Name: in.Name}, login(c, in.Name)

@@ -1,6 +1,7 @@
 import { createClient, ApiError } from "./generated/client";
 import * as S from "./generated/schemas";
-import { createHooks } from "./generated/hooks";
+import { QueryClient } from "@tanstack/react-query";
+import { createHooks, queryKeys } from "./generated/hooks";
 
 const base = "http://localhost:38123";
 const api = createClient({ baseUrl: base });
@@ -35,7 +36,7 @@ function zodFields(issues: { path: PropertyKey[] }[]): string[] {
 // the cases where the two used to disagree: empty values, null, formats,
 // patterns Go and JavaScript read differently, and nested values.
 const ok = { name: "abc", short: "a", age: 1, flag: true, opt_ptr: 1, tags: ["a"], kind: 1, status: "a", email: "a@b.co",
-  url: "https://a.co", uuid: "123e4567-e89b-42d3-a456-426614174000", ratio: 0.5, children: [{ name: "ab" }],
+  url: "https://a.co", uuid: "123e4567-e89b-42d3-a456-426614174000", day: "2026-11-16", ratio: 0.5, children: [{ name: "ab" }],
   when: "2026-11-16T22:00:00+07:00", omit: "abc", code_i: "AB", code_n: "12-x", code_a: "ab" };
 const without = (k: string) => { const { [k]: _, ...rest } = ok as Record<string, unknown>; return rest; };
 const strict: Record<string, unknown> = {
@@ -90,6 +91,18 @@ const strict: Record<string, unknown> = {
   "uuid version 0": { ...ok, uuid: "123e4567-e89b-02d3-a456-426614174000" },
   "uuid without dashes": { ...ok, uuid: "123e4567e89b42d3a456426614174000" },
   "uuid in braces": { ...ok, uuid: "{123e4567-e89b-42d3-a456-426614174000}" },
+  // date
+  "date empty string": { ...ok, day: "" },
+  "date February 30": { ...ok, day: "2026-02-30" },
+  "date February 29, leap year": { ...ok, day: "2028-02-29" },
+  "date February 29, no leap year": { ...ok, day: "2026-02-29" },
+  "date February 29, 1900": { ...ok, day: "1900-02-29" },
+  "date February 29, 2000": { ...ok, day: "2000-02-29" },
+  "date April 31": { ...ok, day: "2026-04-31" },
+  "date month 13": { ...ok, day: "2026-13-01" },
+  "date with time": { ...ok, day: "2026-11-16T00:00:00Z" },
+  "date without zeros": { ...ok, day: "2026-1-5" },
+  "date with newline": { ...ok, day: "2026-01-05\n" },
   // time
   "when Z": { ...ok, when: "2026-11-16T22:00:00Z" },
   "when nanoseconds": { ...ok, when: "2026-11-16T22:00:00.123456789+07:00" },
@@ -165,6 +178,16 @@ async function main() {
   }
   console.log("client delete (204) ->", await api.deleteItemsById({ path: { id: 3 } }));
   console.log("hooks created:", Object.keys(createHooks(api)).join(", "));
+
+  // The exported keys reach what the hooks cached, whatever the input.
+  const cache = new QueryClient();
+  cache.setQueryData(queryKeys.getItems(), "all");
+  cache.setQueryData(queryKeys.getItems({}), "with input");
+  if (cache.getQueryData(["getItems"]) !== "all") throw new Error("getItems() is not the short key");
+  await cache.invalidateQueries({ queryKey: queryKeys.getItems() });
+  for (const key of [queryKeys.getItems(), queryKeys.getItems({})]) {
+    if (!cache.getQueryState(key)?.isInvalidated) throw new Error(`not invalidated: ${JSON.stringify(key)}`);
+  }
   if (mismatches) { console.log(`\n${mismatches} MISMATCH(ES)`); process.exit(1); }
   console.log("\nthe server and the generated Zod schemas made the same accept/reject decision in every case");
 }

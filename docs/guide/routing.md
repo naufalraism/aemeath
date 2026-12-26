@@ -37,6 +37,31 @@ A `json`-tagged field on a `GET` or `DELETE` route is never bound, because those
 
 A plain handler registered with `app.Handle` has no input struct; it reads a path parameter with `c.Param("id")` and everything else from `c.R`.
 
+## Changing some fields (PATCH)
+
+A `PATCH` has three cases for a field: not sent (leave it alone), `null` (clear it) and a value. The first two both leave a pointer `nil`, so ask `c.Sent` whether the field was in the body:
+
+```go
+type PatchTask struct {
+	ID    int     `path:"id"`
+	Title *string `json:"title" validate:"min=1,max=120"`
+	Due   *string `json:"due"`
+}
+
+aemeath.PATCH(app, "/tasks/{id}", func(c *aemeath.Ctx, in PatchTask) (Task, error) {
+	task := find(in.ID)
+	if in.Title != nil {
+		task.Title = *in.Title // a task always has a title: null changes nothing
+	}
+	if c.Sent("due") {
+		task.Due = in.Due // {"due": null} clears it, {} does not get here
+	}
+	return save(task)
+})
+```
+
+The name is the JSON name of a field of the input type; any other name panics, so a typing error does not become "never sent". The generated client already accepts `null` for such a field.
+
 ## Errors and status codes
 
 ```go
@@ -60,5 +85,7 @@ aemeath.GET(admin, "/dashboard", func(c *aemeath.Ctx, _ struct{}) (map[string]st
 ```
 
 `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `Route` and `Register` take a group as well as the app. Inside a group the path is relative to its prefix (`/dashboard` above serves `/admin/dashboard`), and the group's middlewares and options apply.
+
+A plain route takes `RequireAuth` too, and gets it from its group: `app.Handle("GET", "/events", events, aemeath.RequireAuth())`. The other options describe a typed route in the API docs, so `Handle` refuses them.
 
 Register a group's middlewares and options before creating sub-groups; a sub-group copies them when it is created.
