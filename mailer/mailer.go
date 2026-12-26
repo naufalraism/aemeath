@@ -185,7 +185,11 @@ func (p *Plugin) deliver(ctx context.Context, msg *message) error {
 	if err := w.Close(); err != nil {
 		return err
 	}
-	return c.Quit()
+	// The server has taken the message. Some close the connection right away,
+	// and a failed goodbye reported as a failed Send made a job send the
+	// same email again on each retry.
+	_ = c.Quit()
+	return nil
 }
 
 // isLoopback reports whether host is this machine, where plain TCP crosses no
