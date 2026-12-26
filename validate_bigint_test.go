@@ -35,7 +35,9 @@ func TestLargeIntegersAreValidatedExactly(t *testing.T) {
 		`{"small":11}`:                  422,
 	} {
 		rec := httptest.NewRecorder()
-		app.ServeHTTP(rec, httptest.NewRequest("POST", "/x", strings.NewReader(body)))
+		req := httptest.NewRequest("POST", "/x", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		app.ServeHTTP(rec, req)
 		if rec.Code != want {
 			t.Errorf("%s: %d, want %d (%s)", body, rec.Code, want, strings.TrimSpace(rec.Body.String()))
 		}
