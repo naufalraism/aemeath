@@ -657,6 +657,9 @@ func withNull(schema map[string]any, nullable bool) map[string]any {
 	if _, isRef := schema["$ref"]; isRef {
 		return map[string]any{"anyOf": []any{schema, map[string]any{"type": "object", "nullable": true, "enum": []any{nil}}}}
 	}
+	if schema["type"] == nil {
+		return schema // any value, null too; validators refuse "nullable" on its own
+	}
 	schema["nullable"] = true
 	return schema
 }

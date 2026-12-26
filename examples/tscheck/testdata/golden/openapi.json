@@ -695,9 +695,7 @@
                     "nullable": true,
                     "type": "array"
                   },
-                  "menu": {
-                    "nullable": true
-                  },
+                  "menu": {},
                   "price": {
                     "nullable": true,
                     "type": "number"
