@@ -278,6 +278,9 @@ func endless(t reflect.Type) bool {
 	}
 }
 
+// jsonNumberType is a string in Go that encoding/json writes as a number.
+var jsonNumberType = reflect.TypeFor[json.Number]()
+
 // elemNullable reports whether an element of a slice, array or map can be
 // JSON null in a response: a nil pointer (a nil slice or map only where
 // nilIsNull). An interface can be nil too, but the generators describe it as

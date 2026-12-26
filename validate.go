@@ -210,7 +210,7 @@ func wireClass(t reflect.Type) kindClass {
 		t = t.Elem()
 	}
 	class := classOf(t)
-	if isCustomJSON(t) || (class != kindString && isTextType(t)) {
+	if isCustomJSON(t) || t == jsonNumberType || (class != kindString && isTextType(t)) {
 		return kindOther
 	}
 	return class
@@ -222,7 +222,7 @@ func wireClass(t reflect.Type) kindClass {
 // what travels, or reflect.Invalid when there is nothing to check.
 func emptyIsMissing(t reflect.Type) reflect.Kind {
 	switch {
-	case isCustomJSON(t):
+	case isCustomJSON(t), t == jsonNumberType:
 		return reflect.Invalid
 	case t.Kind() != reflect.String && t.Kind() != reflect.Slice && t.Kind() != reflect.Map:
 		return reflect.Invalid

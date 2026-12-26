@@ -438,6 +438,9 @@ func (g *tsGen) typeRef(t reflect.Type, depth int, input bool) string {
 	if isTextType(t) {
 		return "string"
 	}
+	if t == jsonNumberType {
+		return "number"
+	}
 	switch t.Kind() {
 	case reflect.String:
 		return "string"

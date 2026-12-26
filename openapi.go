@@ -351,6 +351,8 @@ func (sb *schemaBuilder) schemaOf(t reflect.Type, input bool) map[string]any {
 		if t.Name() == "UUID" {
 			s["format"] = "uuid"
 		}
+	case t == jsonNumberType:
+		s = map[string]any{"type": "number"}
 	default:
 		s = sb.kindSchema(t, input)
 	}
@@ -480,6 +482,10 @@ func exampleValue(f reflect.StructField, raw string) (any, error) {
 	}
 	if isCustomJSON(t) || isTextType(t) {
 		return jsonExample(t, raw)
+	}
+	if t == jsonNumberType {
+		_, err := scalarExample(reflect.TypeFor[float64](), raw)
+		return json.Number(raw), err
 	}
 	switch t.Kind() {
 	case reflect.String, reflect.Interface:

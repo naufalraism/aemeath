@@ -190,6 +190,9 @@ func (g *tsGen) zodType(t reflect.Type, input bool) string {
 		}
 		return "z.string()"
 	}
+	if t == jsonNumberType {
+		return "z.number()"
+	}
 	switch t.Kind() {
 	case reflect.String:
 		return "z.string()"
