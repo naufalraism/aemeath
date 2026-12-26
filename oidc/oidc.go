@@ -235,11 +235,18 @@ func (p *Provider) Begin(c *aemeath.Ctx) error {
 	return c.Redirect(http.StatusFound, u)
 }
 
-// ErrLogin is the suffix of every Complete failure that means "this login attempt is not valid" (always a 401).
+// ErrLogin is what every Complete failure wraps that means "this login attempt
+// is not valid" (always a 401), so an app can send the visitor back to its
+// login page: errors.Is(err, oidc.ErrLogin).
 var ErrLogin = errors.New("login failed")
 
+// loginError is a 401 that errors.Is recognizes as ErrLogin.
+type loginError struct{ *aemeath.HTTPError }
+
+func (e loginError) Unwrap() []error { return []error{e.HTTPError, ErrLogin} }
+
 func fail(format string, a ...any) error {
-	return aemeath.NewError(http.StatusUnauthorized, "aemeath/oidc: "+fmt.Sprintf(format, a...)+": "+ErrLogin.Error())
+	return loginError{aemeath.NewError(http.StatusUnauthorized, "aemeath/oidc: "+fmt.Sprintf(format, a...)+": "+ErrLogin.Error())}
 }
 
 // Complete finishes the login on the callback request. It checks the state
