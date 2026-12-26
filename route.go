@@ -122,6 +122,17 @@ func prepareInput(t reflect.Type, method, path string, logger *slog.Logger) *inp
 		return info
 	}
 	wild := wildcards(path)
+	sources := map[string]string{} // the field each parameter fills
+	once := func(src, name string, f flatField) {
+		key := src + " " + name
+		if src == "header" {
+			key = strings.ToLower(key)
+		}
+		if first, taken := sources[key]; taken {
+			panic(fmt.Sprintf("aemeath: %s %s: fields %s and %s of %s are both filled from the %s value %q; keep one of them", method, path, first, f.Name, t.Name(), src, name))
+		}
+		sources[key] = f.Name
+	}
 	for _, ff := range flatFields(t) {
 		checkFormTags(t, ff.StructField)
 		if src, name := paramSource(ff.StructField); src != "" {
@@ -131,18 +142,40 @@ func prepareInput(t reflect.Type, method, path string, logger *slog.Logger) *inp
 			if src == "path" && !wild[name] {
 				panic(fmt.Sprintf("aemeath: %s %s: field %s.%s has `path:%q` but the route has no {%s}, so it would always be empty", method, path, t.Name(), ff.Name, name, name))
 			}
+			once(src, name, ff)
 			info.params = append(info.params, ff)
 		} else if formName(ff.StructField) != "" {
 			if !bodyMethod(method) {
 				panic(fmt.Sprintf("aemeath: %s %s: field %s.%s has a `form` tag but %s requests have no body", method, path, t.Name(), ff.Name, method))
 			}
+			once("form", formName(ff.StructField), ff)
 			info.forms = append(info.forms, ff)
 		} else if !bodyMethod(method) && hasJSONName(ff.StructField) {
 			logger.Warn(fmt.Sprintf("aemeath: %s %s: field %s.%s has a json tag but %s requests have no body, so it is never bound; use `query:\"...\"` or `path:\"...\"`",
 				method, path, t.Name(), ff.Name, method))
 		}
 	}
+	if len(info.forms) > 0 {
+		checkNoJSON(t, method, path, logger)
+	}
 	return info
+}
+
+// checkNoJSON looks for JSON fields in an input that is read from a form: a
+// request has one body, so they stay empty. A required one would refuse every
+// request, so it panics; for the others a warning is logged.
+func checkNoJSON(t reflect.Type, method, path string, logger *slog.Logger) {
+	for _, ff := range flatFields(t) {
+		if src, _ := paramSource(ff.StructField); src != "" || formName(ff.StructField) != "" || jsonSkipped(ff.StructField) {
+			continue
+		}
+		if inputRequired(ff.StructField) {
+			panic(fmt.Sprintf("aemeath: %s %s: field %s.%s is required but never filled, so every request would be refused: the input has `form` fields, and a form has no JSON body; give the field a `form` tag", method, path, t.Name(), ff.Name))
+		}
+		if hasJSONName(ff.StructField) {
+			logger.Warn(fmt.Sprintf("aemeath: %s %s: field %s.%s has a json tag but the input is read from a form, so it is never bound; use `form:\"...\"`", method, path, t.Name(), ff.Name))
+		}
+	}
 }
 
 // wildcards returns the names of the wildcards in a route pattern:
@@ -168,6 +201,7 @@ func wildcards(pattern string) map[string]bool {
 // An output of type Handled means fn wrote the response itself.
 func typedHandler[In, Out any](cfg routeConfig, info *inputInfo, fn func(*Ctx, In) (Out, error)) HandlerFunc {
 	handled := reflect.TypeFor[Out]() == reflect.TypeFor[Handled]()
+	isInterface := reflect.TypeFor[Out]().Kind() == reflect.Interface
 	return func(c *Ctx) error {
 		if cfg.secure && !c.authed {
 			return Unauthorized("authentication required")
@@ -184,7 +218,13 @@ func typedHandler[In, Out any](cfg routeConfig, info *inputInfo, fn func(*Ctx, I
 		if handled {
 			return nil
 		}
-		return c.JSON(cfg.status, out)
+		if isInterface {
+			return c.JSON(cfg.status, out)
+		}
+		// By address: encoding/json calls a MarshalText or MarshalJSON of a
+		// pointer only on a value it can point to, and the generators say that
+		// such a type travels as text.
+		return c.JSON(cfg.status, &out)
 	}
 }
 
@@ -430,7 +470,7 @@ func bindParams(c *Ctx, v reflect.Value, info *inputInfo) error {
 		fv, _ := fieldByPath(v, pf.Path, true)
 		fv.SetZero() // a client can never set these through the JSON body
 
-		if src == "query" && fv.Kind() == reflect.Slice && fv.Type().Elem().Kind() != reflect.Uint8 && !isTextType(fv.Type()) {
+		if src == "query" && fv.Kind() == reflect.Slice && !isBytes(fv.Type()) && !isTextType(fv.Type()) {
 			vals := c.R.URL.Query()[name]
 			if len(vals) == 0 {
 				continue
@@ -479,7 +519,7 @@ var textUnmarshalerType = reflect.TypeFor[encoding.TextUnmarshaler]()
 // paramFillable reports whether setField can fill a field of type t from one
 // text value; a query parameter may also be a slice of such values (?tag=a&tag=b).
 func paramFillable(t reflect.Type, query bool) bool {
-	if query && t.Kind() == reflect.Slice && t.Elem().Kind() != reflect.Uint8 && !isTextType(t) {
+	if query && t.Kind() == reflect.Slice && !isBytes(t) && !isTextType(t) {
 		return paramFillable(t.Elem(), false) // query=false: a slice of slices is refused
 	}
 	for t.Kind() == reflect.Pointer {

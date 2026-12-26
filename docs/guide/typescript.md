@@ -12,7 +12,7 @@ app.WriteTypeScript("web/src/api")   // or write the files to disk
 | File | Imports | Works with |
 | :--- | :--- | :--- |
 | `client.ts` | nothing (the platform's `fetch`) | any TypeScript or JavaScript code: React, Vue, Svelte, Angular, Solid, plain JS, Node 18+, Deno, Bun, React Native |
-| `schemas.ts` | `zod` | the same; any form library that takes a Zod schema |
+| `schemas.ts` | `zod` 4.5 or later | the same; any form library that takes a Zod schema |
 | `hooks.ts` | `@tanstack/react-query` | React and React Native only |
 
 So with Vue or Svelte, use `client.ts` (and `schemas.ts` for forms) and leave `hooks.ts` out.
@@ -48,7 +48,9 @@ try {
 }
 ```
 
-## schemas.ts (needs `zod`)
+## schemas.ts (needs `zod` 4.5 or later)
+
+Older versions count an emoji as two characters, so `max=5` refuses four of them while the server accepts five.
 
 One schema per type, plus one per operation input: `postUsersBodySchema`, `getUsersQuerySchema`, `getUsersByIdPathSchema`, `...HeadersSchema`.
 
@@ -81,7 +83,13 @@ queryClient.setQueryData(queryKeys.getUsersById({ path: { id: 7 } }), user);
 
 - **Input**: a field is optional unless it has `validate:"required"` (or is a non-pointer struct containing a required field). An optional field of a JSON body also accepts `null` (`note?: string | null`), because the server reads `null` as "not sent", unless the handler asks [`c.Sent`](./routing.md#changing-some-fields-patch).
 - A path parameter that is missing, empty, `.` or `..` is refused with an `ApiError` of status `0` before anything is sent: browsers resolve those, so `/users/../avatar` would call `/avatar`, another route.
+- `{path...}` takes the rest of the address, which may be empty: `getFilesByRest({ path: { rest: "" } })` calls `/files/`.
+- An optional `query`, `header` or `form` text may be `""`, which the server reads as "not sent": an HTML form submits its empty inputs.
 - **Output**: a field is required unless it has `json:",omitempty"`.
+- A handler that returns a pointer (`*User`) can answer `null`, so the call gives `User | null`. Return `User` when there is always one.
+- A route that answers without a body (status `204`, `HEAD`) gives `void`; its query hook gives `null`.
+- A route that writes its own answer (output type `aemeath.Handled`) gives `unknown`: JSON as its value, other text as a string (a CSV), anything else as a `Blob` (a PDF, an image). Check it before use: `if (file instanceof Blob) ...`.
+- `unknown` also stands for a type with its own `MarshalJSON`, `json.RawMessage`, and a list or map of itself (`type Menu map[string]Menu`).
 - A list or map without a value is `[]` or `{}` in a response, never `null`, so its type is plain `T[]` and `.map` always works. (`encoding/json` writes `null` for a nil slice; Aemeath does not, at any depth. A type with its own `MarshalJSON` decides for itself.) A nil pointer is `null`: `T | null`.
 - `oneof` becomes a literal union (`"admin" | "user"`) of the values that also pass the field's other rules: `oneof=a bbbbbb,max=5` gives `"a"`.
 - Cookie parameters are not part of the browser client.

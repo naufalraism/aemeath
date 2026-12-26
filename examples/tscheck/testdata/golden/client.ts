@@ -55,6 +55,24 @@ export interface ChildOut {
   name: string;
 }
 
+export interface ByIDIn {
+  ID?: number | null | undefined;
+}
+
+export interface ByIDOut {
+  ID: number;
+}
+
+export interface Odd {
+  colors: Array<string>;
+  price: number;
+  raw: unknown;
+  badge: string;
+  menu: unknown;
+  items: Array<ByIDOut>;
+  child: ChildOut | null;
+}
+
 export interface FieldError {
   field: string;
   rule: string;
@@ -87,9 +105,10 @@ interface RequestInput {
   form?: Record<string, unknown>;
 }
 
-async function request<T>(opts: ClientOptions, method: string, path: string, input: RequestInput): Promise<T> {
-  const url = path.replace(/\{([^}]+)\}/g, (_, k: string) => {
+async function request<T>(opts: ClientOptions, method: string, path: string, input: RequestInput, own = false): Promise<T> {
+  const url = path.replace(/\{([^}.]+)(\.\.\.)?\}/g, (_, k: string, rest?: string) => {
     const v = String(input.path?.[k] ?? "");
+    if (v === "" && rest) return ""; // {path...} is the rest of the address, which may be nothing
     // The browser resolves "." and "..", also when encoded, and an empty value
     // leaves "//": each would call another route than the one asked for.
     if (v === "" || v === "." || v === "..") throw new ApiError(0, "path parameter '" + k + "' cannot be '" + v + "'");
@@ -106,15 +125,16 @@ async function request<T>(opts: ClientOptions, method: string, path: string, inp
   }
   const q = qs.toString();
   const extra = typeof opts.headers === "function" ? opts.headers() : opts.headers;
-  const own: Record<string, string> = {};
-  for (const [k, v] of Object.entries(input.headers ?? {})) {
-    if (v !== undefined && v !== null) own[k] = String(v);
-  }
+  // Header names ignore case, but fetch joins "Content-Type" and "content-type"
+  // into one value with a comma, so the later one replaces the earlier.
+  const headers: Record<string, string> = {};
+  const setHeader = (k: string, v?: string) => {
+    for (const old of Object.keys(headers)) if (old.toLowerCase() === k.toLowerCase()) delete headers[old];
+    if (v !== undefined) headers[k] = v;
+  };
   const f = opts.fetch ?? fetch;
   let payload: BodyInit | undefined;
-  let contentType: Record<string, string> = {};
   if (input.form !== undefined) {
-    // multipart/form-data: the browser sets the Content-Type with its boundary.
     const fd = new FormData();
     for (const [k, v] of Object.entries(input.form)) {
       if (v === undefined || v === null) continue;
@@ -123,13 +143,20 @@ async function request<T>(opts: ClientOptions, method: string, path: string, inp
     payload = fd;
   } else if (input.body !== undefined) {
     payload = JSON.stringify(input.body);
-    contentType = { "Content-Type": "application/json" };
+    setHeader("Content-Type", "application/json");
   }
+  for (const [k, v] of Object.entries(extra ?? {})) setHeader(k, v);
+  for (const [k, v] of Object.entries(input.headers ?? {})) {
+    if (v !== undefined && v !== null) setHeader(k, String(v));
+  }
+  // multipart/form-data: the browser sets the Content-Type with its boundary.
+  if (input.form !== undefined) setHeader("Content-Type");
   const res = await f(opts.baseUrl.replace(/\/$/, "") + url + (q ? "?" + q : ""), {
     method,
-    headers: { ...contentType, ...extra, ...own },
+    headers,
     body: payload ?? null,
   });
+  if (own && res.ok) return (await ownBody(res)) as T;
   const text = await res.text();
   let data: any;
   try {
@@ -139,6 +166,26 @@ async function request<T>(opts: ClientOptions, method: string, path: string, inp
   }
   if (!res.ok) throw new ApiError(res.status, data?.error ?? res.statusText, data?.errors);
   return data as T;
+}
+
+/** The answer of a route whose handler writes it itself: JSON as its value, other text as a string, a file as a Blob. */
+async function ownBody(res: Response): Promise<unknown> {
+  const type = (res.headers.get("Content-Type") ?? "").toLowerCase();
+  const json = /[/+]json/.test(type);
+  if (type !== "" && !json && !type.startsWith("text/")) {
+    const blob = await res.blob();
+    return blob.size > 0 ? blob : undefined;
+  }
+  const text = await res.text();
+  if (text === "") return undefined;
+  if (json || type === "" || type.startsWith("text/plain")) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      if (json) throw new ApiError(res.status, "Invalid JSON response");
+    }
+  }
+  return text;
 }
 
 export function createClient(opts: ClientOptions) {
@@ -159,6 +206,16 @@ export function createClient(opts: ClientOptions) {
       request<Wire>(opts, "GET", "/wire/full", {}),
     postStrict: (input: { body: { /** @minLength 2 @maxLength 5 */ name: string; /** @maxLength 3 */ short?: string | null | undefined; /** @minimum 1 */ age: number; flag: boolean; /** @minimum 1 */ opt_ptr?: number | null | undefined; /** @minItems 1 @maxItems 2 */ tags?: Array<string> | null | undefined; kind?: 1 | 2 | null | undefined; status?: "a" | "b" | null | undefined; /** @format email */ email?: string | null | undefined; /** @format uri */ url?: string | null | undefined; /** @format uuid */ uuid?: string | null | undefined; /** @format date */ day?: string | null | undefined; /** @minimum 0 @maximum 1 (minimum is exclusive) (maximum is exclusive) */ ratio?: number | null | undefined; children?: Array<ChildIn> | null | undefined; when?: string | null | undefined; /** @minLength 3 */ omit?: string | null | undefined; code_i?: string | null | undefined; /** @pattern (\d{1,3})-x */ code_n?: string | null | undefined; /** @pattern ^ab$ */ code_a?: string | null | undefined } }) =>
       request<Record<string, boolean>>(opts, "POST", "/strict", input),
+    getAlive: () =>
+      request<void>(opts, "GET", "/alive", {}),
+    getOwnByKind: (input: { path: { kind: string } }) =>
+      request<unknown>(opts, "GET", "/own/{kind}", input, true),
+    getFilesByRest: (input: { path: { rest: string } }) =>
+      request<string>(opts, "GET", "/files/{rest...}", input),
+    postUpload: (input: { form: { /** @minLength 1 */ title: string; file?: File | Blob | null | undefined; /** @format email */ email?: string | undefined; kind?: "a" | "b" | "" | undefined; day?: string | undefined; /** @maxItems 1 */ tags?: Array<string> | null | undefined } }) =>
+      request<boolean>(opts, "POST", "/upload", input),
+    postOdd: (input: { body: { /** @maxItems 2 */ colors?: Array<string> | null | undefined; price?: number | null | undefined; raw: unknown; badge?: string | null | undefined; menu?: unknown; items?: Array<ByIDIn> | null | undefined; child?: ChildIn | null | undefined } }) =>
+      request<Odd>(opts, "POST", "/odd", input),
   };
 }
 

@@ -270,7 +270,7 @@ func TestOpenAPIConstraintsComponentsAndSecurity(t *testing.T) {
 	if age["minimum"] != float64(18) || age["maximum"] != float64(120) || age["exclusiveMaximum"] != true {
 		t.Errorf("age = %v", age)
 	}
-	if enum := props["role"].(map[string]any)["enum"].([]string); len(enum) != 3 {
+	if enum := props["role"].(map[string]any)["enum"].([]any); len(enum) != 4 {
 		t.Errorf("role enum = %v", enum)
 	}
 	if props["tags"].(map[string]any)["maxItems"] != 2 {
@@ -294,8 +294,8 @@ func TestOpenAPIRecursiveTypeUsesRef(t *testing.T) {
 	aemeath.POST(app, "/c", func(_ *aemeath.Ctx, in category) (category, error) { return in, nil })
 	schemas := app.OpenAPI(aemeath.Info{})["components"].(map[string]any)["schemas"].(map[string]any)
 	cat := schemas["Category"].(map[string]any)["properties"].(map[string]any)
-	if cat["parent"].(map[string]any)["allOf"] == nil {
-		t.Fatalf("a nullable pointer to a struct should be allOf+$ref: %v", cat["parent"])
+	if cat["parent"].(map[string]any)["anyOf"] == nil {
+		t.Fatalf("a nullable pointer to a struct should be anyOf+$ref: %v", cat["parent"])
 	}
 }
 

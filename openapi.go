@@ -303,7 +303,7 @@ func (sb *schemaBuilder) nameFor(t reflect.Type, input bool) string {
 	if n, ok := sb.names[key]; ok {
 		return n
 	}
-	base := upperFirst(strings.Trim(nonNameChars.ReplaceAllString(t.Name(), "_"), "_"))
+	base := upperFirst(strings.Trim(nonNameChars.ReplaceAllString(typeName(t), "_"), "_"))
 	if base == "" {
 		base = "Anonymous"
 	}
@@ -351,6 +351,8 @@ func (sb *schemaBuilder) schemaOf(t reflect.Type, input bool) map[string]any {
 		if t.Name() == "UUID" {
 			s["format"] = "uuid"
 		}
+	case t == jsonNumberType:
+		s = map[string]any{"type": "number"}
 	default:
 		s = sb.kindSchema(t, input)
 	}
@@ -372,7 +374,7 @@ func (sb *schemaBuilder) kindSchema(t reflect.Type, input bool) map[string]any {
 	case reflect.Float32, reflect.Float64:
 		return withRange(map[string]any{"type": "number"}, t.Kind())
 	case reflect.Slice, reflect.Array:
-		if t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8 {
+		if isBytes(t) {
 			return map[string]any{"type": "string", "format": "byte"}
 		}
 		return withNull(map[string]any{"type": "array", "items": sb.schemaOf(t.Elem(), input)}, !input && nilIsNull && t.Kind() == reflect.Slice)
@@ -390,7 +392,11 @@ func (sb *schemaBuilder) kindSchema(t reflect.Type, input bool) map[string]any {
 func (sb *schemaBuilder) structSchema(t reflect.Type, input bool, skipParams bool) map[string]any {
 	props := map[string]any{}
 	var required []string
-	for _, f := range jsonFields(t) {
+	fields := nestedFields(t)
+	if skipParams { // the input struct of a route
+		fields = jsonFields(t)
+	}
+	for _, f := range fields {
 		if skipParams {
 			if src, _ := paramSource(f); src != "" || formName(f) != "" {
 				continue
@@ -446,6 +452,13 @@ func (sb *schemaBuilder) annotate(schema map[string]any, f reflect.StructField, 
 	if input {
 		rc := ruleConstraints(f)
 		keepTighter(rc, schema)
+		if enum := reflect.ValueOf(rc["enum"]); enum.IsValid() && schema["nullable"] == true {
+			withNil := make([]any, 0, enum.Len()+1) // an enum has to list null as well
+			for i := range enum.Len() {
+				withNil = append(withNil, enum.Index(i).Interface())
+			}
+			rc["enum"] = append(withNil, nil)
+		}
 		for k, v := range rc {
 			extras[k] = v
 		}
@@ -480,6 +493,10 @@ func exampleValue(f reflect.StructField, raw string) (any, error) {
 	}
 	if isCustomJSON(t) || isTextType(t) {
 		return jsonExample(t, raw)
+	}
+	if t == jsonNumberType {
+		_, err := scalarExample(reflect.TypeFor[float64](), raw)
+		return json.Number(raw), err
 	}
 	switch t.Kind() {
 	case reflect.String, reflect.Interface:
@@ -528,15 +545,14 @@ func jsonExample(t reflect.Type, raw string) (any, error) {
 func ruleConstraints(f reflect.StructField) map[string]any {
 	required, rules := parseRules(reflect.TypeOf(struct{}{}), f)
 	out := map[string]any{}
-	class := classOf(f.Type)
+	class := wireClass(f.Type)
 	base := f.Type
 	for base.Kind() == reflect.Pointer {
 		base = base.Elem()
 	}
 	isMap := base.Kind() == reflect.Map
 	if required && !hasPositiveMin(rules) && !hasRule(rules, "oneof") {
-		// An empty string, list or map counts as missing (not behind a pointer).
-		switch f.Type.Kind() {
+		switch emptyIsMissing(f.Type) {
 		case reflect.String:
 			out["minLength"] = 1
 		case reflect.Slice:
@@ -631,12 +647,15 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 }
 
 // withNull marks a schema nullable: a nil pointer is encoded as JSON null in responses.
+//
+// "nullable" only works next to a "type", and OpenAPI 3.0 has no type null, so
+// a reference gets a second choice that is null and nothing else.
 func withNull(schema map[string]any, nullable bool) map[string]any {
 	if !nullable {
 		return schema
 	}
 	if _, isRef := schema["$ref"]; isRef {
-		return map[string]any{"nullable": true, "allOf": []any{schema}}
+		return map[string]any{"anyOf": []any{schema, map[string]any{"type": "object", "nullable": true, "enum": []any{nil}}}}
 	}
 	schema["nullable"] = true
 	return schema

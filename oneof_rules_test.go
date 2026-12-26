@@ -35,8 +35,8 @@ func TestOneofWithOtherRules(t *testing.T) {
 		{"TypeScript", ts, `after?: "a" | null`},
 		{"TypeScript", ts, `num?: 2 | 30 | null`},
 		{"TypeScript", ts, `frac?: 1 | null`},
-		{"OpenAPI", doc, `"after":{"enum":["a"]`},
-		{"OpenAPI", doc, `"num":{"enum":[2,30]`},
+		{"OpenAPI", doc, `"after":{"enum":["a",null]`},
+		{"OpenAPI", doc, `"num":{"enum":[2,30,null]`},
 	} {
 		if !strings.Contains(c.text, c.want) {
 			t.Errorf("%s: missing %s", c.where, c.want)

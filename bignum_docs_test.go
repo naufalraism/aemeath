@@ -28,7 +28,7 @@ func TestLargeIntegerBoundsAreWrittenExactly(t *testing.T) {
 	for _, c := range []struct{ where, text, want string }{
 		{"OpenAPI", string(doc), `"maximum":9007199254740993`},
 		{"OpenAPI", string(doc), `"exclusiveMinimum":true,"minimum":-9007199254740995`},
-		{"OpenAPI", string(doc), `"enum":[9007199254740993,9007199254740995]`},
+		{"OpenAPI", string(doc), `"enum":[9007199254740993,9007199254740995,null]`},
 		{"OpenAPI", string(doc), `"minimum":-9007199254740997`},
 		{"OpenAPI", string(doc), `"exclusiveMaximum":true,"maximum":9007199254740999`},
 		{"Zod", zod, ".lte(9007199254740993)"},

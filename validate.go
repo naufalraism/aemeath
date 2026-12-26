@@ -93,9 +93,16 @@ type typePlan struct {
 	fields []*fieldPlan
 }
 
+// planKey tells the input struct of a route, whose path, query, header, cookie
+// and form tags count, from the same type inside a body, where they do not.
+type planKey struct {
+	t      reflect.Type
+	nested bool
+}
+
 var (
 	planMu sync.Mutex
-	plans  = map[reflect.Type]*typePlan{}
+	plans  = map[planKey]*typePlan{}
 )
 
 // planFor builds (once) the validation plan of a struct type. It panics at
@@ -109,20 +116,21 @@ func planFor(t reflect.Type) *typePlan {
 	}
 	planMu.Lock()
 	defer planMu.Unlock()
-	return buildPlan(t)
+	return buildPlan(planKey{t, false})
 }
 
-func buildPlan(t reflect.Type) *typePlan {
-	if p, ok := plans[t]; ok {
+func buildPlan(key planKey) *typePlan {
+	t := key.t
+	if p, ok := plans[key]; ok {
 		return p
 	}
 	p := &typePlan{}
-	plans[t] = p // registered before the fields so recursive types terminate
+	plans[key] = p // registered before the fields so recursive types terminate
 	defer func() {
 		// An invalid tag panics below. Forget the half-built plan, so a
 		// recovered panic cannot leave a type that is silently not validated.
 		if r := recover(); r != nil {
-			delete(plans, t)
+			delete(plans, key)
 			panic(r)
 		}
 	}()
@@ -132,6 +140,9 @@ func buildPlan(t reflect.Type) *typePlan {
 	for _, ff := range flatFields(t) {
 		f := ff.StructField
 		checkTagSyntax(t, f)
+		if key.nested {
+			f.Tag = dropSourceTags(f.Tag)
+		}
 		fp := &fieldPlan{field: f, path: ff.Path, name: fieldDisplayName(f)}
 		if _, param := paramSource(f); param == "" && formName(f) == "" && !jsonSkipped(f) {
 			fp.jsonKey = jsonName(f)
@@ -146,7 +157,7 @@ func buildPlan(t reflect.Type) *typePlan {
 				t.Name(), f.Name, f.Type, f.Type))
 		}
 		if nt := nestedStruct(f.Type); nt != nil {
-			fp.nested = buildPlan(nt)
+			fp.nested = buildPlan(planKey{nt, true})
 		}
 		p.fields = append(p.fields, fp)
 	}
@@ -157,6 +168,9 @@ func buildPlan(t reflect.Type) *typePlan {
 // arrays and maps, or nil. Types that serialize as text (time.Time, UUIDs)
 // are leaves.
 func nestedStruct(t reflect.Type) reflect.Type {
+	if endless(t) {
+		return nil
+	}
 	for {
 		switch t.Kind() {
 		case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map:
@@ -196,6 +210,37 @@ func classOf(t reflect.Type) kindClass {
 		return kindList
 	}
 	return kindOther
+}
+
+// wireClass is classOf for what travels in JSON, which decides the rules the
+// generators can write: none for a type with its own JSON (json.RawMessage),
+// nor for one that is not a string in Go but travels as text (an enum with
+// MarshalText). The server checks those rules on the Go value.
+func wireClass(t reflect.Type) kindClass {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	class := classOf(t)
+	if isCustomJSON(t) || t == jsonNumberType || (class != kindString && isTextType(t)) {
+		return kindOther
+	}
+	return class
+}
+
+// emptyIsMissing says how "required" shows in a schema, besides the field
+// being there: the server reads an empty string, list or map as missing.
+// (Behind a pointer, only null is missing: "" is a value.) It is the kind of
+// what travels, or reflect.Invalid when there is nothing to check.
+func emptyIsMissing(t reflect.Type) reflect.Kind {
+	switch {
+	case isCustomJSON(t), t == jsonNumberType:
+		return reflect.Invalid
+	case t.Kind() != reflect.String && t.Kind() != reflect.Slice && t.Kind() != reflect.Map:
+		return reflect.Invalid
+	case isTextType(t):
+		return reflect.String // net.IP: a list in Go, text in JSON
+	}
+	return t.Kind()
 }
 
 // parseRules parses the `validate` tag of a field. A rule that makes no sense
@@ -801,7 +846,7 @@ func inputRequired(f reflect.StructField) bool {
 	}
 	planMu.Lock()
 	defer planMu.Unlock()
-	return planHasRequired(buildPlan(t), map[*typePlan]bool{})
+	return planHasRequired(buildPlan(planKey{t, true}), map[*typePlan]bool{})
 }
 
 func planHasRequired(p *typePlan, seen map[*typePlan]bool) bool {

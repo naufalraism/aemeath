@@ -128,9 +128,13 @@ func fieldPathName(t reflect.Type, path []int) string {
 // checkJSONNames refuses, at registration, a type that encoding/json cannot
 // send whole: two fields with the same JSON name at the same depth (neither
 // travels). It also refuses an `example` tag that is not a value of its
-// field's type, which would make /openapi.json contradict itself. It looks
+// field's type, which would make /openapi.json contradict itself, and the
+// string option on text (see doubleQuoted). It looks
 // through pointers, slices, arrays, maps and fields.
 func checkJSONNames(t reflect.Type, seen map[reflect.Type]bool) {
+	if endless(t) {
+		return
+	}
 	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array || t.Kind() == reflect.Map {
 		t = t.Elem()
 	}
@@ -142,6 +146,9 @@ func checkJSONNames(t reflect.Type, seen map[reflect.Type]bool) {
 		panic(fmt.Sprintf("aemeath: %s: fields %s and %s both have the JSON name %q at the same depth, so encoding/json sends and reads neither; rename one, or give the one that should win a json tag", t, a, b, name))
 	}
 	for _, f := range flatFields(t) {
+		if doubleQuoted(f.StructField) && !jsonSkipped(f.StructField) {
+			panic(fmt.Sprintf("aemeath: %s.%s: the string option of `json:%q` is for numbers and booleans; on text, encoding/json sends \"\\\"x\\\"\" and refuses \"x\"; remove it", t, f.Name, f.Tag.Get("json")))
+		}
 		if ex := f.Tag.Get("example"); ex != "" {
 			if _, err := exampleValue(f.StructField, ex); err != nil {
 				panic(fmt.Sprintf("aemeath: %s.%s: example %q is not a value of type %s: %v", t, f.Name, ex, f.Type, err))
@@ -210,6 +217,32 @@ func jsonFields(t reflect.Type) []reflect.StructField {
 	return out
 }
 
+// nestedFields is jsonFields for a struct inside a body or a response, where
+// everything is JSON: a tag that names a path, query, header, cookie or form
+// value only counts in the input struct of a route.
+func nestedFields(t reflect.Type) []reflect.StructField {
+	out := jsonFields(t)
+	for i := range out {
+		out[i].Tag = dropSourceTags(out[i].Tag)
+	}
+	return out
+}
+
+// dropSourceTags returns tag without the keys that bind a field from outside
+// the JSON body.
+func dropSourceTags(tag reflect.StructTag) reflect.StructTag {
+	var kept []string
+	for _, key := range fieldTagKeys {
+		if v, ok := tag.Lookup(key); ok {
+			kept = append(kept, key+":"+strconv.Quote(v))
+		}
+	}
+	return reflect.StructTag(strings.Join(kept, " "))
+}
+
+// fieldTagKeys are the tags read from a field of a nested struct.
+var fieldTagKeys = []string{"json", "validate", "description", "example", "aemeath_json", "aemeath_via"}
+
 // fieldByPath walks an index path from v. When alloc is true, nil embedded
 // pointers on the way are allocated; otherwise the walk reports false.
 func fieldByPath(v reflect.Value, path []int, alloc bool) (reflect.Value, bool) {
@@ -240,13 +273,43 @@ var (
 // UnmarshalJSON, which includes json.RawMessage). Its Go fields say nothing
 // about what travels on the wire, so the generators describe it as unknown.
 // time.Time is excluded: its JSON form is known.
+//
+// So is a list or map of itself (type Menu map[string]Menu): TypeScript has no
+// short way to write it.
 func isCustomJSON(t reflect.Type) bool {
 	if t == timeType {
 		return false
 	}
+	if endless(t) {
+		return true
+	}
 	p := reflect.PointerTo(t)
 	return t.Implements(jsonMarshalerType) || p.Implements(jsonMarshalerType) || p.Implements(jsonUnmarshalerType)
 }
+
+// endless reports whether t is a list, map or pointer that leads back to
+// itself without a struct on the way, such as type Menu map[string]Menu.
+// Looking for the element type of one never ends.
+func endless(t reflect.Type) bool {
+	seen := map[reflect.Type]bool{}
+	for {
+		switch t.Kind() {
+		case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map:
+		default:
+			return false
+		}
+		if t.Name() != "" { // only a named type can refer to itself
+			if seen[t] {
+				return true
+			}
+			seen[t] = true
+		}
+		t = t.Elem()
+	}
+}
+
+// jsonNumberType is a string in Go that encoding/json writes as a number.
+var jsonNumberType = reflect.TypeFor[json.Number]()
 
 // elemNullable reports whether an element of a slice, array or map can be
 // JSON null in a response: a nil pointer (a nil slice or map only where
@@ -557,6 +620,17 @@ func jsEscape(b *strings.Builder, src string, i *int, inClass, ci bool) bool {
 		return false // \C and anything RE2 itself would refuse
 	}
 	return true
+}
+
+// isBytes reports whether encoding/json writes t as one base64 string: a
+// []byte, or a list of another byte type, unless that type writes itself
+// ([]Color, where Color is a uint8 with MarshalText, is a list of names).
+func isBytes(t reflect.Type) bool {
+	if t.Kind() != reflect.Slice || t.Elem().Kind() != reflect.Uint8 {
+		return false
+	}
+	p := reflect.PointerTo(t.Elem())
+	return !p.Implements(jsonMarshalerType) && !p.Implements(textMarshalerType)
 }
 
 // isTextType reports whether encoding/json serializes t as a JSON string

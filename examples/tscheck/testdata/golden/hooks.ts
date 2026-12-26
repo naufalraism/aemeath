@@ -18,6 +18,9 @@ export const queryKeys = {
   getPing: () => ["getPing"] as const,
   getWireZero: () => ["getWireZero"] as const,
   getWireFull: () => ["getWireFull"] as const,
+  getAlive: () => ["getAlive"] as const,
+  getOwnByKind: (input: Input<"getOwnByKind">) => ["getOwnByKind", input] as const,
+  getFilesByRest: (input: Input<"getFilesByRest">) => ["getFilesByRest", input] as const,
 };
 
 export function createHooks(client: Client) {
@@ -38,5 +41,15 @@ export function createHooks(client: Client) {
       useQuery<Output<"getWireFull">, ApiError>({ queryKey: queryKeys.getWireFull(), queryFn: () => client.getWireFull(), ...options }),
     usePostStrict: (options?: Omit<UseMutationOptions<Output<"postStrict">, ApiError, Input<"postStrict">>, "mutationFn">) =>
       useMutation<Output<"postStrict">, ApiError, Input<"postStrict">>({ mutationFn: (input) => client.postStrict(input as never), ...options }),
+    useGetAlive: (options?: Omit<UseQueryOptions<null, ApiError>, "queryKey" | "queryFn">) =>
+      useQuery<null, ApiError>({ queryKey: queryKeys.getAlive(), queryFn: () => client.getAlive().then(() => null), ...options }),
+    useGetOwnByKind: (input: Input<"getOwnByKind">, options?: Omit<UseQueryOptions<Output<"getOwnByKind">, ApiError>, "queryKey" | "queryFn">) =>
+      useQuery<Output<"getOwnByKind">, ApiError>({ queryKey: queryKeys.getOwnByKind(input), queryFn: () => client.getOwnByKind(input).then((d) => d ?? null), ...options }),
+    useGetFilesByRest: (input: Input<"getFilesByRest">, options?: Omit<UseQueryOptions<Output<"getFilesByRest">, ApiError>, "queryKey" | "queryFn">) =>
+      useQuery<Output<"getFilesByRest">, ApiError>({ queryKey: queryKeys.getFilesByRest(input), queryFn: () => client.getFilesByRest(input), ...options }),
+    usePostUpload: (options?: Omit<UseMutationOptions<Output<"postUpload">, ApiError, Input<"postUpload">>, "mutationFn">) =>
+      useMutation<Output<"postUpload">, ApiError, Input<"postUpload">>({ mutationFn: (input) => client.postUpload(input as never), ...options }),
+    usePostOdd: (options?: Omit<UseMutationOptions<Output<"postOdd">, ApiError, Input<"postOdd">>, "mutationFn">) =>
+      useMutation<Output<"postOdd">, ApiError, Input<"postOdd">>({ mutationFn: (input) => client.postOdd(input as never), ...options }),
   };
 }

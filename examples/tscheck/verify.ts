@@ -191,6 +191,63 @@ async function main() {
   const want = ["/items/7", "/items/...", "/items/a%2F..%2Fb", "/items/%252e%252e", "/items/0"];
   if (sent.join() !== want.join()) throw new Error(`path parameters: ${sent}, want ${want}`);
   console.log("path parameters:", sent.join(" "));
+
+  // One Content-Type, whatever the case it is written in.
+  let sentHeaders = new Headers();
+  const headerSpy = (headers: Record<string, string>) =>
+    createClient({ baseUrl: "http://h", headers, fetch: async (u, init) => { sentHeaders = new Request(String(u), init).headers; return new Response("null"); } });
+  await headerSpy({ "content-type": "application/json" }).postSignup({ body: valid as never });
+  if (sentHeaders.get("content-type") !== "application/json") throw new Error(`Content-Type: ${sentHeaders.get("content-type")}`);
+  await headerSpy({ "Content-Type": "application/json", "x-trace": "all" }).postUpload({ form: { title: "t" } });
+  if (!sentHeaders.get("content-type")?.startsWith("multipart/form-data; boundary=")) throw new Error(`form Content-Type: ${sentHeaders.get("content-type")}`);
+  await headerSpy({ "x-trace": "all", Authorization: "Bearer t" }).getItems({ headers: { "X-Trace": "one" } });
+  if (sentHeaders.get("x-trace") !== "one" || sentHeaders.get("authorization") !== "Bearer t") throw new Error(`headers: ${sentHeaders.get("x-trace")}, ${sentHeaders.get("authorization")}`);
+  if (!(await api.postUpload({ form: { title: "t" } }))) throw new Error("the form did not arrive");
+
+  // Types whose JSON is not what their Go type suggests, there and back.
+  const odd = { colors: ["green"], price: 1.5, raw: { a: [1] }, badge: "star", menu: { file: { open: {} } }, items: [{ ID: 1 }], child: null };
+  for (const [name, body] of Object.entries<Record<string, unknown>>({
+    all: odd, "only raw": { raw: 1 }, "items [{}]": { raw: 1, items: [{}] }, "3 colors": { raw: 1, colors: ["red", "red", "red"] },
+    "colors text": { raw: 1, colors: "red" }, "price text": { raw: 1, price: "cheap" }, "badge number": { raw: 1, badge: 1 }, "no raw": { price: 1 },
+  })) {
+    const answer = await api.postOdd({ body: body as never }).catch((e) => e);
+    const server = !(answer instanceof Error);
+    const zod = S.postOddBodySchema.safeParse(body).success;
+    if (server !== zod) { mismatches++; console.log("MISMATCH odd", name, { server, zod }); }
+    if (server) S.OddSchema.parse(answer);
+    if (name === "all" && JSON.stringify(answer) !== JSON.stringify(odd)) throw new Error("odd: " + JSON.stringify(answer));
+  }
+
+  // The empty inputs of a form count as not sent, for the server and for Zod.
+  const forms: Record<string, unknown>[] = [
+    { title: "t", email: "", kind: "", day: "" }, { title: "t", email: "a@b.co", kind: "a", day: "2026-12-26T00:00:00Z" },
+    { title: "" }, { title: "t", email: "x" }, { title: "t", kind: "c" }, { title: "t", day: "today" }, { title: "t", tags: ["", ""] }, { title: "t", tags: [""] },
+  ];
+  for (const form of forms) {
+    const server = await api.postUpload({ form: form as never }).then(() => true, () => false);
+    const zod = S.postUploadFormSchema.safeParse(form).success;
+    if (server !== zod) { mismatches++; console.log("MISMATCH form", JSON.stringify(form), { server, zod }); }
+  }
+  const parsed = S.postUploadFormSchema.parse({ title: "t", kind: "" });
+  await api.postUpload({ form: parsed }); // the types fit too
+
+  // {rest...} is the rest of the address: any text, also none.
+  for (const rest of ["", "a", "a/b", "../x", "a b?c#d"]) {
+    const got = await api.getFilesByRest({ path: { rest } });
+    if (got !== rest) throw new Error(`/files/{rest...} with ${JSON.stringify(rest)}: ${JSON.stringify(got)}`);
+  }
+
+  // A route that writes its own answer (a CSV, a file) gives it as it is.
+  const own = async (kind: string) => {
+    const v = await api.getOwnByKind({ path: { kind } });
+    return v instanceof Blob ? `Blob of ${v.size} bytes, ${v.type}` : JSON.stringify(v);
+  };
+  for (const [kind, want] of Object.entries({ csv: '"a,b\\n1,2"', digit: '"7"', file: "Blob of 6 bytes, application/pdf", json: '{"n":1}', plain: '"hello"', empty: undefined })) {
+    const got = await own(kind);
+    if (got !== want) throw new Error(`/own/${kind}: ${got}, want ${want}`);
+  }
+  const bad = await own("bad").catch((e) => e);
+  if (!(bad instanceof ApiError)) throw new Error(`/own/bad: ${bad}`);
   console.log("hooks created:", Object.keys(createHooks(api)).join(", "));
 
   // The exported keys reach what the hooks cached, whatever the input.

@@ -193,10 +193,18 @@ func encodeRequest(method, pattern string, in any) (encodedRequest, error) {
 		}
 		paramNames = append(paramNames, jsonName(ff.StructField))
 		fv, ok := fieldByPath(v, ff.Path, false)
-		emptyPath := func() error { return fmt.Errorf("aemeath: path param %q is empty", name) }
+		emptyPath := func() error {
+			if strings.Contains(pattern, "{"+name+"...}") { // the rest of the address, which may be nothing
+				enc.path = strings.ReplaceAll(enc.path, "{"+name+"}", "")
+				return nil
+			}
+			return fmt.Errorf("aemeath: path param %q is empty", name)
+		}
 		if !ok {
 			if src == "path" {
-				return enc, emptyPath()
+				if err := emptyPath(); err != nil {
+					return enc, err
+				}
 			}
 			continue
 		}
@@ -216,7 +224,7 @@ func encodeRequest(method, pattern string, in any) (encodedRequest, error) {
 		}
 
 		// Repeated query keys for slices: ?tag=a&tag=b
-		if src == "query" && !nilPtr && raw.Kind() == reflect.Slice && raw.Type().Elem().Kind() != reflect.Uint8 && !isTextType(raw.Type()) {
+		if src == "query" && !nilPtr && raw.Kind() == reflect.Slice && !isBytes(raw.Type()) && !isTextType(raw.Type()) {
 			for j := 0; j < raw.Len(); j++ {
 				enc.query.Add(name, formatParam(raw.Index(j)))
 			}
@@ -225,7 +233,9 @@ func encodeRequest(method, pattern string, in any) (encodedRequest, error) {
 
 		if nilPtr || (!isPtr && raw.IsZero()) {
 			if src == "path" {
-				return enc, emptyPath()
+				if err := emptyPath(); err != nil {
+					return enc, err
+				}
 			}
 			continue
 		}
@@ -233,7 +243,10 @@ func encodeRequest(method, pattern string, in any) (encodedRequest, error) {
 		switch src {
 		case "path":
 			if s == "" {
-				return enc, emptyPath()
+				if err := emptyPath(); err != nil {
+					return enc, err
+				}
+				continue
 			}
 			if s == "." || s == ".." {
 				// Servers and proxies resolve these, also when encoded, so the
