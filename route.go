@@ -201,6 +201,7 @@ func wildcards(pattern string) map[string]bool {
 // An output of type Handled means fn wrote the response itself.
 func typedHandler[In, Out any](cfg routeConfig, info *inputInfo, fn func(*Ctx, In) (Out, error)) HandlerFunc {
 	handled := reflect.TypeFor[Out]() == reflect.TypeFor[Handled]()
+	isInterface := reflect.TypeFor[Out]().Kind() == reflect.Interface
 	return func(c *Ctx) error {
 		if cfg.secure && !c.authed {
 			return Unauthorized("authentication required")
@@ -217,7 +218,13 @@ func typedHandler[In, Out any](cfg routeConfig, info *inputInfo, fn func(*Ctx, I
 		if handled {
 			return nil
 		}
-		return c.JSON(cfg.status, out)
+		if isInterface {
+			return c.JSON(cfg.status, out)
+		}
+		// By address: encoding/json calls a MarshalText or MarshalJSON of a
+		// pointer only on a value it can point to, and the generators say that
+		// such a type travels as text.
+		return c.JSON(cfg.status, &out)
 	}
 }
 

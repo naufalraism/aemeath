@@ -82,7 +82,7 @@ Allocation counts do not depend on the machine (they do depend on the Go version
 | Route | Allocations | Memory |
 | :--- | :--- | :--- |
 | plain `GET`, no input | 15 | 1,496 B |
-| JSON `POST`, two validated fields | 31 | 7.2 KB |
+| JSON `POST`, two validated fields | 30 | 7.2 KB |
 
 Both include the cost of building the test request. To tell `{"website": ""}` from a missing key, Aemeath reads the JSON body a second time, but only when a validated value turns out to be empty; a body whose validated values are all filled in is decoded once. Measure your own routes:
 
