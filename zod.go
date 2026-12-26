@@ -208,6 +208,9 @@ func (g *tsGen) zodType(t reflect.Type, input bool) string {
 		return "z.number()" + zodRange(t.Kind())
 	case reflect.Slice, reflect.Array:
 		if isBytes(t) {
+			if input {
+				return "z.string()" + base64Check
+			}
 			return "z.string()"
 		}
 		return "z.array(" + g.zodElem(t.Elem(), input) + ")"
@@ -255,6 +258,7 @@ func zodRules(expr string, f reflect.StructField) string {
 		base = base.Elem()
 	}
 	isMap := base.Kind() == reflect.Map
+	inBytes := isBytes(base)
 	if required && !hasPositiveMin(rules) {
 		switch emptyIsMissing(f) {
 		case reflect.String, reflect.Slice:
@@ -309,6 +313,17 @@ func zodRules(expr string, f reflect.StructField) string {
 				expr += ".lt(" + numText(r.num, r.exact) + ")"
 			}
 		case kindList:
+			if inBytes {
+				switch r.name {
+				case "min":
+					expr += byteSize(">=", r.num)
+				case "max":
+					expr += byteSize("<=", r.num)
+				case "len":
+					expr += byteSize("===", r.num)
+				}
+				continue
+			}
 			if isMap {
 				// z.record has no size checks of its own.
 				switch r.name {
@@ -446,8 +461,22 @@ export function createHooks(client: Client) {
 // mapSize checks the number of keys of a z.record, as the server checks the
 // length of a map.
 func mapSize(op string, n float64) string {
+	return sizeCheck("Object.keys(v).length", op, n)
+}
+
+// base64Check accepts the texts that encoding/json reads into a []byte. It
+// skips line breaks, and wants the padding.
+const base64Check = `.refine((v) => /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(v.replace(/[\r\n]/g, "")), "must be base64")`
+
+// byteSize checks the number of bytes in a base64 string, as the server
+// checks the length of the []byte.
+func byteSize(op string, n float64) string {
+	return sizeCheck(`Math.floor((v.replace(/[\r\n=]/g, "").length * 3) / 4)`, op, n)
+}
+
+func sizeCheck(size, op string, n float64) string {
 	word := map[string]string{">=": "at least", "<=": "at most", "===": "exactly"}[op]
-	return ".refine((v) => Object.keys(v).length " + op + " " + num(n) + ", " + jsString("must contain "+word+" "+num(n)+" items") + ")" // the server's message
+	return ".refine((v) => " + size + " " + op + " " + num(n) + ", " + jsString("must contain "+word+" "+num(n)+" items") + ")" // the server's message
 }
 
 // hasPositiveMin reports whether a min or len rule already demands at least

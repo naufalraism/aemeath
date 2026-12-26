@@ -551,6 +551,7 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 		base = base.Elem()
 	}
 	isMap := base.Kind() == reflect.Map
+	inBytes := isBytes(base)
 	if required && !hasPositiveMin(rules) && !hasRule(rules, "oneof") {
 		switch emptyIsMissing(f) {
 		case reflect.String:
@@ -614,6 +615,9 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 				out["enum"] = enum
 			}
 		case kindList:
+			if inBytes {
+				r.num = math.Ceil(r.num/3) * 4 // three bytes are four characters of base64
+			}
 			switch r.name {
 			case "min":
 				lo.offer(r, false)
@@ -635,10 +639,14 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 		lo.writeNumber(out, "minimum", "exclusiveMinimum")
 		hi.writeNumber(out, "maximum", "exclusiveMaximum")
 	case kindList:
-		if isMap {
+		switch {
+		case inBytes:
+			lo.writeLength(out, "minLength")
+			hi.writeLength(out, "maxLength")
+		case isMap:
 			lo.writeLength(out, "minProperties")
 			hi.writeLength(out, "maxProperties")
-		} else {
+		default:
 			lo.writeLength(out, "minItems")
 			hi.writeLength(out, "maxItems")
 		}
