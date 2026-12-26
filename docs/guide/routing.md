@@ -86,4 +86,6 @@ aemeath.GET(admin, "/dashboard", func(c *aemeath.Ctx, _ struct{}) (map[string]st
 
 `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `Route` and `Register` take a group as well as the app. Inside a group the path is relative to its prefix (`/dashboard` above serves `/admin/dashboard`), and the group's middlewares and options apply.
 
+A plain route takes `RequireAuth` too, and gets it from its group: `app.Handle("GET", "/events", events, aemeath.RequireAuth())`. The other options describe a typed route in the API docs, so `Handle` refuses them.
+
 Register a group's middlewares and options before creating sub-groups; a sub-group copies them when it is created.

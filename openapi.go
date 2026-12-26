@@ -114,22 +114,22 @@ func (a *App) OpenAPI(info Info) map[string]any {
 // They are public. To serve them only to some users, use Group.EnableDocs on
 // a group whose middleware checks them.
 func (a *App) EnableDocs(info Info) {
-	a.enableDocs(a.Handle, info)
+	a.enableDocs(a, info)
 }
 
 // EnableDocs registers GET <prefix>/openapi.json and GET <prefix>/docs inside
 // the group, behind the group's middlewares: for example docs that only
 // signed-in admins can open. The document still describes the whole app.
 func (g *Group) EnableDocs(info Info) {
-	g.app.enableDocs(g.Handle, info)
+	g.app.enableDocs(g, info)
 }
 
-func (a *App) enableDocs(handle func(method, path string, h HandlerFunc), info Info) {
+func (a *App) enableDocs(r Router, info Info) {
 	a.docsInfo = info // also the title of the document written for the CLI (EnvOpenAPIOut)
-	handle("GET", "/openapi.json", func(c *Ctx) error {
+	r.Handle("GET", "/openapi.json", func(c *Ctx) error {
 		return c.JSON(200, a.OpenAPI(info))
 	})
-	handle("GET", "/docs", func(c *Ctx) error {
+	r.Handle("GET", "/docs", func(c *Ctx) error {
 		c.W.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, err := io.WriteString(c.W, fmt.Sprintf(docsHTML, html.EscapeString(info.Title)))
 		return err

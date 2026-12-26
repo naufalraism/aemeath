@@ -50,8 +50,9 @@ func (g *Group) Group(prefix string, mws ...Middleware) *Group {
 }
 
 // Options sets route options (for example Tags or RequireAuth) that apply to
-// every typed route registered in this group afterwards. Sub-groups created
-// later inherit them, and options passed to a single route win.
+// every typed route registered in this group afterwards. RequireAuth applies
+// to its plain routes (Handle, EnableDocs, EnableClient) too. Sub-groups
+// created later inherit them, and options passed to a single route win.
 func (g *Group) Options(opts ...RouteOption) {
 	g.opts = append(g.opts, opts...)
 }
@@ -86,8 +87,13 @@ func (g *Group) fullPath(route string) string {
 	return full
 }
 
-// Handle registers a plain route inside the group.
-func (g *Group) Handle(method, path string, h HandlerFunc) {
+// Handle registers a plain route inside the group. It takes RequireAuth, as
+// App.Handle does, and gets it from the group's Options too.
+func (g *Group) Handle(method, path string, h HandlerFunc, opts ...RouteOption) {
+	h = plainOptions(method, g.fullPath(path), h, opts)
+	if newRouteConfig(g.opts).secure {
+		h = requireAuth(h) // inside the group's middlewares: one of them may log in
+	}
 	var once sync.Once
 	var wrapped HandlerFunc
 	g.app.Handle(method, g.fullPath(path), func(c *Ctx) error {

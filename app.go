@@ -266,9 +266,13 @@ func (a *App) wrap(h HandlerFunc) HandlerFunc {
 	return h
 }
 
-// Handle registers a plain route (no automatic JSON binding).
-func (a *App) Handle(method, path string, h HandlerFunc) {
+// Handle registers a plain route (no automatic JSON binding). It is not part
+// of the OpenAPI document, so of the route options it only takes RequireAuth:
+//
+//	app.Handle("GET", "/events", events, aemeath.RequireAuth())
+func (a *App) Handle(method, path string, h HandlerFunc, opts ...RouteOption) {
 	checkMethod(method, path)
+	h = plainOptions(method, path, h, opts)
 	var once sync.Once
 	var wrapped HandlerFunc
 	a.mux.HandleFunc(method+" "+path, func(w http.ResponseWriter, r *http.Request) {
@@ -278,6 +282,30 @@ func (a *App) Handle(method, path string, h HandlerFunc) {
 			a.writeError(c, err)
 		}
 	})
+}
+
+// plainOptions applies the options of a plain route to its handler.
+func plainOptions(method, path string, h HandlerFunc, opts []RouteOption) HandlerFunc {
+	cfg := newRouteConfig(opts)
+	secure := cfg.secure
+	cfg.secure = false
+	if !reflect.DeepEqual(cfg, newRouteConfig(nil)) {
+		panic(fmt.Sprintf("aemeath: %s %s: a route registered with Handle only takes RequireAuth; Summary, Tags, Status, ... describe a typed route (aemeath.GET, POST, ...)", method, path))
+	}
+	if secure {
+		return requireAuth(h)
+	}
+	return h
+}
+
+// requireAuth answers 401 unless a middleware authenticated the caller.
+func requireAuth(h HandlerFunc) HandlerFunc {
+	return func(c *Ctx) error {
+		if !c.authed {
+			return Unauthorized("authentication required")
+		}
+		return h(c)
+	}
 }
 
 // checkMethod refuses a method no client sends. Methods are case-sensitive,

@@ -79,14 +79,14 @@ aemeath: func ValidationError(errs ...FieldError) *HTTPError
 aemeath: func WithHTTPClient(h *http.Client) ClientOption
 aemeath: func WithHeader(k, v string) ClientOption
 aemeath: imethod Plugin.Apply(app *App) error
-aemeath: imethod Router.Handle(method, path string, h HandlerFunc)
+aemeath: imethod Router.Handle(method, path string, h HandlerFunc, opts ...RouteOption)
 aemeath: imethod Router.target(path string, opts []RouteOption) (a *App, full string, merged []RouteOption)
 aemeath: method (*App) AddReadyCheck(name string, fn HealthCheck)
 aemeath: method (*App) EnableClient()
 aemeath: method (*App) EnableDocs(info Info)
 aemeath: method (*App) EnableHealth()
 aemeath: method (*App) Group(prefix string, mws ...Middleware) *Group
-aemeath: method (*App) Handle(method, path string, h HandlerFunc)
+aemeath: method (*App) Handle(method, path string, h HandlerFunc, opts ...RouteOption)
 aemeath: method (*App) Listen(addr string) error
 aemeath: method (*App) ListenTLS(addr, certFile, keyFile string) error
 aemeath: method (*App) Logger() *slog.Logger
@@ -137,7 +137,7 @@ aemeath: method (*Ctx) Value(key string) any
 aemeath: method (*Group) EnableClient()
 aemeath: method (*Group) EnableDocs(info Info)
 aemeath: method (*Group) Group(prefix string, mws ...Middleware) *Group
-aemeath: method (*Group) Handle(method, path string, h HandlerFunc)
+aemeath: method (*Group) Handle(method, path string, h HandlerFunc, opts ...RouteOption)
 aemeath: method (*Group) Options(opts ...RouteOption)
 aemeath: method (*Group) Use(m ...Middleware)
 aemeath: method (*HTTPError) Error() string

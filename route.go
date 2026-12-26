@@ -68,7 +68,8 @@ func Deprecated() RouteOption { return func(c *routeConfig) { c.deprecated = tru
 // RequireAuth makes the route answer 401 unless a middleware authenticated
 // the caller (see Ctx.MarkAuthenticated; jwt.Middleware does it for you). It
 // also documents the route as protected by a Bearer token in the OpenAPI
-// docs, with a 401 response.
+// docs, with a 401 response. It works on typed routes, on Handle and in the
+// Options of a group.
 //
 // It is a safety net, not the authentication itself: a route with RequireAuth
 // and no authentication middleware in front of it refuses every request.
@@ -197,7 +198,7 @@ func typedHandler[In, Out any](cfg routeConfig, info *inputInfo, fn func(*Ctx, I
 // Only *App and *Group implement it.
 type Router interface {
 	// Handle registers a plain route (no automatic JSON binding).
-	Handle(method, path string, h HandlerFunc)
+	Handle(method, path string, h HandlerFunc, opts ...RouteOption)
 	// target returns the app, the full path of a route and the options it
 	// gets (a group's prefix and options included).
 	target(path string, opts []RouteOption) (a *App, full string, merged []RouteOption)

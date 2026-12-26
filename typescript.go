@@ -147,24 +147,24 @@ func writeFileIfChanged(path string, content []byte) error {
 // They are public. To serve them only to some users, use Group.EnableClient
 // on a group whose middleware checks them.
 func (a *App) EnableClient() {
-	a.enableClient(a.Handle)
+	a.enableClient(a)
 }
 
 // EnableClient registers <prefix>/client.ts, <prefix>/schemas.ts and
 // <prefix>/hooks.ts inside the group, behind the group's middlewares. The
 // files still cover every route of the app.
 func (g *Group) EnableClient() {
-	g.app.enableClient(g.Handle)
+	g.app.enableClient(g)
 }
 
-func (a *App) enableClient(handle func(method, path string, h HandlerFunc)) {
+func (a *App) enableClient(r Router) {
 	serve := func(path string, gen func() string) {
 		var (
 			mu          sync.Mutex
 			cached      string
 			cachedCount = -1
 		)
-		handle("GET", path, func(c *Ctx) error {
+		r.Handle("GET", path, func(c *Ctx) error {
 			mu.Lock()
 			if cachedCount != len(a.specs) {
 				cached = gen()
