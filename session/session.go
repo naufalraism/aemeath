@@ -477,6 +477,9 @@ func (s *Session) Renew(ctx context.Context) error {
 //
 // It also remembers whose session this is, for LogoutOthers and LogoutUser.
 // That costs one more Load per request of a logged-in visitor.
+//
+// After Destroy in the same request it starts from nothing: the old session
+// is deleted with everything in it, and the new one holds this login.
 func (s *Session) Login(ctx context.Context, key string, value any) error {
 	note, err := noteID(key, value)
 	if err != nil {
@@ -489,6 +492,11 @@ func (s *Session) Login(ctx context.Context, key string, value any) error {
 	if err := s.Renew(ctx); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	if s.destroy { // without this the login was thrown away with the old session
+		s.destroy, s.data, s.changes = false, map[string]any{}, nil
+	}
+	s.mu.Unlock()
 	s.Set(key, value)
 	s.Set(loginUser, note)
 	s.Set(loginMark, mark)
