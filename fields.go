@@ -128,7 +128,8 @@ func fieldPathName(t reflect.Type, path []int) string {
 // checkJSONNames refuses, at registration, a type that encoding/json cannot
 // send whole: two fields with the same JSON name at the same depth (neither
 // travels). It also refuses an `example` tag that is not a value of its
-// field's type, which would make /openapi.json contradict itself. It looks
+// field's type, which would make /openapi.json contradict itself, and the
+// string option on text (see doubleQuoted). It looks
 // through pointers, slices, arrays, maps and fields.
 func checkJSONNames(t reflect.Type, seen map[reflect.Type]bool) {
 	if endless(t) {
@@ -145,6 +146,9 @@ func checkJSONNames(t reflect.Type, seen map[reflect.Type]bool) {
 		panic(fmt.Sprintf("aemeath: %s: fields %s and %s both have the JSON name %q at the same depth, so encoding/json sends and reads neither; rename one, or give the one that should win a json tag", t, a, b, name))
 	}
 	for _, f := range flatFields(t) {
+		if doubleQuoted(f.StructField) && !jsonSkipped(f.StructField) {
+			panic(fmt.Sprintf("aemeath: %s.%s: the string option of `json:%q` is for numbers and booleans; on text, encoding/json sends \"\\\"x\\\"\" and refuses \"x\"; remove it", t, f.Name, f.Tag.Get("json")))
+		}
 		if ex := f.Tag.Get("example"); ex != "" {
 			if _, err := exampleValue(f.StructField, ex); err != nil {
 				panic(fmt.Sprintf("aemeath: %s.%s: example %q is not a value of type %s: %v", t, f.Name, ex, f.Type, err))

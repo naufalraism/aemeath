@@ -795,24 +795,30 @@ func tsKey(name string) string {
 	return jsString(name)
 }
 
-// hasOmitEmpty reports whether the json tag contains omitempty or omitzero.
+// hasJSONOption reports whether the json tag has the option after the name.
+func hasJSONOption(f reflect.StructField, name string) bool {
+	_, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
+	for _, o := range strings.Split(opts, ",") {
+		if o == name {
+			return true
+		}
+	}
+	return false
+}
+
 // jsonQuoted reports whether encoding/json sends the field as a JSON string
 // because of the `,string` option, which applies to numbers and booleans
 // (directly or through one unnamed pointer).
 func jsonQuoted(f reflect.StructField) bool {
-	_, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
-	found := false
-	for _, o := range strings.Split(opts, ",") {
-		if o == "string" {
-			found = true
-		}
-	}
-	if !found {
+	if !hasJSONOption(f, "string") {
 		return false
 	}
 	t := f.Type
 	if t.Kind() == reflect.Pointer && t.Name() == "" {
 		t = t.Elem()
+	}
+	if t == jsonNumberType {
+		return true
 	}
 	switch t.Kind() {
 	case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
@@ -828,6 +834,9 @@ func quotedPattern(t reflect.Type) string {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
+	if t == jsonNumberType {
+		return quotedPattern(reflect.TypeFor[float64]())
+	}
 	switch t.Kind() {
 	case reflect.Bool:
 		return `^(true|false)$`
@@ -839,14 +848,19 @@ func quotedPattern(t reflect.Type) string {
 	return `^-?\d+$`
 }
 
+// hasOmitEmpty reports whether the json tag contains omitempty or omitzero.
 func hasOmitEmpty(f reflect.StructField) bool {
-	_, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
-	for _, o := range strings.Split(opts, ",") {
-		if o == "omitempty" || o == "omitzero" {
-			return true
-		}
+	return hasJSONOption(f, "omitempty") || hasJSONOption(f, "omitzero")
+}
+
+// doubleQuoted reports whether the field is text with the `,string` option:
+// encoding/json then writes the text's own JSON inside a string, "\"x\"".
+func doubleQuoted(f reflect.StructField) bool {
+	t := f.Type
+	if t.Kind() == reflect.Pointer && t.Name() == "" {
+		t = t.Elem()
 	}
-	return false
+	return hasJSONOption(f, "string") && t.Kind() == reflect.String && t != jsonNumberType && !isTextType(t) && !isCustomJSON(t)
 }
 
 func (s routeSpec) opID() string {
