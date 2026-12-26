@@ -319,11 +319,27 @@ func isCustomJSON(t reflect.Type) bool {
 	if t == timeType {
 		return false
 	}
-	if endless(t) {
+	if madeOfItself(t) {
 		return true
 	}
 	p := reflect.PointerTo(t)
 	return t.Implements(jsonMarshalerType) || p.Implements(jsonMarshalerType) || p.Implements(jsonUnmarshalerType)
+}
+
+// madeOfItself reports whether t is a list or map that leads back to t itself.
+// A plain list of one ([]Menu) is not: that is a list of something unknown.
+func madeOfItself(t reflect.Type) bool {
+	if t.Name() == "" || !endless(t) {
+		return false
+	}
+	for e := t.Elem(); ; e = e.Elem() {
+		if e == t {
+			return true
+		}
+		if e.Name() != "" && madeOfItself(e) {
+			return false // the round is further on, without t
+		}
+	}
 }
 
 // endless reports whether t is a list, map or pointer that leads back to
