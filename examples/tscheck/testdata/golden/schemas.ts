@@ -162,3 +162,7 @@ export const postStrictBodySchema = z.object({
   code_a: z.string().regex(new RegExp("^ab$", "u")).nullable().optional(),
 });
 
+export const getOwnByKindPathSchema = z.object({
+  kind: z.string(),
+});
+

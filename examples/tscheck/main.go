@@ -126,6 +126,26 @@ type StrictIn struct {
 	CodeA    string    `json:"code_a" validate:"pattern=\\Aab\\z"`
 }
 
+type OwnIn struct {
+	Kind string `path:"kind"`
+}
+
+// writeOwn answers something else than the JSON of a Go value.
+func writeOwn(c *aemeath.Ctx, in OwnIn) (aemeath.Handled, error) {
+	answer := map[string][2]string{
+		"csv":   {"text/csv", "a,b\n1,2"},
+		"digit": {"text/csv", "7"},
+		"file":  {"application/pdf", "\xff\xfe%PDF"},
+		"json":  {"application/json", `{"n":1}`},
+		"plain": {"text/plain; charset=utf-8", "hello"},
+		"empty": {"text/html", ""},
+		"bad":   {"application/json", "{"},
+	}[in.Kind]
+	c.W.Header().Set("Content-Type", answer[0])
+	_, err := c.W.Write([]byte(answer[1]))
+	return aemeath.Handled{}, err
+}
+
 func main() {
 	write := flag.String("write", "", "write the generated TypeScript into this directory and exit")
 	flag.Parse()
@@ -170,6 +190,7 @@ func newApp() *aemeath.App {
 	})
 	aemeath.POST(app, "/strict", func(c *aemeath.Ctx, in StrictIn) (map[string]bool, error) { return map[string]bool{"ok": true}, nil })
 	aemeath.GET(app, "/alive", func(*aemeath.Ctx, struct{}) (struct{}, error) { return struct{}{}, nil }, aemeath.Status(204))
+	aemeath.GET(app, "/own/{kind}", writeOwn)
 	app.EnableClient()
 	app.EnableDocs(docsInfo)
 	return app

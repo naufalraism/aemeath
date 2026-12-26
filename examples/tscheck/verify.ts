@@ -191,6 +191,18 @@ async function main() {
   const want = ["/items/7", "/items/...", "/items/a%2F..%2Fb", "/items/%252e%252e", "/items/0"];
   if (sent.join() !== want.join()) throw new Error(`path parameters: ${sent}, want ${want}`);
   console.log("path parameters:", sent.join(" "));
+
+  // A route that writes its own answer (a CSV, a file) gives it as it is.
+  const own = async (kind: string) => {
+    const v = await api.getOwnByKind({ path: { kind } });
+    return v instanceof Blob ? `Blob of ${v.size} bytes, ${v.type}` : JSON.stringify(v);
+  };
+  for (const [kind, want] of Object.entries({ csv: '"a,b\\n1,2"', digit: '"7"', file: "Blob of 6 bytes, application/pdf", json: '{"n":1}', plain: '"hello"', empty: undefined })) {
+    const got = await own(kind);
+    if (got !== want) throw new Error(`/own/${kind}: ${got}, want ${want}`);
+  }
+  const bad = await own("bad").catch((e) => e);
+  if (!(bad instanceof ApiError)) throw new Error(`/own/bad: ${bad}`);
   console.log("hooks created:", Object.keys(createHooks(api)).join(", "));
 
   // The exported keys reach what the hooks cached, whatever the input.

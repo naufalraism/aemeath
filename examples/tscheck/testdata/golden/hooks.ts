@@ -19,6 +19,7 @@ export const queryKeys = {
   getWireZero: () => ["getWireZero"] as const,
   getWireFull: () => ["getWireFull"] as const,
   getAlive: () => ["getAlive"] as const,
+  getOwnByKind: (input: Input<"getOwnByKind">) => ["getOwnByKind", input] as const,
 };
 
 export function createHooks(client: Client) {
@@ -41,5 +42,7 @@ export function createHooks(client: Client) {
       useMutation<Output<"postStrict">, ApiError, Input<"postStrict">>({ mutationFn: (input) => client.postStrict(input as never), ...options }),
     useGetAlive: (options?: Omit<UseQueryOptions<null, ApiError>, "queryKey" | "queryFn">) =>
       useQuery<null, ApiError>({ queryKey: queryKeys.getAlive(), queryFn: () => client.getAlive().then(() => null), ...options }),
+    useGetOwnByKind: (input: Input<"getOwnByKind">, options?: Omit<UseQueryOptions<Output<"getOwnByKind">, ApiError>, "queryKey" | "queryFn">) =>
+      useQuery<Output<"getOwnByKind">, ApiError>({ queryKey: queryKeys.getOwnByKind(input), queryFn: () => client.getOwnByKind(input).then((d) => d ?? null), ...options }),
   };
 }

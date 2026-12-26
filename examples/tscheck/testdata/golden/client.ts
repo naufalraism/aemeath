@@ -87,7 +87,7 @@ interface RequestInput {
   form?: Record<string, unknown>;
 }
 
-async function request<T>(opts: ClientOptions, method: string, path: string, input: RequestInput): Promise<T> {
+async function request<T>(opts: ClientOptions, method: string, path: string, input: RequestInput, own = false): Promise<T> {
   const url = path.replace(/\{([^}]+)\}/g, (_, k: string) => {
     const v = String(input.path?.[k] ?? "");
     // The browser resolves "." and "..", also when encoded, and an empty value
@@ -106,9 +106,9 @@ async function request<T>(opts: ClientOptions, method: string, path: string, inp
   }
   const q = qs.toString();
   const extra = typeof opts.headers === "function" ? opts.headers() : opts.headers;
-  const own: Record<string, string> = {};
+  const params: Record<string, string> = {};
   for (const [k, v] of Object.entries(input.headers ?? {})) {
-    if (v !== undefined && v !== null) own[k] = String(v);
+    if (v !== undefined && v !== null) params[k] = String(v);
   }
   const f = opts.fetch ?? fetch;
   let payload: BodyInit | undefined;
@@ -127,9 +127,10 @@ async function request<T>(opts: ClientOptions, method: string, path: string, inp
   }
   const res = await f(opts.baseUrl.replace(/\/$/, "") + url + (q ? "?" + q : ""), {
     method,
-    headers: { ...contentType, ...extra, ...own },
+    headers: { ...contentType, ...extra, ...params },
     body: payload ?? null,
   });
+  if (own && res.ok) return (await ownBody(res)) as T;
   const text = await res.text();
   let data: any;
   try {
@@ -139,6 +140,26 @@ async function request<T>(opts: ClientOptions, method: string, path: string, inp
   }
   if (!res.ok) throw new ApiError(res.status, data?.error ?? res.statusText, data?.errors);
   return data as T;
+}
+
+/** The answer of a route whose handler writes it itself: JSON as its value, other text as a string, a file as a Blob. */
+async function ownBody(res: Response): Promise<unknown> {
+  const type = (res.headers.get("Content-Type") ?? "").toLowerCase();
+  const json = /[/+]json/.test(type);
+  if (type !== "" && !json && !type.startsWith("text/")) {
+    const blob = await res.blob();
+    return blob.size > 0 ? blob : undefined;
+  }
+  const text = await res.text();
+  if (text === "") return undefined;
+  if (json || type === "" || type.startsWith("text/plain")) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      if (json) throw new ApiError(res.status, "Invalid JSON response");
+    }
+  }
+  return text;
 }
 
 export function createClient(opts: ClientOptions) {
@@ -161,6 +182,8 @@ export function createClient(opts: ClientOptions) {
       request<Record<string, boolean>>(opts, "POST", "/strict", input),
     getAlive: () =>
       request<void>(opts, "GET", "/alive", {}),
+    getOwnByKind: (input: { path: { kind: string } }) =>
+      request<unknown>(opts, "GET", "/own/{kind}", input, true),
   };
 }
 
