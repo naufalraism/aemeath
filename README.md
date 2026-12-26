@@ -258,7 +258,7 @@ How it behaves:
 
 ```go
 admin := app.Group("/admin", authMiddleware)
-admin.Options(aemeath.Tags("admin"), aemeath.RequireAuth()) // applies to every typed route below
+admin.Options(aemeath.Tags("admin"), aemeath.RequireAuth()) // before the routes: applies to all of them
 
 aemeath.GET(admin, "/dashboard", dashboard)
 v1 := app.Group("/api/v1")

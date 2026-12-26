@@ -30,7 +30,6 @@ func TestPlainRoutesCanRequireALogin(t *testing.T) {
 	app.Handle("GET", "/closed", ok, aemeath.RequireAuth())
 
 	private := app.Group("/private")
-	private.Handle("GET", "/before", ok) // options apply to routes registered afterwards
 	private.Options(aemeath.RequireAuth(), aemeath.Tags("Private"))
 	private.Handle("GET", "/plain", ok)
 	private.EnableDocs(aemeath.Info{Title: "t"})
@@ -53,7 +52,7 @@ func TestPlainRoutesCanRequireALogin(t *testing.T) {
 		return w.Code
 	}
 	for path, want := range map[string]int{
-		"/open": 200, "/private/before": 200, "/late/x": 200,
+		"/open": 200, "/late/x": 200,
 		"/closed": 401, "/private/plain": 401, "/private/sub/plain": 401,
 		"/private/docs": 401, "/private/openapi.json": 401, "/private/client.ts": 401,
 	} {
@@ -64,8 +63,8 @@ func TestPlainRoutesCanRequireALogin(t *testing.T) {
 			t.Errorf("%s with a login: %d, want 200", path, got)
 		}
 	}
-	if ran != 3+6 { // three open ones, then six with a login
-		t.Errorf("the handlers ran %d times, want 9: one ran for a refused visitor", ran)
+	if ran != 2*2+3 { // two open routes with and without a login, three closed ones with it
+		t.Errorf("the handlers ran %d times, want 7: one ran for a refused visitor", ran)
 	}
 }
 

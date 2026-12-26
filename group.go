@@ -1,6 +1,7 @@
 package aemeath
 
 import (
+	"fmt"
 	"path"
 	"strings"
 	"sync"
@@ -8,13 +9,15 @@ import (
 
 // Group is a set of routes that share a path prefix and middlewares.
 //
-// Register a group's middlewares before creating sub-groups: a sub-group
-// takes a snapshot of its parent's middlewares when it is created.
+// Register a group's middlewares and options before creating sub-groups: a
+// sub-group copies them when it is created, and changing them later panics.
 type Group struct {
 	app    *App
 	prefix string
 	mws    []Middleware
 	opts   []RouteOption
+
+	hasRoutes, hasGroups bool // Options and Use panic when they come too late
 }
 
 func cleanPrefix(p string) string {
@@ -41,6 +44,7 @@ func (g *Group) Group(prefix string, mws ...Middleware) *Group {
 	combined := make([]Middleware, 0, len(g.mws)+len(mws))
 	combined = append(combined, g.mws...)
 	combined = append(combined, mws...)
+	g.hasGroups = true
 	return &Group{
 		app:    g.app,
 		prefix: g.prefix + cleanPrefix(prefix),
@@ -53,13 +57,25 @@ func (g *Group) Group(prefix string, mws ...Middleware) *Group {
 // every typed route registered in this group afterwards. RequireAuth applies
 // to its plain routes (Handle, EnableDocs, EnableClient) too. Sub-groups
 // created later inherit them, and options passed to a single route win.
+//
+// Call it before the group has routes or sub-groups; it panics afterwards.
+// Those would not get the options, so a RequireAuth written one line too low
+// would leave them open without a word.
 func (g *Group) Options(opts ...RouteOption) {
+	if g.hasRoutes || g.hasGroups {
+		panic(fmt.Sprintf("aemeath: group %q: call Options before the group's routes and sub-groups; the ones registered already would not get the options (with RequireAuth they would stay open)", g.prefix))
+	}
 	g.opts = append(g.opts, opts...)
 }
 
-// Use adds middlewares to the group.
+// Use adds middlewares to the group, for its earlier routes too. Call it
+// before the group has sub-groups: they copy the middlewares when they are
+// made, so it panics afterwards.
 func (g *Group) Use(m ...Middleware) {
 	g.app.mustNotBeServing("Group.Use")
+	if g.hasGroups {
+		panic(fmt.Sprintf("aemeath: group %q: call Use before its sub-groups; the ones made already would not get the middleware (a login check would not protect them)", g.prefix))
+	}
 	g.mws = append(g.mws, m...)
 }
 
@@ -90,6 +106,7 @@ func (g *Group) fullPath(route string) string {
 // Handle registers a plain route inside the group. It takes RequireAuth, as
 // App.Handle does, and gets it from the group's Options too.
 func (g *Group) Handle(method, path string, h HandlerFunc, opts ...RouteOption) {
+	g.hasRoutes = true
 	h = plainOptions(method, g.fullPath(path), h, opts)
 	if newRouteConfig(g.opts).secure {
 		h = requireAuth(h) // inside the group's middlewares: one of them may log in

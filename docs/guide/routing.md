@@ -88,4 +88,4 @@ aemeath.GET(admin, "/dashboard", func(c *aemeath.Ctx, _ struct{}) (map[string]st
 
 A plain route takes `RequireAuth` too, and gets it from its group: `app.Handle("GET", "/events", events, aemeath.RequireAuth())`. The other options describe a typed route in the API docs, so `Handle` refuses them.
 
-Register a group's middlewares and options before creating sub-groups; a sub-group copies them when it is created.
+Set a group's options before its routes, and its middlewares and options before its sub-groups. The other way round panics at startup: the earlier routes would silently miss them, a login check included.
