@@ -20,6 +20,7 @@ export const queryKeys = {
   getWireFull: () => ["getWireFull"] as const,
   getAlive: () => ["getAlive"] as const,
   getOwnByKind: (input: Input<"getOwnByKind">) => ["getOwnByKind", input] as const,
+  getFilesByRest: (input: Input<"getFilesByRest">) => ["getFilesByRest", input] as const,
 };
 
 export function createHooks(client: Client) {
@@ -44,5 +45,7 @@ export function createHooks(client: Client) {
       useQuery<null, ApiError>({ queryKey: queryKeys.getAlive(), queryFn: () => client.getAlive().then(() => null), ...options }),
     useGetOwnByKind: (input: Input<"getOwnByKind">, options?: Omit<UseQueryOptions<Output<"getOwnByKind">, ApiError>, "queryKey" | "queryFn">) =>
       useQuery<Output<"getOwnByKind">, ApiError>({ queryKey: queryKeys.getOwnByKind(input), queryFn: () => client.getOwnByKind(input).then((d) => d ?? null), ...options }),
+    useGetFilesByRest: (input: Input<"getFilesByRest">, options?: Omit<UseQueryOptions<Output<"getFilesByRest">, ApiError>, "queryKey" | "queryFn">) =>
+      useQuery<Output<"getFilesByRest">, ApiError>({ queryKey: queryKeys.getFilesByRest(input), queryFn: () => client.getFilesByRest(input), ...options }),
   };
 }

@@ -166,3 +166,7 @@ export const getOwnByKindPathSchema = z.object({
   kind: z.string(),
 });
 
+export const getFilesByRestPathSchema = z.object({
+  rest: z.string(),
+});
+

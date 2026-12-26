@@ -192,6 +192,12 @@ async function main() {
   if (sent.join() !== want.join()) throw new Error(`path parameters: ${sent}, want ${want}`);
   console.log("path parameters:", sent.join(" "));
 
+  // {rest...} is the rest of the address: any text, also none.
+  for (const rest of ["", "a", "a/b", "../x", "a b?c#d"]) {
+    const got = await api.getFilesByRest({ path: { rest } });
+    if (got !== rest) throw new Error(`/files/{rest...} with ${JSON.stringify(rest)}: ${JSON.stringify(got)}`);
+  }
+
   // A route that writes its own answer (a CSV, a file) gives it as it is.
   const own = async (kind: string) => {
     const v = await api.getOwnByKind({ path: { kind } });

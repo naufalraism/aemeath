@@ -215,8 +215,9 @@ interface RequestInput {
 }
 
 async function request<T>(opts: ClientOptions, method: string, path: string, input: RequestInput, own = false): Promise<T> {
-  const url = path.replace(/\{([^}]+)\}/g, (_, k: string) => {
+  const url = path.replace(/\{([^}.]+)(\.\.\.)?\}/g, (_, k: string, rest?: string) => {
     const v = String(input.path?.[k] ?? "");
+    if (v === "" && rest) return ""; // {path...} is the rest of the address, which may be nothing
     // The browser resolves "." and "..", also when encoded, and an empty value
     // leaves "//": each would call another route than the one asked for.
     if (v === "" || v === "." || v === "..") throw new ApiError(0, "path parameter '" + k + "' cannot be '" + v + "'");
@@ -731,7 +732,7 @@ func (g *tsGen) operation(s routeSpec, name string) tsOp {
 	if s.out == reflect.TypeFor[Handled]() {
 		arg += ", true"
 	}
-	fmt.Fprintf(&b, "      request<%s>(opts, %s, %s, %s),\n", out, jsString(s.method), jsString(openAPIPath(s.path)), arg)
+	fmt.Fprintf(&b, "      request<%s>(opts, %s, %s, %s),\n", out, jsString(s.method), jsString(strings.TrimSuffix(s.path, "{$}")), arg)
 	return tsOp{name: name, method: s.method, code: b.String(), mode: mode, out: out}
 }
 

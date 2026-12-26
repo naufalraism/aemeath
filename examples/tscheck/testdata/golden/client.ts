@@ -88,8 +88,9 @@ interface RequestInput {
 }
 
 async function request<T>(opts: ClientOptions, method: string, path: string, input: RequestInput, own = false): Promise<T> {
-  const url = path.replace(/\{([^}]+)\}/g, (_, k: string) => {
+  const url = path.replace(/\{([^}.]+)(\.\.\.)?\}/g, (_, k: string, rest?: string) => {
     const v = String(input.path?.[k] ?? "");
+    if (v === "" && rest) return ""; // {path...} is the rest of the address, which may be nothing
     // The browser resolves "." and "..", also when encoded, and an empty value
     // leaves "//": each would call another route than the one asked for.
     if (v === "" || v === "." || v === "..") throw new ApiError(0, "path parameter '" + k + "' cannot be '" + v + "'");
@@ -184,6 +185,8 @@ export function createClient(opts: ClientOptions) {
       request<void>(opts, "GET", "/alive", {}),
     getOwnByKind: (input: { path: { kind: string } }) =>
       request<unknown>(opts, "GET", "/own/{kind}", input, true),
+    getFilesByRest: (input: { path: { rest: string } }) =>
+      request<string>(opts, "GET", "/files/{rest...}", input),
   };
 }
 
