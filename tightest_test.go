@@ -26,12 +26,12 @@ func TestTightestBoundIsDocumented(t *testing.T) {
 	b, _ := json.Marshal(app.OpenAPI(aemeath.Info{Title: "t"}))
 	doc, ts := string(b), app.TypeScriptClient()
 	for _, want := range []string{
-		`"g":{"exclusiveMinimum":true,"minimum":5`,
-		`"l":{"exclusiveMaximum":true,"maximum":10`,
-		`"e":{"exclusiveMinimum":true,"minimum":5`,
+		`"g":{"exclusiveMinimum":true,"format":"int64","minimum":5`,
+		`"l":{"exclusiveMaximum":true,"format":"int64","maximum":10`,
+		`"e":{"exclusiveMinimum":true,"format":"int64","minimum":5`,
 		`"name":{"maxLength":5,"minLength":5`,
 		`"tags":{"items":{"type":"string"},"maxItems":2`,
-		`"x":{"exclusiveMinimum":true,"minimum":5`,
+		`"x":{"exclusiveMinimum":true,"format":"int64","minimum":5`,
 		`"maxProperties":3,"minProperties":1`,
 	} {
 		if !strings.Contains(doc, want) {

@@ -33,7 +33,7 @@ func TestOpenAPINullIsAllowedByValidators(t *testing.T) {
 	doc, _ := json.Marshal(app.OpenAPI(aemeath.Info{}))
 	contains(t, "openapi.json", string(doc),
 		`"kind":{"enum":["cat","dog",null],"nullable":true,"type":"string"}`,
-		`"level":{"enum":[1,2,null],"nullable":true,"type":"integer"}`,
+		`"level":{"enum":[1,2,null],"format":"int64","nullable":true,"type":"integer"}`,
 		`"must":{"enum":["a","b"],"type":"string"}`,
 		`"owner":{"anyOf":[{"$ref":"#/components/schemas/Owner"},{"enum":[null],"nullable":true,"type":"object"}],"description":"Who feeds it"}`)
 }

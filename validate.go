@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -140,6 +141,9 @@ func buildPlan(key planKey) *typePlan {
 	for _, ff := range flatFields(t) {
 		f := ff.StructField
 		checkTagSyntax(t, f)
+		if name := hiddenPointer(t, ff.Path); name != "" {
+			panic(fmt.Sprintf("aemeath: %s embeds *%s, a pointer to an unexported struct, which Go does not let any package fill; embed %s without the pointer, or export it", t, name, name))
+		}
 		if key.nested {
 			f.Tag = dropSourceTags(f.Tag)
 		}
@@ -156,12 +160,34 @@ func buildPlan(key planKey) *typePlan {
 				"aemeath: field %s.%s of type %s has `required` but cannot tell a missing value from a zero value; use a pointer (*%s) or remove `required`",
 				t.Name(), f.Name, f.Type, f.Type))
 		}
-		if nt := nestedStruct(f.Type); nt != nil {
+		if _, param := paramSource(f); jsonSkipped(f) && param == "" && formName(f) == "" {
+			// Nothing in a request fills this field, so nothing inside is checked.
+			if fp.required {
+				panic(fmt.Sprintf("aemeath: field %s.%s is required but never filled (`json:\"-\"`), so every request would be refused; remove `required`, or use a type without this field as the input", t.Name(), f.Name))
+			}
+		} else if nt := nestedStruct(f.Type); nt != nil {
 			fp.nested = buildPlan(planKey{nt, true})
 		}
 		p.fields = append(p.fields, fp)
 	}
 	return p
+}
+
+// hiddenPointer returns the name of the first embedded pointer to an unexported
+// struct on the way to the field at path, or "". reflect cannot set such a
+// pointer: encoding/json refuses the body, and binding a parameter panics.
+func hiddenPointer(t reflect.Type, path []int) string {
+	for _, i := range path[:len(path)-1] {
+		for t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		}
+		f := t.Field(i)
+		if f.Type.Kind() == reflect.Pointer && !f.IsExported() {
+			return f.Name
+		}
+		t = f.Type
+	}
+	return ""
 }
 
 // nestedStruct returns the struct type reached through pointers, slices,
@@ -231,14 +257,23 @@ func wireClass(t reflect.Type) kindClass {
 // being there: the server reads an empty string, list or map as missing.
 // (Behind a pointer, only null is missing: "" is a value.) It is the kind of
 // what travels, or reflect.Invalid when there is nothing to check.
-func emptyIsMissing(t reflect.Type) reflect.Kind {
+//
+// Outside JSON an empty text is not sent at all, so there a pointer changes
+// nothing.
+func emptyIsMissing(f reflect.StructField) reflect.Kind {
+	t := f.Type
+	if src, _ := paramSource(f); src != "" || formName(f) != "" {
+		for t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		}
+	}
 	switch {
 	case isCustomJSON(t), t == jsonNumberType:
 		return reflect.Invalid
 	case t.Kind() != reflect.String && t.Kind() != reflect.Slice && t.Kind() != reflect.Map:
 		return reflect.Invalid
-	case isTextType(t):
-		return reflect.String // net.IP: a list in Go, text in JSON
+	case isTextType(t), isBytes(t):
+		return reflect.String // net.IP, []byte: a list in Go, text in JSON
 	}
 	return t.Kind()
 }
@@ -682,7 +717,8 @@ func (r rule) checkNumber(x float64) string {
 //     when it is empty: {"website": ""} fails `url`, {"tags": []} fails
 //     `min=1`. A missing key or null is not provided.
 //   - elsewhere (forms, query, headers), an empty value counts as not sent,
-//     because an HTML form always submits its empty inputs.
+//     because an HTML form always submits its empty inputs. A zero is not
+//     empty: ?page=0 fails `min=1`. zeros lists the fields sent that way.
 //
 // Decoding the body a second time to learn its keys costs as much as the first
 // decode, so the caller may pass sent as nil together with a non-nil needSent.
@@ -690,7 +726,7 @@ func (r rule) checkNumber(x float64) string {
 // rule is skipped only because the keys are unknown; most bodies never reach
 // that point, and the caller decodes and validates again only when it happens.
 // In the second run needSent is nil, so there is no third run.
-func (p *typePlan) validate(v reflect.Value, prefix string, sent any, errs *[]FieldError, limit int, needSent *bool) {
+func (p *typePlan) validate(v reflect.Value, prefix string, sent any, zeros [][]int, errs *[]FieldError, limit int, needSent *bool) {
 	keys, _ := sent.(map[string]any)
 	for _, fp := range p.fields {
 		if errorsFull(*errs, limit) {
@@ -702,7 +738,7 @@ func (p *typePlan) validate(v reflect.Value, prefix string, sent any, errs *[]Fi
 		}
 		fv, ok := fieldByPath(v, fp.path, false)
 		if !ok { // a nil embedded pointer on the way: the field was not sent
-			if fp.required {
+			if fp.required || (fp.jsonKey != "" && needsValue(fp.field.Type, fp.nested, map[*typePlan]bool{})) {
 				*errs = append(*errs, FieldError{Field: path, Rule: "required", Message: "is required"})
 			}
 			continue
@@ -719,7 +755,7 @@ func (p *typePlan) validate(v reflect.Value, prefix string, sent any, errs *[]Fi
 			*errs = append(*errs, FieldError{Field: path, Rule: "required", Message: "is required"})
 			continue
 		}
-		if !empty || sentValue != nil {
+		if !empty || sentValue != nil || sentAsZero(zeros, fp.path) {
 			if target := deref(fv); target.IsValid() {
 				for _, r := range fp.rules {
 					if msg := r.check(target); msg != "" {
@@ -742,6 +778,16 @@ func (p *typePlan) validate(v reflect.Value, prefix string, sent any, errs *[]Fi
 	}
 }
 
+// sentAsZero reports whether the field at path is one of zeros.
+func sentAsZero(zeros [][]int, path []int) bool {
+	for _, z := range zeros {
+		if slices.Equal(z, path) {
+			return true
+		}
+	}
+	return false
+}
+
 // validateNested descends into structs reached through pointers, slices and
 // maps, keeping the matching part of the JSON body alongside.
 func (p *typePlan) validateNested(v reflect.Value, path string, sent any, errs *[]FieldError, limit int, needSent *bool) {
@@ -751,7 +797,7 @@ func (p *typePlan) validateNested(v reflect.Value, path string, sent any, errs *
 	}
 	switch v.Kind() {
 	case reflect.Struct:
-		p.validate(v, path, sent, errs, limit, needSent)
+		p.validate(v, path, sent, nil, errs, limit, needSent)
 	case reflect.Slice, reflect.Array:
 		items, _ := sent.([]any)
 		for i := 0; i < v.Len(); i++ {
@@ -840,13 +886,39 @@ func inputRequired(f reflect.StructField) bool {
 	if hasRequired(f) {
 		return true
 	}
-	t := f.Type
-	if t.Kind() != reflect.Struct || isTextType(t) {
+	return typeNeedsValue(f.Type)
+}
+
+// typeNeedsValue reports whether an input without a value of type t is always
+// refused, because t is a struct with a required field in it.
+func typeNeedsValue(t reflect.Type) bool {
+	nt := nestedStruct(t)
+	if nt == nil {
 		return false
 	}
 	planMu.Lock()
 	defer planMu.Unlock()
-	return planHasRequired(buildPlan(planKey{t, true}), map[*typePlan]bool{})
+	return needsValue(t, buildPlan(planKey{nt, true}), map[*typePlan]bool{})
+}
+
+// neededItems is the number of elements an input array must have: all of
+// them when each has a required field, because a missing element is checked as
+// an empty one. Otherwise it is 0.
+func neededItems(t reflect.Type, input bool) int {
+	if !input || t.Kind() != reflect.Array || !typeNeedsValue(t) {
+		return 0
+	}
+	return t.Len()
+}
+
+// needsValue is typeNeedsValue for a type whose nested plan is known. A struct
+// behind a pointer, slice or map is optional; one in the field itself, or in
+// an array ([2]Address), is always there and always checked.
+func needsValue(t reflect.Type, nested *typePlan, seen map[*typePlan]bool) bool {
+	for t.Kind() == reflect.Array && t.Len() > 0 {
+		t = t.Elem()
+	}
+	return t.Kind() == reflect.Struct && !isTextType(t) && planHasRequired(nested, seen)
 }
 
 func planHasRequired(p *typePlan, seen map[*typePlan]bool) bool {
@@ -858,8 +930,7 @@ func planHasRequired(p *typePlan, seen map[*typePlan]bool) bool {
 		if fp.required {
 			return true
 		}
-		// A nested struct reached through a pointer, slice or map is optional.
-		if fp.field.Type.Kind() == reflect.Struct && !isTextType(fp.field.Type) && planHasRequired(fp.nested, seen) {
+		if needsValue(fp.field.Type, fp.nested, seen) {
 			return true
 		}
 	}

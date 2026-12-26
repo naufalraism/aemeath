@@ -68,7 +68,7 @@ export const WireSchema: z.ZodType<Wire> = z.object({
   str_omit: z.string().optional(),
   slice: z.array(z.string()),
   map: z.record(z.string(), z.number().int()),
-  int_keys: z.record(z.string(), z.string()),
+  int_keys: z.record(z.string().regex(/^[-+]?\d+$/), z.string()),
   bytes: z.string(),
   array: z.array(z.number().int()),
   status: z.string(),
@@ -149,7 +149,7 @@ export const OddSchema: z.ZodType<Odd> = z.object({
 });
 
 export const getItemsQuerySchema = z.object({
-  tag: z.array(z.string()).max(3).nullable().optional(),
+  tag: z.array(z.string()).max(3).or(z.tuple([])).nullable().optional(),
   limit: z.number().int().lte(100).nullable().optional(),
 });
 
@@ -213,7 +213,7 @@ export const postUploadFormSchema = z.object({
   email: z.string().regex(new RegExp("^[^\\x00-\\x20\\x7f@<>()\\[\\],;:\"\\\\.]+(\\.[^\\x00-\\x20\\x7f@<>()\\[\\],;:\"\\\\.]+)*@[^\\x00-\\x20\\x7f@<>()\\[\\],;:\"\\\\.]+(\\.[^\\x00-\\x20\\x7f@<>()\\[\\],;:\"\\\\.]+)+$"), "Invalid email address").or(z.literal("")).optional(),
   kind: z.enum(["a", "b"]).or(z.literal("")).optional(),
   day: z.string().datetime({ offset: true }).or(z.literal("")).optional(),
-  tags: z.array(z.string()).max(1).nullable().optional(),
+  tags: z.array(z.string()).max(1).or(z.tuple([])).nullable().optional(),
 });
 
 export const postOddBodySchema = z.object({

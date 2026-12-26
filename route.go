@@ -265,6 +265,7 @@ func Route[In, Out any](r Router, method, path string, fn func(*Ctx, In) (Out, e
 	}
 	info := prepareInput(reflect.TypeFor[In](), method, full, a.Logger())
 	checkJSONNames(reflect.TypeFor[Out](), map[reflect.Type]bool{})
+	checkMapValues(reflect.TypeFor[Out](), true, map[reflect.Type]bool{})
 	a.specs = append(a.specs, routeSpec{
 		method: method, path: full,
 		in: reflect.TypeFor[In](), out: reflect.TypeFor[Out](),
@@ -430,7 +431,8 @@ func bind(c *Ctx, in any, info *inputInfo) (err error) {
 	if v.Kind() != reflect.Struct {
 		return nil
 	}
-	if err := bindParams(c, v, info); err != nil {
+	zeros, err := bindParams(c, v, info)
+	if err != nil {
 		return err
 	}
 	var errs []FieldError
@@ -439,12 +441,12 @@ func bind(c *Ctx, in any, info *inputInfo) (err error) {
 	if len(body) > 0 && info.needsSent() {
 		ask = &needSent
 	}
-	info.plan.validate(v, "", nil, &errs, c.app.validationErrors(), ask)
+	info.plan.validate(v, "", nil, zeros, &errs, c.app.validationErrors(), ask)
 	if needSent {
 		// A rule depends on whether a key was sent: decode the body once more
 		// and validate again, now knowing the keys.
 		errs = nil
-		info.plan.validate(v, "", decodeSent(body), &errs, c.app.validationErrors(), nil)
+		info.plan.validate(v, "", decodeSent(body), zeros, &errs, c.app.validationErrors(), nil)
 	}
 	if errs = capErrors(errs, c.app.validationErrors()); len(errs) > 0 {
 		return ValidationError(errs...)
@@ -464,7 +466,10 @@ func decodeSent(body []byte) any {
 
 // bindParams binds path, query, header and cookie values into the struct.
 // Query parameters may also be slices (repeated keys: ?tag=a&tag=b).
-func bindParams(c *Ctx, v reflect.Value, info *inputInfo) error {
+//
+// zeros are the fields that were sent with a value that Go cannot tell from
+// "not sent", such as ?page=0 (see typePlan.validate).
+func bindParams(c *Ctx, v reflect.Value, info *inputInfo) (zeros [][]int, err error) {
 	for _, pf := range info.params {
 		src, name := paramSource(pf.StructField)
 		fv, _ := fieldByPath(v, pf.Path, true)
@@ -478,10 +483,10 @@ func bindParams(c *Ctx, v reflect.Value, info *inputInfo) error {
 			sl := reflect.MakeSlice(fv.Type(), len(vals), len(vals))
 			for j, raw := range vals {
 				if badText(raw) {
-					return BadRequest(fmt.Sprintf("invalid value for %s parameter '%s': %s", src, name, badTextMsg))
+					return nil, BadRequest(fmt.Sprintf("invalid value for %s parameter '%s': %s", src, name, badTextMsg))
 				}
 				if err := setField(sl.Index(j), raw); err != nil {
-					return BadRequest(fmt.Sprintf("invalid value for %s parameter '%s'", src, name))
+					return nil, BadRequest(fmt.Sprintf("invalid value for %s parameter '%s'", src, name))
 				}
 			}
 			fv.Set(sl)
@@ -505,13 +510,16 @@ func bindParams(c *Ctx, v reflect.Value, info *inputInfo) error {
 			continue
 		}
 		if badText(raw) {
-			return BadRequest(fmt.Sprintf("invalid value for %s parameter '%s': %s", src, name, badTextMsg))
+			return nil, BadRequest(fmt.Sprintf("invalid value for %s parameter '%s': %s", src, name, badTextMsg))
 		}
 		if err := setField(fv, raw); err != nil {
-			return BadRequest(fmt.Sprintf("invalid value for %s parameter '%s'", src, name))
+			return nil, BadRequest(fmt.Sprintf("invalid value for %s parameter '%s'", src, name))
+		}
+		if isAbsent(fv) {
+			zeros = append(zeros, pf.Path)
 		}
 	}
-	return nil
+	return zeros, nil
 }
 
 var textUnmarshalerType = reflect.TypeFor[encoding.TextUnmarshaler]()

@@ -1,0 +1,4 @@
+{
+  "extends": "../tsconfig.strictest.json",
+  "include": ["_app/*.ts"]
+}

@@ -161,6 +161,9 @@ func (g *tsGen) zodFieldNamed(f reflect.StructField, name string, input bool) st
 	if text := strings.HasPrefix(expr, "z.string().") || strings.HasPrefix(expr, "z.enum("); text && input && !quoted && emptyIsAbsent(f) {
 		expr += `.or(z.literal(""))`
 	}
+	if strings.HasPrefix(expr, "z.array(") && f.Tag.Get("validate") != "" && input && emptyIsAbsent(f) {
+		expr += ".or(z.tuple([]))" // no values: nothing is sent
+	}
 	if acceptsNull(f, input) && expr != "z.unknown()" {
 		expr += ".nullable()"
 	}
@@ -208,11 +211,18 @@ func (g *tsGen) zodType(t reflect.Type, input bool) string {
 		return "z.number()" + zodRange(t.Kind())
 	case reflect.Slice, reflect.Array:
 		if isBytes(t) {
+			if input {
+				return "z.string()" + base64Check
+			}
 			return "z.string()"
 		}
-		return "z.array(" + g.zodElem(t.Elem(), input) + ")"
+		expr := "z.array(" + g.zodElem(t.Elem(), input) + ")"
+		if n := neededItems(t, input); n > 0 {
+			expr += ".min(" + strconv.Itoa(n) + ")"
+		}
+		return expr
 	case reflect.Map:
-		return "z.record(z.string(), " + g.zodElem(t.Elem(), input) + ")"
+		return "z.record(z.string()" + mapKeyCheck(t.Key()) + ", " + g.zodElem(t.Elem(), input) + ")"
 	case reflect.Struct:
 		if t.Name() != "" {
 			name := g.register(t, input)
@@ -232,6 +242,24 @@ func (g *tsGen) zodType(t reflect.Type, input bool) string {
 // the server and between Zod versions.
 func zodFormat(pattern, message string) string {
 	return ".regex(new RegExp(" + jsString(pattern) + "), " + jsString(message) + ")"
+}
+
+// mapKeyCheck is the check of the keys of a map whose Go keys are integers:
+// JSON has them as strings, and the server refuses {"a": 1} for a map[int]int.
+func mapKeyCheck(k reflect.Type) string {
+	if isTextType(k) {
+		return ""
+	}
+	switch k.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		if jsonV2 {
+			return `.regex(/^[-+]?\d+$/)`
+		}
+		return `.regex(/^-?\d+$/)`
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return `.regex(/^\d+$/)`
+	}
+	return ""
 }
 
 // zodElem is the schema of an element of a slice, array or map; see elemRef.
@@ -255,8 +283,9 @@ func zodRules(expr string, f reflect.StructField) string {
 		base = base.Elem()
 	}
 	isMap := base.Kind() == reflect.Map
+	inBytes := isBytes(base)
 	if required && !hasPositiveMin(rules) {
-		switch emptyIsMissing(f.Type) {
+		switch emptyIsMissing(f) {
 		case reflect.String, reflect.Slice:
 			expr += ".min(1)"
 		case reflect.Map:
@@ -309,6 +338,17 @@ func zodRules(expr string, f reflect.StructField) string {
 				expr += ".lt(" + numText(r.num, r.exact) + ")"
 			}
 		case kindList:
+			if inBytes {
+				switch r.name {
+				case "min":
+					expr += byteSize(">=", r.num)
+				case "max":
+					expr += byteSize("<=", r.num)
+				case "len":
+					expr += byteSize("===", r.num)
+				}
+				continue
+			}
 			if isMap {
 				// z.record has no size checks of its own.
 				switch r.name {
@@ -446,8 +486,22 @@ export function createHooks(client: Client) {
 // mapSize checks the number of keys of a z.record, as the server checks the
 // length of a map.
 func mapSize(op string, n float64) string {
+	return sizeCheck("Object.keys(v).length", op, n)
+}
+
+// base64Check accepts the texts that encoding/json reads into a []byte. It
+// skips line breaks, and wants the padding.
+const base64Check = `.refine((v) => /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(v.replace(/[\r\n]/g, "")), "must be base64")`
+
+// byteSize checks the number of bytes in a base64 string, as the server
+// checks the length of the []byte.
+func byteSize(op string, n float64) string {
+	return sizeCheck(`Math.floor((v.replace(/[\r\n=]/g, "").length * 3) / 4)`, op, n)
+}
+
+func sizeCheck(size, op string, n float64) string {
 	word := map[string]string{">=": "at least", "<=": "at most", "===": "exactly"}[op]
-	return ".refine((v) => Object.keys(v).length " + op + " " + num(n) + ", " + jsString("must contain "+word+" "+num(n)+" items") + ")" // the server's message
+	return ".refine((v) => " + size + " " + op + " " + num(n) + ", " + jsString("must contain "+word+" "+num(n)+" items") + ")" // the server's message
 }
 
 // hasPositiveMin reports whether a min or len rule already demands at least

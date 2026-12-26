@@ -370,14 +370,25 @@ func (sb *schemaBuilder) kindSchema(t reflect.Type, input bool) map[string]any {
 		return map[string]any{"type": "boolean"}
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return withRange(map[string]any{"type": "integer"}, t.Kind())
+		s := map[string]any{"type": "integer"}
+		switch t.Kind() {
+		case reflect.Int, reflect.Int64:
+			s["format"] = "int64" // without it, Kotlin and Java clients take 32 bits
+		case reflect.Int32:
+			s["format"] = "int32"
+		}
+		return withRange(s, t.Kind())
 	case reflect.Float32, reflect.Float64:
 		return withRange(map[string]any{"type": "number"}, t.Kind())
 	case reflect.Slice, reflect.Array:
 		if isBytes(t) {
 			return map[string]any{"type": "string", "format": "byte"}
 		}
-		return withNull(map[string]any{"type": "array", "items": sb.schemaOf(t.Elem(), input)}, !input && nilIsNull && t.Kind() == reflect.Slice)
+		s := map[string]any{"type": "array", "items": sb.schemaOf(t.Elem(), input)}
+		if n := neededItems(t, input); n > 0 {
+			s["minItems"] = n
+		}
+		return withNull(s, !input && nilIsNull && t.Kind() == reflect.Slice)
 	case reflect.Map:
 		return withNull(map[string]any{"type": "object", "additionalProperties": sb.schemaOf(t.Elem(), input)}, !input && nilIsNull)
 	case reflect.Struct:
@@ -408,7 +419,7 @@ func (sb *schemaBuilder) structSchema(t reflect.Type, input bool, skipParams boo
 		name := jsonName(f)
 		if jsonQuoted(f) {
 			// `json:",string"`: a number or boolean sent as a JSON string.
-			schema := withNull(map[string]any{"type": "string", "pattern": quotedPattern(f.Type)}, f.Type.Kind() == reflect.Pointer)
+			schema := withNull(map[string]any{"type": "string", "pattern": quotedPattern(f.Type)}, acceptsNull(f, input))
 			props[name] = sb.annotate(schema, f, false)
 		} else {
 			schema := sb.schemaOf(f.Type, input)
@@ -551,8 +562,9 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 		base = base.Elem()
 	}
 	isMap := base.Kind() == reflect.Map
+	inBytes := isBytes(base)
 	if required && !hasPositiveMin(rules) && !hasRule(rules, "oneof") {
-		switch emptyIsMissing(f.Type) {
+		switch emptyIsMissing(f) {
 		case reflect.String:
 			out["minLength"] = 1
 		case reflect.Slice:
@@ -614,6 +626,9 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 				out["enum"] = enum
 			}
 		case kindList:
+			if inBytes {
+				r.num = math.Ceil(r.num/3) * 4 // three bytes are four characters of base64
+			}
 			switch r.name {
 			case "min":
 				lo.offer(r, false)
@@ -635,10 +650,14 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 		lo.writeNumber(out, "minimum", "exclusiveMinimum")
 		hi.writeNumber(out, "maximum", "exclusiveMaximum")
 	case kindList:
-		if isMap {
+		switch {
+		case inBytes:
+			lo.writeLength(out, "minLength")
+			hi.writeLength(out, "maxLength")
+		case isMap:
 			lo.writeLength(out, "minProperties")
 			hi.writeLength(out, "maxProperties")
-		} else {
+		default:
 			lo.writeLength(out, "minItems")
 			hi.writeLength(out, "maxItems")
 		}
@@ -656,6 +675,9 @@ func withNull(schema map[string]any, nullable bool) map[string]any {
 	}
 	if _, isRef := schema["$ref"]; isRef {
 		return map[string]any{"anyOf": []any{schema, map[string]any{"type": "object", "nullable": true, "enum": []any{nil}}}}
+	}
+	if schema["type"] == nil {
+		return schema // any value, null too; validators refuse "nullable" on its own
 	}
 	schema["nullable"] = true
 	return schema

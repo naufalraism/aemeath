@@ -58,6 +58,7 @@ The generated TypeScript must compile under `tsc --strict`, and the generated Zo
 go run ./examples/tscheck -write examples/tscheck/generated
 cd examples/tscheck && npm install && npm run typecheck
 go run . &        # then, from examples/tscheck: npm run verify
+bash random/run.sh 7 200 60   # random types: seed, types, values per type
 ```
 
 The generated `client.ts`, `schemas.ts`, `hooks.ts` and `openapi.json` of that example are also kept in `examples/tscheck/testdata/golden`, and `go test ./...` fails when they change. After an intended change, regenerate them and commit them with the change, so the review shows what users' frontends will receive:
