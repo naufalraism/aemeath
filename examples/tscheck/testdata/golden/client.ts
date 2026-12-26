@@ -88,7 +88,13 @@ interface RequestInput {
 }
 
 async function request<T>(opts: ClientOptions, method: string, path: string, input: RequestInput): Promise<T> {
-  const url = path.replace(/\{([^}]+)\}/g, (_, k: string) => encodeURIComponent(String(input.path?.[k])));
+  const url = path.replace(/\{([^}]+)\}/g, (_, k: string) => {
+    const v = String(input.path?.[k] ?? "");
+    // The browser resolves "." and "..", also when encoded, and an empty value
+    // leaves "//": each would call another route than the one asked for.
+    if (v === "" || v === "." || v === "..") throw new ApiError(0, "path parameter '" + k + "' cannot be '" + v + "'");
+    return encodeURIComponent(v);
+  });
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(input.query ?? {})) {
     if (v === undefined || v === null) continue;

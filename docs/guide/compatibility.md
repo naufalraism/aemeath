@@ -8,10 +8,11 @@ what an upgrade may and may not change in your application.
 
 ## Before 1.0 (now)
 
-Every minor release (v0.27.0 → v0.28.0) may still change the API. Every
+Every minor release (v0.28.0 → v0.29.0) may still change the API. Every
 change that can break a program that compiled before is listed in the
-CHANGELOG under **Breaking changes**, with what to do instead, and
-`aemeath upgrade` shows those notes before it upgrades a project.
+CHANGELOG under **Breaking changes** or **Upgrading**, with what to do
+instead, and `aemeath upgrade` shows those notes before it upgrades a
+project.
 
 ## From 1.0 on
 
@@ -34,10 +35,14 @@ deprecated.
   `ws`, `aetest` and the others): names, signatures and documented behaviour.
 - **The JSON your clients read**: the shape of error responses (`error`,
   `errors[].field`, `rule`, `param`, `message`) and the status codes the
-  framework chooses itself (400, 401, 403, 404, 405, 413, 415, 422, 429,
-  500).
+  framework chooses itself (400, 401, 403, 404, 405, 409, 413, 415, 422,
+  429, 499, 500, 503, 504).
 - **The OpenAPI document and the generated TypeScript**: a type or
   function the generator writes today keeps its name and shape.
+- **The interfaces you implement**: `session.Store`, `storage.Storage`,
+  `jobs.Job` and `Plugin` get no new methods, so your own implementation
+  keeps compiling. What a later release adds is an optional interface, as
+  `session.Updater` is today.
 - **Struct tags**: `validate`, `query`, `path`, `header`, `form`, `json`,
   `maxsize`, `accept` and their rules keep their meaning.
 
@@ -54,6 +59,12 @@ deprecated.
   changed. A request that used to be accepted may then be refused.
 - **Deprecated API**, which may be removed a year after it was deprecated
   (see below).
+- **Types of other libraries.** `db.From(c)` is a `*gorm.DB`, `cache.From(c)`
+  a go-redis client, `ws.Upgrade` returns a `*websocket.Conn` of
+  coder/websocket, and `oauth2` and `oidc` use `golang.org/x/oauth2`. Their
+  updates follow their own promises. When one of them makes a new major
+  version, Aemeath keeps the package you use on the old one, and support for
+  the new one comes as a new package next to it.
 - **Packages under `internal/`**, and the code in `examples/`,
   `benchmarks/` and `website/`.
 - **Performance.** Releases aim to be at least as fast, but speed and

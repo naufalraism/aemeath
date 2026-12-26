@@ -97,7 +97,9 @@ func TestPATCHRegistersAPatchRoute(t *testing.T) {
 	aemeath.PATCH(app, "/items/{id}", func(c *aemeath.Ctx, in In) (In, error) { return in, nil })
 
 	rec := httptest.NewRecorder()
-	app.ServeHTTP(rec, httptest.NewRequest("PATCH", "/items/7", strings.NewReader(`{"name":"x"}`)))
+	req := httptest.NewRequest("PATCH", "/items/7", strings.NewReader(`{"name":"x"}`))
+	req.Header.Set("Content-Type", "application/json")
+	app.ServeHTTP(rec, req)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"name":"x"`) {
 		t.Fatalf("PATCH: %d %s", rec.Code, rec.Body.String())
 	}

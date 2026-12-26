@@ -4,8 +4,10 @@ package cache
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
+	"net/url"
 
 	"github.com/redis/go-redis/v9"
 
@@ -50,6 +52,12 @@ func New(cfg Config) *Plugin {
 		}
 		var err error
 		if opts, err = redis.ParseURL(cfg.URL); err != nil {
+			var bad *url.Error
+			if errors.As(err, &bad) {
+				// The error quotes the URL, with the password in it, and
+				// this ends up in the logs.
+				panic("cache: Config.URL is not a valid URL; write it as redis://user:password@host:6379/0, with special characters in the password percent-encoded (# is %23, @ is %40, / is %2F)")
+			}
 			panic(fmt.Sprintf("cache: Config.URL: %v", err))
 		}
 	}
@@ -72,7 +80,7 @@ func New(cfg Config) *Plugin {
 func (p *Plugin) Apply(app *aemeath.App) error {
 	aemeath.Provide(app, p.Client)
 	app.AddReadyCheck("cache", func(ctx context.Context) error { return p.Client.Ping(ctx).Err() })
-	app.OnShutdown(func(context.Context) error { return p.Close() })
+	app.OnShutdownLast(func(context.Context) error { return p.Close() })
 	return nil
 }
 

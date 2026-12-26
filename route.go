@@ -362,7 +362,10 @@ func bind(c *Ctx, in any, info *inputInfo) (err error) {
 		body = read
 		c.body.raw = read
 		if len(body) > 0 {
-			if ct := c.R.Header.Get("Content-Type"); ct != "" && !isJSONContentType(ct) {
+			// A missing Content-Type is refused too: a page of another site can
+			// send one with the visitor's cookies and no CORS preflight (fetch
+			// with a Blob that has no type), while application/json needs one.
+			if !isJSONContentType(c.R.Header.Get("Content-Type")) {
 				return UnsupportedMediaType("Content-Type must be application/json")
 			}
 			if err := json.Unmarshal(body, in); err != nil {

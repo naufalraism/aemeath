@@ -145,6 +145,19 @@ func neutralize(name string) string {
 	return name
 }
 
+// untilDone reads r until ctx is done.
+type untilDone struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (u untilDone) Read(p []byte) (int, error) {
+	if err := u.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return u.r.Read(p)
+}
+
 // Save writes src to a new file and returns the stored name. The stored name
 // is "<unix time>_<random>_<original name>", so uploads with the same original
 // name never overwrite each other. The original name is shortened to 100
@@ -174,7 +187,7 @@ func (s *Local) Save(ctx context.Context, filename string, src io.Reader) (strin
 		return "", fmt.Errorf("storage: failed to create file: %w", err)
 	}
 
-	if _, err := io.Copy(destFile, src); err != nil {
+	if _, err := io.Copy(destFile, untilDone{ctx, src}); err != nil {
 		_ = destFile.Close()
 		_ = os.Remove(destPath)
 		return "", fmt.Errorf("storage: failed to save file: %w", err)

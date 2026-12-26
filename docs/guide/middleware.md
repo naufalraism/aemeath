@@ -47,8 +47,9 @@ admin.Options(aemeath.Tags("admin"), aemeath.RequireAuth())
 aemeath.GET(admin, "/dashboard", dashboard) // GET /admin/dashboard
 ```
 
-Register a group's middlewares and options before creating sub-groups:
-a sub-group copies them when it is made.
+Set a group's options before its routes, and its middlewares and options
+before its sub-groups. The other way round panics at startup, because
+the earlier routes would silently miss them (a login check, for example).
 
 ## Writing your own
 

@@ -53,7 +53,9 @@ func TestNonFiniteFloatsAreRefused(t *testing.T) {
 			}
 		}
 		w := httptest.NewRecorder()
-		app.ServeHTTP(w, httptest.NewRequest("POST", "/b", strings.NewReader(`{"price":"`+bad+`"}`)))
+		r := httptest.NewRequest("POST", "/b", strings.NewReader(`{"price":"`+bad+`"}`))
+		r.Header.Set("Content-Type", "application/json")
+		app.ServeHTTP(w, r)
 		if w.Code != http.StatusBadRequest && w.Code != http.StatusUnprocessableEntity {
 			t.Errorf(`POST /b {"price":%q} -> %d %s, want 400 or 422`, bad, w.Code, w.Body.String())
 		}

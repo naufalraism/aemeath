@@ -93,6 +93,7 @@ aemeath: method (*App) Logger() *slog.Logger
 aemeath: method (*App) NewServer(addr string) *http.Server
 aemeath: method (*App) OnError(fn func(*Ctx, error))
 aemeath: method (*App) OnShutdown(fn func(context.Context) error)
+aemeath: method (*App) OnShutdownLast(fn func(context.Context) error)
 aemeath: method (*App) OpenAPI(info Info) map[string]any
 aemeath: method (*App) ReactQueryHooks() string
 aemeath: method (*App) RegisterPlugin(p Plugin) error
@@ -306,11 +307,11 @@ metrics: type Counter struct
 metrics: type Gauge struct
 metrics: type Histogram struct
 metrics: type Registry struct
+oauth2: field Config.DisablePKCE bool
 oauth2: field Config.HTTPClient *http.Client
 oauth2: field Config.MaxLoginAge time.Duration
 oauth2: field Config.Name string
 oauth2: field Config.OAuth2 *xoauth2.Config
-oauth2: field Config.PKCE bool
 oauth2: field Config.UserInfoURL string
 oauth2: field Login.Token *xoauth2.Token
 oauth2: field Login.User map[string]any

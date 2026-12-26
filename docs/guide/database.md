@@ -84,7 +84,7 @@ app.AddReadyCheck("analytics", func(ctx context.Context) error {
 	}
 	return sqlDB.PingContext(ctx)
 })
-app.OnShutdown(func(context.Context) error { return analytics.Close() })
+app.OnShutdownLast(func(context.Context) error { return analytics.Close() }) // after the jobs that use it
 ```
 
 A handler reads it with `aemeath.MustGet[AnalyticsDB](c)`. Registering the same plugin twice is refused with an error, and readiness checks that share a name are numbered in `/readyz` (`database`, `database (2)`), so a failing one is always visible.

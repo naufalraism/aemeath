@@ -28,6 +28,7 @@ type fakeOpts struct {
 	startTLS    bool   // offer STARTTLS
 	loginOnly   bool   // offer AUTH LOGIN only
 	cramOnly    bool   // offer AUTH CRAM-MD5 only
+	hangUp      bool   // close the connection right after taking the message
 	listen      string // address to listen on (default 127.0.0.1)
 }
 
@@ -159,6 +160,9 @@ func (f *fakeServer) serve(conn net.Conn, o fakeOpts, cert tls.Certificate) {
 			f.sawTLS = onTLS
 			f.mu.Unlock()
 			say("250 queued")
+			if o.hangUp {
+				return
+			}
 		case upper == "QUIT":
 			say("221 bye")
 			return

@@ -1,0 +1,36 @@
+# Every fuzz target of the module runs for two minutes: go.yml only fuzzes the
+# request binder, for 20 seconds, on each push.
+#
+# Every Wednesday, and by hand from the Actions tab. An input that breaks a
+# target fails the job and is kept as an artifact; add it to testdata/fuzz with
+# the fix, so "go test" runs it for ever.
+name: Fuzz
+
+on:
+  schedule:
+    - cron: "41 3 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: Every fuzz target
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+      with:
+        go-version-file: go.mod
+
+    - name: Fuzz
+      run: bash .github/fuzz.sh 2m
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: failure()
+      with:
+        name: failing-inputs
+        path: "**/testdata/fuzz/**"

@@ -27,7 +27,7 @@ func panicOf(f func()) (msg string) {
 // one after the server started raced with logins. A config that cannot log
 // anybody in stops the server at startup.
 func TestNewTakesOneConfigAndRefusesAnIncompleteOne(t *testing.T) {
-	ok := oauth2.Config{Name: "github", OAuth2: &xoauth2.Config{ClientID: "x"}, UserInfoURL: "https://api.github.com/user", PKCE: true}
+	ok := oauth2.Config{Name: "github", OAuth2: &xoauth2.Config{ClientID: "x"}, UserInfoURL: "https://api.github.com/user", DisablePKCE: true}
 	if msg := panicOf(func() { oauth2.New(ok) }); msg != "" {
 		t.Fatalf("a complete config panicked: %q", msg)
 	}

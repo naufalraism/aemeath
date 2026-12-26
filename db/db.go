@@ -179,7 +179,7 @@ func (p *Plugin) Apply(app *aemeath.App) error {
 		}
 		return sqlDB.PingContext(ctx)
 	})
-	app.OnShutdown(func(context.Context) error { return p.Close() })
+	app.OnShutdownLast(func(context.Context) error { return p.Close() })
 	return nil
 }
 

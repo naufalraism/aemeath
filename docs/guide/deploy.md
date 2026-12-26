@@ -72,8 +72,9 @@ On SIGINT or SIGTERM:
    10 s, `aemeath.DefaultShutdownTimeout`); after that their connections
    are closed.
 4. Hooks registered with `app.OnShutdown(fn)` run in reverse order, each
-   with 10 seconds of its own. The database and cache plugins close their
-   connections there.
+   with 10 seconds of its own. After them, those of
+   `app.OnShutdownLast(fn)`: the database and cache plugins close their
+   connections there, so a background job that is finishing still has them.
 
 Stopping right after opening a page in a browser can take about 5 to 6
 seconds although nothing is in flight. Browsers open a spare connection

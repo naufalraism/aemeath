@@ -44,6 +44,7 @@ type JWKS struct {
 	lastAttempt time.Time
 	lastErr     error         // result of the last fetch, returned while no key was ever loaded
 	inflight    chan struct{} // non-nil while a fetch runs; closed when it ends
+	unreported  error         // a failed fetch Middleware has not logged yet
 }
 
 type jwk struct {
@@ -144,7 +145,7 @@ func (j *JWKS) Key(ctx context.Context, kid string) (crypto.PublicKey, string, e
 			if err == nil {
 				j.keys, j.fetched = keys, j.now()
 			}
-			j.lastErr = err
+			j.lastErr, j.unreported = err, err
 			j.inflight = nil
 			j.mu.Unlock()
 			close(done)
@@ -166,6 +167,17 @@ func (j *JWKS) Key(ctx context.Context, kid string) (crypto.PublicKey, string, e
 		return nil, "", j.lastErr
 	}
 	return nil, "", ErrKeyNotFound
+}
+
+// takeFailure returns the error of a failed fetch once. Fetches happen at most
+// once per minRefresh, so a provider that is down makes that many log lines,
+// not one per request.
+func (j *JWKS) takeFailure() error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	err := j.unreported
+	j.unreported = nil
+	return err
 }
 
 func (j *JWKS) fresh() bool { return j.keys != nil && j.now().Sub(j.fetched) < j.ttl }

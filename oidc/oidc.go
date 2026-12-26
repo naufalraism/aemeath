@@ -235,11 +235,25 @@ func (p *Provider) Begin(c *aemeath.Ctx) error {
 	return c.Redirect(http.StatusFound, u)
 }
 
-// ErrLogin is the suffix of every Complete failure that means "this login attempt is not valid" (always a 401).
+// ErrLogin is what every Complete failure wraps that means "this login attempt
+// is not valid" (always a 401), so an app can send the visitor back to its
+// login page: errors.Is(err, oidc.ErrLogin).
 var ErrLogin = errors.New("login failed")
 
+// loginError is a 401 that errors.Is recognizes as ErrLogin.
+type loginError struct{ *aemeath.HTTPError }
+
+func (e loginError) Unwrap() []error { return []error{e.HTTPError, ErrLogin} }
+
 func fail(format string, a ...any) error {
-	return aemeath.NewError(http.StatusUnauthorized, "aemeath/oidc: "+fmt.Sprintf(format, a...)+": "+ErrLogin.Error())
+	return loginError{aemeath.NewError(http.StatusUnauthorized, "aemeath/oidc: "+fmt.Sprintf(format, a...)+": "+ErrLogin.Error())}
+}
+
+// failed is fail for a failure on our side or the provider's, such as a wrong
+// client secret. The visitor sees the reason only; the log gets the cause too.
+func (p *Provider) failed(c *aemeath.Ctx, reason string, cause error) error {
+	c.Logger().Warn("aemeath/oidc: login failed", "issuer", p.cfg.Issuer, "reason", reason, "error", cause)
+	return fail("%s", reason)
 }
 
 // Complete finishes the login on the callback request. It checks the state
@@ -291,7 +305,7 @@ func (p *Provider) Complete(c *aemeath.Ctx) (*Identity, error) {
 	defer cancel()
 	tok, err := p.oauth.Exchange(ctx, code, xoauth2.VerifierOption(verifier))
 	if err != nil {
-		return nil, fail("code exchange failed")
+		return nil, p.failed(c, "code exchange failed", err)
 	}
 	idt, _ := tok.Extra("id_token").(string)
 	if idt == "" {
@@ -299,7 +313,7 @@ func (p *Provider) Complete(c *aemeath.Ctx) (*Identity, error) {
 	}
 	claims, err := p.verifier.VerifyContext(c.Context(), idt)
 	if err != nil {
-		return nil, fail("invalid id_token")
+		return nil, p.failed(c, "invalid id_token", err)
 	}
 	id, err := p.identity(claims, nonce, tok)
 	if err != nil {

@@ -62,10 +62,11 @@ type Config struct {
 	// ("https://api.github.com/user").
 	UserInfoURL string
 
-	// PKCE sends a code challenge in Begin and the verifier in Complete
-	// (RFC 7636). Turn it on when the provider supports PKCE; it is off by
-	// default because a provider that does not may refuse the exchange.
-	PKCE bool
+	// DisablePKCE leaves out PKCE (RFC 7636): the code challenge Begin sends
+	// and the verifier Complete proves it with, which make a stolen code
+	// useless. RFC 9700 recommends it for every client, and a provider that
+	// does not know it ignores it. Set this only for one that refuses it.
+	DisablePKCE bool
 	// MaxLoginAge limits how long a login may take between Begin and
 	// Complete (default 10 minutes).
 	MaxLoginAge time.Duration
@@ -192,8 +193,8 @@ func sessionOf(c *aemeath.Ctx) (s *session.Session, err error) {
 	return session.From(c), nil
 }
 
-// Begin starts a login: it stores a new random state (and, with PKCE, a code
-// verifier) in the session and redirects to the provider's login page.
+// Begin starts a login: it stores a new random state and a PKCE code
+// verifier in the session and redirects to the provider's login page.
 func (p *Plugin) Begin(c *aemeath.Ctx) error {
 	s, err := sessionOf(c)
 	if err != nil {
@@ -205,7 +206,7 @@ func (p *Plugin) Begin(c *aemeath.Ctx) error {
 	}
 	pending := map[string]any{"s": state, "t": time.Now().Unix()}
 	var opts []xoauth2.AuthCodeOption
-	if p.cfg.PKCE {
+	if !p.cfg.DisablePKCE {
 		v := xoauth2.GenerateVerifier()
 		pending["v"] = v
 		opts = append(opts, xoauth2.S256ChallengeOption(v))
@@ -229,17 +230,30 @@ type Login struct {
 	User map[string]any
 }
 
-// ErrLogin is the suffix of every Complete failure that means "this login
-// attempt is not valid" (always a 401).
+// ErrLogin is what every Complete failure wraps that means "this login attempt
+// is not valid" (always a 401), so an app can send the visitor back to its
+// login page: errors.Is(err, oauth2.ErrLogin).
 var ErrLogin = errors.New("login failed")
 
+// loginError is a 401 that errors.Is recognizes as ErrLogin.
+type loginError struct{ *aemeath.HTTPError }
+
+func (e loginError) Unwrap() []error { return []error{e.HTTPError, ErrLogin} }
+
 func fail(format string, a ...any) error {
-	return aemeath.NewError(http.StatusUnauthorized, "aemeath/oauth2: "+fmt.Sprintf(format, a...)+": "+ErrLogin.Error())
+	return loginError{aemeath.NewError(http.StatusUnauthorized, "aemeath/oauth2: "+fmt.Sprintf(format, a...)+": "+ErrLogin.Error())}
+}
+
+// failed is fail for a failure on our side or the provider's, such as a wrong
+// client secret. The visitor sees the reason only; the log gets the cause too.
+func (p *Plugin) failed(c *aemeath.Ctx, reason string, cause error) error {
+	c.Logger().Warn("aemeath/oauth2: login failed", "provider", p.cfg.Name, "reason", reason, "error", cause)
+	return fail("%s", reason)
 }
 
 // Complete finishes the login on the callback request: it checks the state
 // (constant time) against the one Begin stored, exchanges the code (with the
-// PKCE verifier when PKCE is on) and fetches UserInfoURL. A login can be
+// PKCE verifier) and fetches UserInfoURL. A login can be
 // completed once: the stored state is removed whatever happens. On success it
 // renews the session id (see session.Session.Renew), so the app only sets
 // who logged in.
@@ -287,7 +301,7 @@ func (p *Plugin) Complete(c *aemeath.Ctx) (*Login, error) {
 	}
 	tok, err := p.cfg.OAuth2.Exchange(ctx, code, opts...)
 	if err != nil {
-		return nil, fail("code exchange failed")
+		return nil, p.failed(c, "code exchange failed", err)
 	}
 	login := &Login{Token: tok}
 	if login.User, err = p.UserInfo(ctx, tok); err != nil { // New requires UserInfoURL

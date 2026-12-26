@@ -177,6 +177,20 @@ async function main() {
     console.log("client 422 ->", err instanceof ApiError, err.status, err.message, JSON.stringify(err.errors));
   }
   console.log("client delete (204) ->", await api.deleteItemsById({ path: { id: 3 } }));
+
+  // A path parameter that would make the browser call another route is refused
+  // before anything is sent; the others arrive as they are.
+  const sent: string[] = [];
+  const spy = createClient({ baseUrl: "http://h", fetch: async (u) => { sent.push(new URL(String(u)).pathname); return new Response("null"); } });
+  for (const id of ["..", ".", "", undefined, null]) {
+    let refused = false;
+    try { await spy.getItemsById({ path: { id: id as never } }); } catch (e) { refused = e instanceof ApiError && e.status === 0; }
+    if (!refused || sent.length > 0) throw new Error(`path parameter ${JSON.stringify(id)} was sent: ${sent}`);
+  }
+  for (const id of ["7", "...", "a/../b", "%2e%2e", 0]) await spy.getItemsById({ path: { id: id as never } });
+  const want = ["/items/7", "/items/...", "/items/a%2F..%2Fb", "/items/%252e%252e", "/items/0"];
+  if (sent.join() !== want.join()) throw new Error(`path parameters: ${sent}, want ${want}`);
+  console.log("path parameters:", sent.join(" "));
   console.log("hooks created:", Object.keys(createHooks(api)).join(", "));
 
   // The exported keys reach what the hooks cached, whatever the input.
