@@ -25,7 +25,7 @@ type Middleware func(HandlerFunc) HandlerFunc
 // App is the main Aemeath application.
 type App struct {
 	logger     *slog.Logger
-	plugins    map[uintptr]bool // registered plugin pointers, guarded by depsMu
+	plugins    map[pluginID]bool // registered plugins, guarded by depsMu
 	mux        *http.ServeMux
 	mws        []Middleware
 	specs      []routeSpec
