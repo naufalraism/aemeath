@@ -157,6 +157,9 @@ func buildPlan(t reflect.Type) *typePlan {
 // arrays and maps, or nil. Types that serialize as text (time.Time, UUIDs)
 // are leaves.
 func nestedStruct(t reflect.Type) reflect.Type {
+	if endless(t) {
+		return nil
+	}
 	for {
 		switch t.Kind() {
 		case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map:

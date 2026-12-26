@@ -131,6 +131,9 @@ func fieldPathName(t reflect.Type, path []int) string {
 // field's type, which would make /openapi.json contradict itself. It looks
 // through pointers, slices, arrays, maps and fields.
 func checkJSONNames(t reflect.Type, seen map[reflect.Type]bool) {
+	if endless(t) {
+		return
+	}
 	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array || t.Kind() == reflect.Map {
 		t = t.Elem()
 	}
@@ -240,12 +243,39 @@ var (
 // UnmarshalJSON, which includes json.RawMessage). Its Go fields say nothing
 // about what travels on the wire, so the generators describe it as unknown.
 // time.Time is excluded: its JSON form is known.
+//
+// So is a list or map of itself (type Menu map[string]Menu): TypeScript has no
+// short way to write it.
 func isCustomJSON(t reflect.Type) bool {
 	if t == timeType {
 		return false
 	}
+	if endless(t) {
+		return true
+	}
 	p := reflect.PointerTo(t)
 	return t.Implements(jsonMarshalerType) || p.Implements(jsonMarshalerType) || p.Implements(jsonUnmarshalerType)
+}
+
+// endless reports whether t is a list, map or pointer that leads back to
+// itself without a struct on the way, such as type Menu map[string]Menu.
+// Looking for the element type of one never ends.
+func endless(t reflect.Type) bool {
+	seen := map[reflect.Type]bool{}
+	for {
+		switch t.Kind() {
+		case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map:
+		default:
+			return false
+		}
+		if t.Name() != "" { // only a named type can refer to itself
+			if seen[t] {
+				return true
+			}
+			seen[t] = true
+		}
+		t = t.Elem()
+	}
 }
 
 // elemNullable reports whether an element of a slice, array or map can be
