@@ -430,7 +430,7 @@ func bindParams(c *Ctx, v reflect.Value, info *inputInfo) error {
 		fv, _ := fieldByPath(v, pf.Path, true)
 		fv.SetZero() // a client can never set these through the JSON body
 
-		if src == "query" && fv.Kind() == reflect.Slice && fv.Type().Elem().Kind() != reflect.Uint8 && !isTextType(fv.Type()) {
+		if src == "query" && fv.Kind() == reflect.Slice && !isBytes(fv.Type()) && !isTextType(fv.Type()) {
 			vals := c.R.URL.Query()[name]
 			if len(vals) == 0 {
 				continue
@@ -479,7 +479,7 @@ var textUnmarshalerType = reflect.TypeFor[encoding.TextUnmarshaler]()
 // paramFillable reports whether setField can fill a field of type t from one
 // text value; a query parameter may also be a slice of such values (?tag=a&tag=b).
 func paramFillable(t reflect.Type, query bool) bool {
-	if query && t.Kind() == reflect.Slice && t.Elem().Kind() != reflect.Uint8 && !isTextType(t) {
+	if query && t.Kind() == reflect.Slice && !isBytes(t) && !isTextType(t) {
 		return paramFillable(t.Elem(), false) // query=false: a slice of slices is refused
 	}
 	for t.Kind() == reflect.Pointer {

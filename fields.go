@@ -589,6 +589,17 @@ func jsEscape(b *strings.Builder, src string, i *int, inClass, ci bool) bool {
 	return true
 }
 
+// isBytes reports whether encoding/json writes t as one base64 string: a
+// []byte, or a list of another byte type, unless that type writes itself
+// ([]Color, where Color is a uint8 with MarshalText, is a list of names).
+func isBytes(t reflect.Type) bool {
+	if t.Kind() != reflect.Slice || t.Elem().Kind() != reflect.Uint8 {
+		return false
+	}
+	p := reflect.PointerTo(t.Elem())
+	return !p.Implements(jsonMarshalerType) && !p.Implements(textMarshalerType)
+}
+
 // isTextType reports whether encoding/json serializes t as a JSON string
 // through MarshalText (time.Time, UUID types, net.IP, ...).
 func isTextType(t reflect.Type) bool {

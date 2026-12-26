@@ -40,7 +40,7 @@ func formFillable(t reflect.Type) bool {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
-	if t.Kind() == reflect.Slice && t.Elem().Kind() != reflect.Uint8 && !isTextType(t) {
+	if t.Kind() == reflect.Slice && !isBytes(t) && !isTextType(t) {
 		return paramFillable(t.Elem(), false)
 	}
 	return paramFillable(t, false)
@@ -184,7 +184,7 @@ func bindForm(c *Ctx, v reflect.Value, info *inputInfo) (cleanup func(), errs []
 		for t.Kind() == reflect.Pointer {
 			t = t.Elem()
 		}
-		if t.Kind() == reflect.Slice && t.Elem().Kind() != reflect.Uint8 && !isTextType(t) {
+		if t.Kind() == reflect.Slice && !isBytes(t) && !isTextType(t) {
 			if fv.Kind() == reflect.Pointer {
 				fv.Set(reflect.New(fv.Type().Elem()))
 				fv = fv.Elem()

@@ -448,7 +448,7 @@ func (g *tsGen) typeRef(t reflect.Type, depth int, input bool) string {
 		reflect.Float32, reflect.Float64:
 		return "number"
 	case reflect.Slice:
-		if t.Elem().Kind() == reflect.Uint8 {
+		if isBytes(t) {
 			return "string"
 		}
 		return "Array<" + g.elemRef(t.Elem(), depth+1, input) + ">"

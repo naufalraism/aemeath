@@ -201,7 +201,7 @@ func (g *tsGen) zodType(t reflect.Type, input bool) string {
 	case reflect.Float32, reflect.Float64:
 		return "z.number()" + zodRange(t.Kind())
 	case reflect.Slice, reflect.Array:
-		if t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8 {
+		if isBytes(t) {
 			return "z.string()"
 		}
 		return "z.array(" + g.zodElem(t.Elem(), input) + ")"

@@ -216,7 +216,7 @@ func encodeRequest(method, pattern string, in any) (encodedRequest, error) {
 		}
 
 		// Repeated query keys for slices: ?tag=a&tag=b
-		if src == "query" && !nilPtr && raw.Kind() == reflect.Slice && raw.Type().Elem().Kind() != reflect.Uint8 && !isTextType(raw.Type()) {
+		if src == "query" && !nilPtr && raw.Kind() == reflect.Slice && !isBytes(raw.Type()) && !isTextType(raw.Type()) {
 			for j := 0; j < raw.Len(); j++ {
 				enc.query.Add(name, formatParam(raw.Index(j)))
 			}

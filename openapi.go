@@ -372,7 +372,7 @@ func (sb *schemaBuilder) kindSchema(t reflect.Type, input bool) map[string]any {
 	case reflect.Float32, reflect.Float64:
 		return withRange(map[string]any{"type": "number"}, t.Kind())
 	case reflect.Slice, reflect.Array:
-		if t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8 {
+		if isBytes(t) {
 			return map[string]any{"type": "string", "format": "byte"}
 		}
 		return withNull(map[string]any{"type": "array", "items": sb.schemaOf(t.Elem(), input)}, !input && nilIsNull && t.Kind() == reflect.Slice)
