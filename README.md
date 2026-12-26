@@ -22,7 +22,7 @@ Aemeath is a Go web framework built on the standard `net/http` (Go 1.22+ `ServeM
 ## ✨ Features
 
 - **Type-safe routes**: define request/response structs once; binding and validation are automatic.
-- **Rich validation**: `required`, `min`, `max`, `len`, `gt/gte/lt/lte`, `oneof`, `email`, `url`, `uuid`, `pattern`. Every failure (up to 100 per request) is reported at once as a `422` with per-field errors.
+- **Rich validation**: `required`, `min`, `max`, `len`, `gt/gte/lt/lte`, `oneof`, `email`, `url`, `uuid`, `date`, `pattern`. Every failure (up to 100 per request) is reported at once as a `422` with per-field errors.
 - **One source of truth**: the same tags drive the server, the OpenAPI document (`$ref` components, constraints, security, error schemas), the TypeScript client, the Zod schemas and the React Query hooks.
 - **Binding** from path, query (including repeated keys), headers, cookies, JSON, and **forms and file uploads** (`form:` tag, type detected from the file's bytes, size limits); embedded structs; `time.Time`, UUIDs and any `encoding.TextUnmarshaler`.
 - **Typed dependencies**: `aemeath.Get[*gorm.DB](c)`, checked by the compiler, instead of a value looked up by a string key and cast.
@@ -239,6 +239,7 @@ type CreateUserIn struct {
 | `gt`, `gte`, `lt`, `lte` | numbers | comparisons |
 | `oneof=a b c` | string, number | one of the space separated values |
 | `email`, `url`, `uuid` | string | `email`: `local@domain.tld` (non-ASCII letters allowed; `a@b` is refused). `url`: absolute http/https. `uuid`: 8-4-4-4-12 hex, any version. The generated Zod schemas and OpenAPI use the same patterns as the server |
+| `date` | string | A day that exists, `YYYY-MM-DD` (`2026-02-30` is refused) |
 | `pattern=REGEX` | string | regular expression (RE2); must be the last rule (it may contain commas) |
 
 How it behaves:

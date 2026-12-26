@@ -17,6 +17,7 @@ All notable changes to this project are documented here.
 - **`hooks.ts` exports `queryKeys`**, the cache key of each query hook: `queryClient.invalidateQueries({ queryKey: queryKeys.getTasks() })`. Before, you had to copy the key out of the generated code.
 - **`app.SPA("/", "web/dist")` serves a React or Vue app**, so that reloading `/tasks/7` works: it gets `index.html`, where `Static` answers `404`. Missing scripts and API routes stay a `404`.
 - **`aemeath/password` hashes passwords**: `password.Hash` and `password.Check`, PBKDF2-SHA256 from Go's standard library with 600,000 iterations. There was nothing for it, and it is easy to get wrong. `Check` does the same work for an account that does not exist, so the time of the answer does not tell which emails do.
+- **`validate:"date"`**: a day that exists, as `YYYY-MM-DD`. A `pattern=` can check the digits, but lets 2026-02-30 through. The Zod schema and OpenAPI use the same check as the server, leap years included.
 
 ## [0.27.0] - 2026-12-26
 

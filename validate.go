@@ -41,12 +41,13 @@ func ValidationError(errs ...FieldError) *HTTPError {
 //	gt, gte, lt, lte=N   number comparisons
 //	oneof=a b c    one of the space separated values (string or number)
 //	email, url, uuid     string formats (url must be absolute http/https)
+//	date           a day that exists, as YYYY-MM-DD (2026-02-30 does not)
 //	pattern=REGEX  string must match the regular expression (no commas)
 //
 // Rules other than `required` only run when a value was provided, so an
 // optional field can still be constrained. Use a pointer to make "sent as zero"
 // distinguishable from "not sent".
-const supportedRules = "required, min, max, len, gt, gte, lt, lte, oneof, email, url, uuid, pattern"
+const supportedRules = "required, min, max, len, gt, gte, lt, lte, oneof, email, url, uuid, date, pattern"
 
 type rule struct {
 	name string
@@ -220,7 +221,7 @@ func splitRules(tag string) []string {
 
 // ruleAfterComma finds a rule written after the pattern, as tags written
 // before pattern took the rest of the tag did ("pattern=^a$,max=5").
-var ruleAfterComma = regexp.MustCompile(`,\s*(required|omitempty|email|url|uuid|(min|max|len|gt|gte|lt|lte|oneof)=[^,]*)\s*$`)
+var ruleAfterComma = regexp.MustCompile(`,\s*(required|omitempty|email|url|uuid|date|(min|max|len|gt|gte|lt|lte|oneof)=[^,]*)\s*$`)
 
 func parseRules(owner reflect.Type, f reflect.StructField) (required bool, rules []rule) {
 	tag := f.Tag.Get("validate")
@@ -296,7 +297,7 @@ func parseRules(owner reflect.Type, f reflect.StructField) (required bool, rules
 					r.exactSet = append(r.exactSet, exactRat(s, n))
 				}
 			}
-		case "email", "url", "uuid":
+		case "email", "url", "uuid", "date":
 			noArg()
 			onlyFor(class == kindString, "strings")
 		case "pattern":
@@ -493,6 +494,10 @@ func (r rule) check(v reflect.Value) string {
 		case "uuid":
 			if !validUUID(s) {
 				return "must be a valid UUID"
+			}
+		case "date":
+			if !validDate(s) {
+				return "must be a date that exists, as YYYY-MM-DD"
 			}
 		case "pattern":
 			if !r.re.MatchString(s) {

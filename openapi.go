@@ -569,6 +569,8 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 				out["format"], out["pattern"] = "uri", urlPattern
 			case "uuid":
 				out["format"], out["pattern"] = "uuid", uuidPattern
+			case "date":
+				out["format"], out["pattern"] = "date", datePattern
 			case "pattern":
 				// OpenAPI patterns are JavaScript regular expressions without
 				// flags; leave out what cannot be expressed that way.

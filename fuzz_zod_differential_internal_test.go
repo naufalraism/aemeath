@@ -35,7 +35,7 @@ type diffRoute struct {
 func diffRoutes() []diffRoute {
 	var r []diffRoute
 	str := reflect.TypeFor[string]()
-	for _, tag := range []string{"", "required", "min=2", "max=3", "len=2", "email", "url", "uuid", "oneof=a b ä 😀"} {
+	for _, tag := range []string{"", "required", "min=2", "max=3", "len=2", "email", "url", "uuid", "date", "oneof=a b ä 😀"} {
 		r = append(r, diffRoute{str, tag, false})
 	}
 	for _, p := range diffPatterns {

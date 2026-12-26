@@ -280,6 +280,8 @@ func zodRules(expr string, f reflect.StructField) string {
 				expr += zodFormat(urlPattern, "Invalid http(s) URL")
 			case "uuid":
 				expr += zodFormat(uuidPattern, "Invalid UUID")
+			case "date":
+				expr += zodFormat(datePattern, "Invalid date")
 			case "pattern":
 				// Go and JavaScript regular expressions differ; a pattern that
 				// cannot be translated is left to the server.

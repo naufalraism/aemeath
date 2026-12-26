@@ -3,12 +3,14 @@ package aemeath
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"math/rand"
 	"os"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The server and the generated Zod schemas used different email, url and
@@ -42,17 +44,40 @@ func TestSharedFormats(t *testing.T) {
 		}
 	}
 
+	// date agrees with Go's calendar: every day of two years, the last days of
+	// February in every year, and other ways to write a day.
+	days := []string{"2026-1-5", "26-01-05", "2026/01/05", "2026-01-05T00:00:00Z", " 2026-01-05", "2026-01-05\n", "05-01-2026", "", "12026-01-05"}
+	for year := 0; year <= 9999; year++ {
+		for _, day := range []int{28, 29, 30} {
+			days = append(days, fmt.Sprintf("%04d-02-%d", year, day))
+		}
+	}
+	for _, year := range []int{2024, 2026} {
+		for month := 0; month <= 13; month++ {
+			for day := 0; day <= 33; day++ {
+				days = append(days, fmt.Sprintf("%04d-%02d-%02d", year, month, day))
+			}
+		}
+	}
+	for _, s := range days {
+		_, err := time.Parse("2006-01-02", s)
+		if got := validDate(s); got != (err == nil) {
+			t.Fatalf("date %q: %v, but Go's calendar says %v", s, got, err)
+		}
+	}
+
 	// The generators emit exactly these patterns.
 	type in struct {
 		E string `json:"e" validate:"email"`
 		U string `json:"u" validate:"url"`
 		I string `json:"i" validate:"uuid"`
+		D string `json:"d" validate:"date"`
 	}
 	a := New()
 	POST(a, "/f", func(c *Ctx, v in) (in, error) { return v, nil })
 	zod := a.ZodSchemas()
 	spec, _ := json.Marshal(a.OpenAPI(Info{Title: "t", Version: "1"}))
-	for _, p := range []string{emailPattern, urlPattern, uuidPattern} {
+	for _, p := range []string{emailPattern, urlPattern, uuidPattern, datePattern} {
 		quoted, _ := json.Marshal(p)
 		if !strings.Contains(zod, strconv.Quote(p)) {
 			t.Errorf("Zod does not use the shared pattern %s", p)

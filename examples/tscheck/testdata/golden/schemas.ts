@@ -152,6 +152,7 @@ export const postStrictBodySchema = z.object({
   email: z.string().regex(new RegExp("^[^\\x00-\\x20\\x7f@<>()\\[\\],;:\"\\\\.]+(\\.[^\\x00-\\x20\\x7f@<>()\\[\\],;:\"\\\\.]+)*@[^\\x00-\\x20\\x7f@<>()\\[\\],;:\"\\\\.]+(\\.[^\\x00-\\x20\\x7f@<>()\\[\\],;:\"\\\\.]+)+$"), "Invalid email address").nullable().optional(),
   url: z.string().regex(new RegExp("^[hH][tT][tT][pP][sS]?://[^\\x00-\\x20\\x7f/?#\\\\]+([/?#][^\\x00-\\x20\\x7f]*)?$"), "Invalid http(s) URL").nullable().optional(),
   uuid: z.string().regex(new RegExp("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"), "Invalid UUID").nullable().optional(),
+  day: z.string().regex(new RegExp("^([0-9]{4}-((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8]))|([0-9]{2}(0[48]|[2468][048]|[13579][26])|([02468][048]|[13579][26])00)-02-29)$"), "Invalid date").nullable().optional(),
   ratio: z.number().gt(0).lt(1).nullable().optional(),
   children: z.array(z.lazy(() => ChildInSchema)).nullable().optional(),
   when: z.string().datetime({ offset: true }).nullable().optional(),
