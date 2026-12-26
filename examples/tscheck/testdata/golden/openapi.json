@@ -1016,9 +1016,32 @@
             "multipart/form-data": {
               "schema": {
                 "properties": {
+                  "day": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "email": {
+                    "format": "email",
+                    "pattern": "^[^\\x00-\\x20\\x7f@\u003c\u003e()\\[\\],;:\"\\\\.]+(\\.[^\\x00-\\x20\\x7f@\u003c\u003e()\\[\\],;:\"\\\\.]+)*@[^\\x00-\\x20\\x7f@\u003c\u003e()\\[\\],;:\"\\\\.]+(\\.[^\\x00-\\x20\\x7f@\u003c\u003e()\\[\\],;:\"\\\\.]+)+$",
+                    "type": "string"
+                  },
                   "file": {
                     "format": "binary",
                     "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "a",
+                      "b"
+                    ],
+                    "type": "string"
+                  },
+                  "tags": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 1,
+                    "type": "array"
                   },
                   "title": {
                     "minLength": 1,

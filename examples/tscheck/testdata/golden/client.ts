@@ -194,7 +194,7 @@ export function createClient(opts: ClientOptions) {
       request<unknown>(opts, "GET", "/own/{kind}", input, true),
     getFilesByRest: (input: { path: { rest: string } }) =>
       request<string>(opts, "GET", "/files/{rest...}", input),
-    postUpload: (input: { form: { /** @minLength 1 */ title: string; file?: File | Blob | undefined } }) =>
+    postUpload: (input: { form: { /** @minLength 1 */ title: string; file?: File | Blob | null | undefined; /** @format email */ email?: string | undefined; kind?: "a" | "b" | "" | undefined; day?: string | undefined; /** @maxItems 1 */ tags?: Array<string> | null | undefined } }) =>
       request<boolean>(opts, "POST", "/upload", input),
   };
 }

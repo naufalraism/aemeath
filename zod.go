@@ -158,6 +158,9 @@ func (g *tsGen) zodFieldNamed(f reflect.StructField, name string, input bool) st
 	if input && !isFileType(f.Type) && !quoted {
 		expr = zodRules(expr, f)
 	}
+	if text := strings.HasPrefix(expr, "z.string().") || strings.HasPrefix(expr, "z.enum("); text && input && !quoted && emptyIsAbsent(f) {
+		expr += `.or(z.literal(""))`
+	}
 	if acceptsNull(f, input) && expr != "z.unknown()" {
 		expr += ".nullable()"
 	}

@@ -547,6 +547,9 @@ func (g *tsGen) fieldType(f reflect.StructField, depth int, input bool) string {
 	typ := ""
 	if input {
 		typ = oneofUnion(f)
+		if strings.HasPrefix(typ, `"`) && emptyIsAbsent(f) {
+			typ += ` | ""`
+		}
 	}
 	if typ == "" {
 		typ = g.typeRef(f.Type, depth, input)
@@ -559,6 +562,14 @@ func (g *tsGen) fieldType(f reflect.StructField, depth int, input bool) string {
 		typ += " | null"
 	}
 	return typ
+}
+
+// emptyIsAbsent reports whether the server reads an empty text for f as "not
+// sent": an optional query, header or form value, because an HTML form always
+// submits its empty inputs. In a JSON body, "" is a value.
+func emptyIsAbsent(f reflect.StructField) bool {
+	src, _ := paramSource(f)
+	return !hasRequired(f) && (src == "query" || src == "header" || formName(f) != "")
 }
 
 // oneofUnion turns `validate:"oneof=a b c"` into "a" | "b" | "c".
@@ -698,6 +709,9 @@ func (g *tsGen) operation(s routeSpec, name string) tsOp {
 					ty = "(File | Blob)[]"
 				default:
 					ty = g.fieldType(f, 1, true)
+				}
+				if isFileType(f.Type) && acceptsNull(f, true) {
+					ty += " | null" // as in the Zod schema; the client leaves it out
 				}
 				opt := !hasRequired(f)
 				formP = append(formP, tsDoc(f, true)+tsField(formName(f), ty, opt))

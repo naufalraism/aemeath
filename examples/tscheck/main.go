@@ -133,6 +133,10 @@ type RestIn struct {
 type UploadIn struct {
 	Title string                `form:"title" validate:"required"`
 	File  *multipart.FileHeader `form:"file"`
+	Email string                `form:"email" validate:"email"`
+	Kind  string                `form:"kind" validate:"oneof=a b"`
+	Day   time.Time             `form:"day"`
+	Tags  []string              `form:"tags" validate:"max=1"`
 }
 type OwnIn struct {
 	Kind string `path:"kind"`

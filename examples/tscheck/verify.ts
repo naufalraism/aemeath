@@ -204,6 +204,19 @@ async function main() {
   if (sentHeaders.get("x-trace") !== "one" || sentHeaders.get("authorization") !== "Bearer t") throw new Error(`headers: ${sentHeaders.get("x-trace")}, ${sentHeaders.get("authorization")}`);
   if (!(await api.postUpload({ form: { title: "t" } }))) throw new Error("the form did not arrive");
 
+  // The empty inputs of a form count as not sent, for the server and for Zod.
+  const forms: Record<string, unknown>[] = [
+    { title: "t", email: "", kind: "", day: "" }, { title: "t", email: "a@b.co", kind: "a", day: "2026-12-26T00:00:00Z" },
+    { title: "" }, { title: "t", email: "x" }, { title: "t", kind: "c" }, { title: "t", day: "today" }, { title: "t", tags: ["", ""] }, { title: "t", tags: [""] },
+  ];
+  for (const form of forms) {
+    const server = await api.postUpload({ form: form as never }).then(() => true, () => false);
+    const zod = S.postUploadFormSchema.safeParse(form).success;
+    if (server !== zod) { mismatches++; console.log("MISMATCH form", JSON.stringify(form), { server, zod }); }
+  }
+  const parsed = S.postUploadFormSchema.parse({ title: "t", kind: "" });
+  await api.postUpload({ form: parsed }); // the types fit too
+
   // {rest...} is the rest of the address: any text, also none.
   for (const rest of ["", "a", "a/b", "../x", "a b?c#d"]) {
     const got = await api.getFilesByRest({ path: { rest } });

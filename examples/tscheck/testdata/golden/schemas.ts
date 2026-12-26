@@ -173,5 +173,9 @@ export const getFilesByRestPathSchema = z.object({
 export const postUploadFormSchema = z.object({
   title: z.string().min(1),
   file: z.instanceof(Blob).nullable().optional(),
+  email: z.string().regex(new RegExp("^[^\\x00-\\x20\\x7f@<>()\\[\\],;:\"\\\\.]+(\\.[^\\x00-\\x20\\x7f@<>()\\[\\],;:\"\\\\.]+)*@[^\\x00-\\x20\\x7f@<>()\\[\\],;:\"\\\\.]+(\\.[^\\x00-\\x20\\x7f@<>()\\[\\],;:\"\\\\.]+)+$"), "Invalid email address").or(z.literal("")).optional(),
+  kind: z.enum(["a", "b"]).or(z.literal("")).optional(),
+  day: z.string().datetime({ offset: true }).or(z.literal("")).optional(),
+  tags: z.array(z.string()).max(1).nullable().optional(),
 });
 
