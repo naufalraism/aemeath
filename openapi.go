@@ -552,7 +552,7 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 	}
 	isMap := base.Kind() == reflect.Map
 	if required && !hasPositiveMin(rules) && !hasRule(rules, "oneof") {
-		switch emptyIsMissing(f.Type) {
+		switch emptyIsMissing(f) {
 		case reflect.String:
 			out["minLength"] = 1
 		case reflect.Slice:

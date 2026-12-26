@@ -256,7 +256,7 @@ func zodRules(expr string, f reflect.StructField) string {
 	}
 	isMap := base.Kind() == reflect.Map
 	if required && !hasPositiveMin(rules) {
-		switch emptyIsMissing(f.Type) {
+		switch emptyIsMissing(f) {
 		case reflect.String, reflect.Slice:
 			expr += ".min(1)"
 		case reflect.Map:

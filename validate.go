@@ -232,14 +232,23 @@ func wireClass(t reflect.Type) kindClass {
 // being there: the server reads an empty string, list or map as missing.
 // (Behind a pointer, only null is missing: "" is a value.) It is the kind of
 // what travels, or reflect.Invalid when there is nothing to check.
-func emptyIsMissing(t reflect.Type) reflect.Kind {
+//
+// Outside JSON an empty text is not sent at all, so there a pointer changes
+// nothing.
+func emptyIsMissing(f reflect.StructField) reflect.Kind {
+	t := f.Type
+	if src, _ := paramSource(f); src != "" || formName(f) != "" {
+		for t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		}
+	}
 	switch {
 	case isCustomJSON(t), t == jsonNumberType:
 		return reflect.Invalid
 	case t.Kind() != reflect.String && t.Kind() != reflect.Slice && t.Kind() != reflect.Map:
 		return reflect.Invalid
-	case isTextType(t):
-		return reflect.String // net.IP: a list in Go, text in JSON
+	case isTextType(t), isBytes(t):
+		return reflect.String // net.IP, []byte: a list in Go, text in JSON
 	}
 	return t.Kind()
 }
