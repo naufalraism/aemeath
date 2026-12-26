@@ -96,11 +96,8 @@ func RunLogoutEverywhere(t *testing.T, newStore func(t *testing.T) session.Store
 	app := aemeath.New()
 	app.Use(session.Middleware(session.Config{Store: store, Insecure: true}))
 	app.Handle("POST", "/login/{id}", func(c *aemeath.Ctx) error {
-		id, err := strconv.ParseUint(c.Param("id"), 10, 64)
-		if err != nil {
-			return err
-		}
-		if err := session.From(c).Login(c.Context(), "user_id", uint(id)); err != nil {
+		id := map[string]uint{"1": 1, "2": 2}[c.Param("id")] // uint, as in a GORM model
+		if err := session.From(c).Login(c.Context(), "user_id", id); err != nil {
 			return err
 		}
 		return c.Text(200, "ok")
