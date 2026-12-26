@@ -243,6 +243,13 @@ func fail(format string, a ...any) error {
 	return loginError{aemeath.NewError(http.StatusUnauthorized, "aemeath/oauth2: "+fmt.Sprintf(format, a...)+": "+ErrLogin.Error())}
 }
 
+// failed is fail for a failure on our side or the provider's, such as a wrong
+// client secret. The visitor sees the reason only; the log gets the cause too.
+func (p *Plugin) failed(c *aemeath.Ctx, reason string, cause error) error {
+	c.Logger().Warn("aemeath/oauth2: login failed", "provider", p.cfg.Name, "reason", reason, "error", cause)
+	return fail("%s", reason)
+}
+
 // Complete finishes the login on the callback request: it checks the state
 // (constant time) against the one Begin stored, exchanges the code (with the
 // PKCE verifier when PKCE is on) and fetches UserInfoURL. A login can be
@@ -293,7 +300,7 @@ func (p *Plugin) Complete(c *aemeath.Ctx) (*Login, error) {
 	}
 	tok, err := p.cfg.OAuth2.Exchange(ctx, code, opts...)
 	if err != nil {
-		return nil, fail("code exchange failed")
+		return nil, p.failed(c, "code exchange failed", err)
 	}
 	login := &Login{Token: tok}
 	if login.User, err = p.UserInfo(ctx, tok); err != nil { // New requires UserInfoURL

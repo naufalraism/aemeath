@@ -249,6 +249,13 @@ func fail(format string, a ...any) error {
 	return loginError{aemeath.NewError(http.StatusUnauthorized, "aemeath/oidc: "+fmt.Sprintf(format, a...)+": "+ErrLogin.Error())}
 }
 
+// failed is fail for a failure on our side or the provider's, such as a wrong
+// client secret. The visitor sees the reason only; the log gets the cause too.
+func (p *Provider) failed(c *aemeath.Ctx, reason string, cause error) error {
+	c.Logger().Warn("aemeath/oidc: login failed", "issuer", p.cfg.Issuer, "reason", reason, "error", cause)
+	return fail("%s", reason)
+}
+
 // Complete finishes the login on the callback request. It checks the state
 // (constant time), exchanges the code with the PKCE verifier, verifies the ID
 // token (signature through the provider's JWKS, issuer, audience, expiry and
@@ -298,7 +305,7 @@ func (p *Provider) Complete(c *aemeath.Ctx) (*Identity, error) {
 	defer cancel()
 	tok, err := p.oauth.Exchange(ctx, code, xoauth2.VerifierOption(verifier))
 	if err != nil {
-		return nil, fail("code exchange failed")
+		return nil, p.failed(c, "code exchange failed", err)
 	}
 	idt, _ := tok.Extra("id_token").(string)
 	if idt == "" {
@@ -306,7 +313,7 @@ func (p *Provider) Complete(c *aemeath.Ctx) (*Identity, error) {
 	}
 	claims, err := p.verifier.VerifyContext(c.Context(), idt)
 	if err != nil {
-		return nil, fail("invalid id_token")
+		return nil, p.failed(c, "invalid id_token", err)
 	}
 	id, err := p.identity(claims, nonce, tok)
 	if err != nil {

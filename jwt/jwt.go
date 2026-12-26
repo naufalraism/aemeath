@@ -91,8 +91,8 @@ var asymmetricMethods = []string{"RS256", "RS384", "RS512", "PS256", "PS384", "P
 
 // newParser returns the parser and, for a request's context, the function that
 // finds the verification key. The context matters for a JWKS: the key lookup
-// stops waiting when the request ends.
-func newParser(cfg Config) (*gojwt.Parser, func(context.Context) gojwt.Keyfunc) {
+// stops waiting when the request ends. The key set is nil for another source.
+func newParser(cfg Config) (*gojwt.Parser, func(context.Context) gojwt.Keyfunc, *JWKS) {
 	sources := 0
 	for _, set := range []bool{cfg.SecretKey != "", cfg.PublicKey != nil, cfg.JWKSURL != "", cfg.JWKS != nil} {
 		if set {
@@ -106,6 +106,7 @@ func newParser(cfg Config) (*gojwt.Parser, func(context.Context) gojwt.Keyfunc) 
 	var (
 		methods []string
 		keyFunc func(context.Context) gojwt.Keyfunc
+		set     *JWKS
 	)
 	switch {
 	case cfg.SecretKey != "":
@@ -123,7 +124,7 @@ func newParser(cfg Config) (*gojwt.Parser, func(context.Context) gojwt.Keyfunc) 
 		pub := cfg.PublicKey
 		keyFunc = func(context.Context) gojwt.Keyfunc { return func(*gojwt.Token) (any, error) { return pub, nil } }
 	default:
-		set := cfg.JWKS
+		set = cfg.JWKS
 		if set == nil {
 			var err error
 			if set, err = NewJWKS(cfg.JWKSURL); err != nil {
@@ -160,14 +161,14 @@ func newParser(cfg Config) (*gojwt.Parser, func(context.Context) gojwt.Keyfunc) 
 		opts = append(opts, gojwt.WithLeeway(cfg.Leeway))
 	}
 	parser := gojwt.NewParser(opts...)
-	return parser, keyFunc
+	return parser, keyFunc, set
 }
 
 // Middleware verifies Bearer tokens. It panics at startup when the key
 // configuration is wrong (none, several, an empty secret, an unsupported key):
 // a mistake here must never turn into tokens that anyone can forge.
 func Middleware(cfg Config) aemeath.Middleware {
-	parser, keyFunc := newParser(cfg)
+	parser, keyFunc, set := newParser(cfg)
 
 	unauthorized := func(c *aemeath.Ctx, msg string) error {
 		c.W.Header().Set("WWW-Authenticate", "Bearer")
@@ -182,6 +183,11 @@ func Middleware(cfg Config) aemeath.Middleware {
 			}
 
 			token, err := parser.Parse(tokenString, keyFunc(c.Context()))
+			if set != nil {
+				if cause := set.takeFailure(); cause != nil {
+					c.Logger().Error("aemeath/jwt: the signing keys could not be fetched, so tokens may be refused", "error", cause)
+				}
+			}
 			if err != nil || !token.Valid {
 				return unauthorized(c, "invalid or expired token")
 			}
@@ -226,7 +232,7 @@ type Verifier struct {
 
 // NewVerifier builds a Verifier. It panics on a bad key configuration, like Middleware.
 func NewVerifier(cfg Config) *Verifier {
-	p, k := newParser(cfg)
+	p, k, _ := newParser(cfg)
 	return &Verifier{p, k}
 }
 
