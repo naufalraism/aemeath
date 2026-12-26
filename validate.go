@@ -157,7 +157,12 @@ func buildPlan(key planKey) *typePlan {
 				"aemeath: field %s.%s of type %s has `required` but cannot tell a missing value from a zero value; use a pointer (*%s) or remove `required`",
 				t.Name(), f.Name, f.Type, f.Type))
 		}
-		if nt := nestedStruct(f.Type); nt != nil {
+		if _, param := paramSource(f); jsonSkipped(f) && param == "" && formName(f) == "" {
+			// Nothing in a request fills this field, so nothing inside is checked.
+			if fp.required {
+				panic(fmt.Sprintf("aemeath: field %s.%s is required but never filled (`json:\"-\"`), so every request would be refused; remove `required`, or use a type without this field as the input", t.Name(), f.Name))
+			}
+		} else if nt := nestedStruct(f.Type); nt != nil {
 			fp.nested = buildPlan(planKey{nt, true})
 		}
 		p.fields = append(p.fields, fp)
