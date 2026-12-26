@@ -405,7 +405,7 @@ func (g *tsGen) scanType(t reflect.Type, input bool) {
 
 func (g *tsGen) assignNames() {
 	for _, e := range g.order {
-		base := upperFirst(tsIdent(e.typ.Name()))
+		base := upperFirst(tsIdent(typeName(e.typ)))
 		if base == "" {
 			base = "Anonymous"
 		}
@@ -425,6 +425,20 @@ func (g *tsGen) assignNames() {
 			e.outName = g.uniqueName(name)
 		}
 	}
+}
+
+// typeName is the name of t for the generators. reflect writes a generic type
+// with the whole path of its arguments, Page[github.com/you/shop/models.User];
+// here that is PageUser.
+func typeName(t reflect.Type) string {
+	base, args, generic := strings.Cut(t.Name(), "[")
+	if !generic {
+		return base
+	}
+	for _, arg := range strings.FieldsFunc(args, func(r rune) bool { return strings.ContainsRune("[],* {};", r) }) {
+		base += upperFirst(arg[strings.LastIndexByte(arg, '.')+1:])
+	}
+	return base
 }
 
 func (g *tsGen) uniqueName(base string) string {

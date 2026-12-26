@@ -303,7 +303,7 @@ func (sb *schemaBuilder) nameFor(t reflect.Type, input bool) string {
 	if n, ok := sb.names[key]; ok {
 		return n
 	}
-	base := upperFirst(strings.Trim(nonNameChars.ReplaceAllString(t.Name(), "_"), "_"))
+	base := upperFirst(strings.Trim(nonNameChars.ReplaceAllString(typeName(t), "_"), "_"))
 	if base == "" {
 		base = "Anonymous"
 	}
