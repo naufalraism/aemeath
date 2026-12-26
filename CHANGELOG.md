@@ -19,6 +19,11 @@ All notable changes to this project are documented here.
 - **`aemeath/password` hashes passwords**: `password.Hash` and `password.Check`, PBKDF2-SHA256 from Go's standard library with 600,000 iterations. There was nothing for it, and it is easy to get wrong. `Check` does the same work for an account that does not exist, so the time of the answer does not tell which emails do.
 - **`validate:"date"`**: a day that exists, as `YYYY-MM-DD`. A `pattern=` can check the digits, but lets 2026-02-30 through. The Zod schema and OpenAPI use the same check as the server, leap years included.
 
+### Documentation
+
+- **Reaching every open page** with server-sent events: a small hub to copy, which also ends the streams of a user who logs out ([Realtime](docs/guide/realtime.md)).
+- **Three reasons a login fails while developing**, and what to do: `Secure` cookies over plain `http://`, the old CSRF token of a page that was open when the server restarted, and one login limit for everybody behind Vite's proxy ([Authentication](docs/guide/auth.md), [Middleware](docs/guide/middleware.md)).
+
 ## [0.27.0] - 2026-12-26
 
 ### Added

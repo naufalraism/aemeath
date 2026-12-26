@@ -67,7 +67,11 @@ Safety properties, each covered by a test:
 - **`s.Login(ctx, key, value)`** issues a new id, deletes the old one and sets the value: use it where a login succeeds, never `Set` alone, so an id planted before the login does not share the logged-in session. `oidc` and `oauth2` `Complete` renew the id themselves. Call `Renew` whenever the user's privilege changes otherwise (becoming admin), and `LogoutOthers` when the password changes.
 - A cookie is only sent when the session was touched, so anonymous visitors get none.
 - A session ended by `Destroy` or `Renew` stays ended: a request of the same visitor that was still running does not store it again.
-- `Config.Insecure` exists for `http://localhost` development only. The default is `Secure`.
+- `Config.Insecure` is for development over plain `http://` only. The default is `Secure`, and a browser that refuses such a cookie shows a login that seems to work and is forgotten at the next request. Chrome and Firefox make an exception for `http://localhost`; Safari does not, and no browser does for `http://192.168.1.10:3000` (your computer, opened from a phone). Turn it on from the environment, so that production stays safe when nobody thinks of it:
+
+```go
+session.Config{Store: store, Insecure: os.Getenv("DEV") == "1"}
+```
 
 ### Passwords
 
@@ -119,7 +123,7 @@ err := session.LogoutUser(ctx, store, "user_id", user.ID) // store: the one in s
 
 - Both know a session's user from **`Login`**. A session whose user was stored with `Set`, or that started before you upgraded to v0.27.0, is not ended this way; `LogoutOthers` in such a session returns `session.ErrNoLogin`.
 - They work with every store, also your own: the store keeps one small note per user who was logged out this way. For that, each request of a logged-in visitor does one more `Load`. If the store cannot answer it, the request gets a `500` instead of being let in.
-- A server that keeps connections open (server-sent events, WebSockets) has to close them itself: the check runs when a request starts.
+- A server that keeps connections open (server-sent events, WebSockets) has to close them itself: the check runs when a request starts. [An example](./realtime.md#tell-every-open-page-that-something-changed).
 
 ### Redis store (several servers, survives restarts)
 
@@ -150,6 +154,16 @@ aemeath.GET(app, "/api/csrf", func(c *aemeath.Ctx, _ struct{}) (map[string]strin
 ```
 
 The front end fetches the token once and sends it as `X-CSRF-Token` on every `POST`, `PUT`, `PATCH` and `DELETE`. Requests with a missing or wrong token get 403. If the request has an `Origin` header, it must be same-origin or listed in `TrustedOrigins`. Fetch a new token after login, because the session id (and token) change.
+
+Fetch one **right before login** too. The token belongs to the session, and `MemoryStore` forgets every session when the server restarts, so a login page that was already open would send an old token and get `csrf: missing or invalid token` for a correct password:
+
+```ts
+async function login(name: string, password: string) {
+  await refreshCsrf() // GET /api/csrf, keep the token for X-CSRF-Token
+  await client.postLogin({ body: { name, password } })
+  await refreshCsrf() // the login changed it
+}
+```
 
 Same-origin means that the `Origin` matches the `Host` the server receives, so **a proxy in front must pass the browser's `Host` on**. If it does not, every login is refused with `csrf: cross-origin request rejected`. For Vite's development proxy that is `changeOrigin: false` (projects from CLI v0.9.1 have it):
 

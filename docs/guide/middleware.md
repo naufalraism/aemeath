@@ -123,6 +123,21 @@ Forwarding headers from any other address are ignored, so clients cannot
 spoof them. Only use `PrivateNetworks()` when the app cannot be reached
 directly from the internet; otherwise list your proxy's addresses.
 
+Vite's development proxy is such a proxy: everybody who opens
+`http://your-computer:5173` arrives as `127.0.0.1` and shares one limit,
+so one person's wrong passwords block the others. Let Vite pass the
+address on, and trust only your own computer. `PrivateNetworks()` also
+trusts the phones on your Wi-Fi, and one of those could then send a made-up
+address with each try and never reach the limit:
+
+```ts
+server: { proxy: { "/api": { target: "http://localhost:3000", changeOrigin: false, xfwd: true } } }
+```
+
+```go
+app.Use(aemeath.RealIP("127.0.0.1", "::1"))
+```
+
 `RateLimiter` counts in memory, per process, and tracks at most 100,000
 clients one by one (`aemeath.RateLimitMaxClients(n)` changes it). See
 [Protecting against DDoS](./ddos.md) for what to put in front of it.
