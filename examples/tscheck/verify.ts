@@ -1,6 +1,7 @@
 import { createClient, ApiError } from "./generated/client";
 import * as S from "./generated/schemas";
-import { createHooks } from "./generated/hooks";
+import { QueryClient } from "@tanstack/react-query";
+import { createHooks, queryKeys } from "./generated/hooks";
 
 const base = "http://localhost:38123";
 const api = createClient({ baseUrl: base });
@@ -165,6 +166,16 @@ async function main() {
   }
   console.log("client delete (204) ->", await api.deleteItemsById({ path: { id: 3 } }));
   console.log("hooks created:", Object.keys(createHooks(api)).join(", "));
+
+  // The exported keys reach what the hooks cached, whatever the input.
+  const cache = new QueryClient();
+  cache.setQueryData(queryKeys.getItems(), "all");
+  cache.setQueryData(queryKeys.getItems({}), "with input");
+  if (cache.getQueryData(["getItems"]) !== "all") throw new Error("getItems() is not the short key");
+  await cache.invalidateQueries({ queryKey: queryKeys.getItems() });
+  for (const key of [queryKeys.getItems(), queryKeys.getItems({})]) {
+    if (!cache.getQueryState(key)?.isInvalidated) throw new Error(`not invalidated: ${JSON.stringify(key)}`);
+  }
   if (mismatches) { console.log(`\n${mismatches} MISMATCH(ES)`); process.exit(1); }
   console.log("\nthe server and the generated Zod schemas made the same accept/reject decision in every case");
 }

@@ -66,6 +66,17 @@ const create = usePostUsers();                         // useMutation
 create.mutate({ body: { name: "Ana", email: "ana@example.com" } });
 ```
 
+`queryKeys` gives the cache key of every query hook, so you never write one by hand:
+
+```ts
+import { createHooks, queryKeys } from "./api/hooks";
+
+const create = usePostUsers({
+  onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.getUsers() }), // every input of getUsers
+});
+queryClient.setQueryData(queryKeys.getUsersById({ path: { id: 7 } }), user);
+```
+
 ## Typing rules
 
 - **Input**: a field is optional unless it has `validate:"required"` (or is a non-pointer struct containing a required field). An optional field of a JSON body also accepts `null` (`note?: string | null`), because the server reads `null` as "not sent", unless the handler asks [`c.Sent`](./routing.md#changing-some-fields-patch).

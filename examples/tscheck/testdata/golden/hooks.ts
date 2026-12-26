@@ -7,22 +7,35 @@ import { type ApiError, type Client } from "./client";
 type Input<K extends keyof Client> = Parameters<Client[K]>[0];
 type Output<K extends keyof Client> = Awaited<ReturnType<Client[K]>>;
 
+/**
+ * The cache key of each query hook, for setQueryData and invalidateQueries:
+ * queryClient.invalidateQueries({ queryKey: queryKeys.getUsers() }) covers every
+ * input of getUsers.
+ */
+export const queryKeys = {
+  getItems: (input?: Input<"getItems">) => (input === undefined ? (["getItems"] as const) : (["getItems", input] as const)),
+  getItemsById: (input: Input<"getItemsById">) => ["getItemsById", input] as const,
+  getPing: () => ["getPing"] as const,
+  getWireZero: () => ["getWireZero"] as const,
+  getWireFull: () => ["getWireFull"] as const,
+};
+
 export function createHooks(client: Client) {
   return {
     useGetItems: (input?: Input<"getItems">, options?: Omit<UseQueryOptions<Output<"getItems">, ApiError>, "queryKey" | "queryFn">) =>
-      useQuery<Output<"getItems">, ApiError>({ queryKey: ["getItems", input], queryFn: () => client.getItems(input), ...options }),
+      useQuery<Output<"getItems">, ApiError>({ queryKey: queryKeys.getItems(input), queryFn: () => client.getItems(input), ...options }),
     usePostSignup: (options?: Omit<UseMutationOptions<Output<"postSignup">, ApiError, Input<"postSignup">>, "mutationFn">) =>
       useMutation<Output<"postSignup">, ApiError, Input<"postSignup">>({ mutationFn: (input) => client.postSignup(input as never), ...options }),
     useGetItemsById: (input: Input<"getItemsById">, options?: Omit<UseQueryOptions<Output<"getItemsById">, ApiError>, "queryKey" | "queryFn">) =>
-      useQuery<Output<"getItemsById">, ApiError>({ queryKey: ["getItemsById", input], queryFn: () => client.getItemsById(input), ...options }),
+      useQuery<Output<"getItemsById">, ApiError>({ queryKey: queryKeys.getItemsById(input), queryFn: () => client.getItemsById(input), ...options }),
     useDeleteItemsById: (options?: Omit<UseMutationOptions<Output<"deleteItemsById">, ApiError, Input<"deleteItemsById">>, "mutationFn">) =>
       useMutation<Output<"deleteItemsById">, ApiError, Input<"deleteItemsById">>({ mutationFn: (input) => client.deleteItemsById(input as never), ...options }),
     useGetPing: (options?: Omit<UseQueryOptions<Output<"getPing">, ApiError>, "queryKey" | "queryFn">) =>
-      useQuery<Output<"getPing">, ApiError>({ queryKey: ["getPing"], queryFn: () => client.getPing(), ...options }),
+      useQuery<Output<"getPing">, ApiError>({ queryKey: queryKeys.getPing(), queryFn: () => client.getPing(), ...options }),
     useGetWireZero: (options?: Omit<UseQueryOptions<Output<"getWireZero">, ApiError>, "queryKey" | "queryFn">) =>
-      useQuery<Output<"getWireZero">, ApiError>({ queryKey: ["getWireZero"], queryFn: () => client.getWireZero(), ...options }),
+      useQuery<Output<"getWireZero">, ApiError>({ queryKey: queryKeys.getWireZero(), queryFn: () => client.getWireZero(), ...options }),
     useGetWireFull: (options?: Omit<UseQueryOptions<Output<"getWireFull">, ApiError>, "queryKey" | "queryFn">) =>
-      useQuery<Output<"getWireFull">, ApiError>({ queryKey: ["getWireFull"], queryFn: () => client.getWireFull(), ...options }),
+      useQuery<Output<"getWireFull">, ApiError>({ queryKey: queryKeys.getWireFull(), queryFn: () => client.getWireFull(), ...options }),
     usePostStrict: (options?: Omit<UseMutationOptions<Output<"postStrict">, ApiError, Input<"postStrict">>, "mutationFn">) =>
       useMutation<Output<"postStrict">, ApiError, Input<"postStrict">>({ mutationFn: (input) => client.postStrict(input as never), ...options }),
   };
