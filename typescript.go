@@ -130,7 +130,7 @@ func writeFileIfChanged(path string, content []byte) error {
 // EnableClient registers the generated TypeScript sources:
 //
 //	GET /client.ts    typed fetch client
-//	GET /schemas.ts   Zod schemas (needs the "zod" package)
+//	GET /schemas.ts   Zod schemas (needs the "zod" package, 4.5 or later)
 //	GET /hooks.ts     React Query hooks (needs "@tanstack/react-query")
 //
 // They are public. To serve them only to some users, use Group.EnableClient

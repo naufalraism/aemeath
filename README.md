@@ -417,7 +417,7 @@ A job that returns an error or panics is retried (3 attempts by default); the fi
 | File | Needs | What it is |
 | :--- | :--- | :--- |
 | `client.ts` | nothing | typed `fetch` client, `ApiError` with per-field `errors` |
-| `schemas.ts` | `zod` | one Zod schema per type, plus `<operation>BodySchema`, `...QuerySchema`, `...PathSchema`, `...HeadersSchema` |
+| `schemas.ts` | `zod` 4.5 or later | one Zod schema per type, plus `<operation>BodySchema`, `...QuerySchema`, `...PathSchema`, `...HeadersSchema` |
 | `hooks.ts` | `@tanstack/react-query` v5 | `createHooks(client)`: `GET` → `useQuery`, everything else → `useMutation` |
 
 With the [Aemeath CLI](https://github.com/naufalraism/aemeath-cli) you do not even have to open the URL:
