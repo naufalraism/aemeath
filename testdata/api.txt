@@ -96,6 +96,7 @@ aemeath: method (*App) OnShutdown(fn func(context.Context) error)
 aemeath: method (*App) OpenAPI(info Info) map[string]any
 aemeath: method (*App) ReactQueryHooks() string
 aemeath: method (*App) RegisterPlugin(p Plugin) error
+aemeath: method (*App) SPA(prefix, dir string)
 aemeath: method (*App) Serve(srv *http.Server) error
 aemeath: method (*App) ServeHTTP(w http.ResponseWriter, r *http.Request)
 aemeath: method (*App) SetLogger(l *slog.Logger)

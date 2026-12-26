@@ -476,6 +476,7 @@ Both are public. To show them only to admins, register them on a group: `admin :
 
 ```go
 app.Static("/public", "./public") // no directory listings, no dotfiles, no links leading outside ./public; global middlewares apply
+app.SPA("/", "web/dist")          // a React or Vue build: reloading /tasks/7 gets index.html instead of a 404
 if err := app.Listen(":3000"); err != nil { // read header 5 s, read 60 s, write 15 s, idle 60 s, headers 64 KiB
 	log.Fatal(err)
 }

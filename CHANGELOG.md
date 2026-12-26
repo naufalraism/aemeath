@@ -15,6 +15,7 @@ All notable changes to this project are documented here.
 - **`c.Sent("due")` tells `{"due": null}` from `{}`.** Both left a pointer `nil`, so a `PATCH` could not clear a field. It reports whether the JSON body has the field, `null` included, and panics for a name the input type does not have.
 - **`Handle` takes `RequireAuth`**: `app.Handle("GET", "/events", events, aemeath.RequireAuth())`. Before, each plain handler had to check the login itself. Any other option panics at startup: it describes a typed route.
 - **`hooks.ts` exports `queryKeys`**, the cache key of each query hook: `queryClient.invalidateQueries({ queryKey: queryKeys.getTasks() })`. Before, you had to copy the key out of the generated code.
+- **`app.SPA("/", "web/dist")` serves a React or Vue app**, so that reloading `/tasks/7` works: it gets `index.html`, where `Static` answers `404`. Missing scripts and API routes stay a `404`.
 
 ## [0.27.0] - 2026-12-26
 

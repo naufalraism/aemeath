@@ -110,22 +110,27 @@ func httpHandler(h http.Handler) HandlerFunc {
 // Every file is sent with X-Content-Type-Options: nosniff, and a file whose
 // extension has no known type is sent as application/octet-stream rather
 // than guessed from its content, so an uploaded file can never run as a page.
+// For the build of a React or Vue app, use SPA.
 func (a *App) Static(prefix string, dir string) {
+	a.serveDir(prefix, noSniff(http.FileServer(noListingFS{rootDir(dir)})))
+}
+
+// serveDir registers a handler for everything below prefix.
+func (a *App) serveDir(prefix string, files http.Handler) {
 	if !strings.HasPrefix(prefix, "/") {
 		prefix = "/" + prefix
 	}
-	fs := noSniff(http.FileServer(noListingFS{rootDir(dir)}))
 
 	// A root prefix is registered directly, without a redirect.
 	if prefix == "/" {
-		a.Handle("GET", "/", httpHandler(fs))
+		a.Handle("GET", "/", httpHandler(files))
 		return
 	}
 
 	if !strings.HasSuffix(prefix, "/") {
 		prefix += "/"
 	}
-	a.Handle("GET", prefix, httpHandler(http.StripPrefix(prefix, fs)))
+	a.Handle("GET", prefix, httpHandler(http.StripPrefix(prefix, files)))
 
 	// Redirect when the user omits the trailing slash.
 	a.Handle("GET", strings.TrimSuffix(prefix, "/"), httpHandler(http.RedirectHandler(prefix, http.StatusMovedPermanently)))
