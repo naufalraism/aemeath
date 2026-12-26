@@ -142,7 +142,27 @@ func prepareInput(t reflect.Type, method, path string, logger *slog.Logger) *inp
 				method, path, t.Name(), ff.Name, method))
 		}
 	}
+	if len(info.forms) > 0 {
+		checkNoJSON(t, method, path, logger)
+	}
 	return info
+}
+
+// checkNoJSON looks for JSON fields in an input that is read from a form: a
+// request has one body, so they stay empty. A required one would refuse every
+// request, so it panics; for the others a warning is logged.
+func checkNoJSON(t reflect.Type, method, path string, logger *slog.Logger) {
+	for _, ff := range flatFields(t) {
+		if src, _ := paramSource(ff.StructField); src != "" || formName(ff.StructField) != "" || jsonSkipped(ff.StructField) {
+			continue
+		}
+		if inputRequired(ff.StructField) {
+			panic(fmt.Sprintf("aemeath: %s %s: field %s.%s is required but never filled, so every request would be refused: the input has `form` fields, and a form has no JSON body; give the field a `form` tag", method, path, t.Name(), ff.Name))
+		}
+		if hasJSONName(ff.StructField) {
+			logger.Warn(fmt.Sprintf("aemeath: %s %s: field %s.%s has a json tag but the input is read from a form, so it is never bound; use `form:\"...\"`", method, path, t.Name(), ff.Name))
+		}
+	}
 }
 
 // wildcards returns the names of the wildcards in a route pattern:

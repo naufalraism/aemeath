@@ -114,7 +114,7 @@ func (g *tsGen) zodInputParts(s routeSpec) map[string][]string {
 			continue
 		case formName(f) != "":
 			key, name = "Form", formName(f)
-		case bodyMethod(s.method):
+		case bodyMethod(s.method) && len(formFields(t)) == 0:
 			key = "Body"
 		default:
 			continue

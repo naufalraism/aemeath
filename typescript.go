@@ -347,11 +347,12 @@ func (g *tsGen) scanInput(t reflect.Type, method string) {
 	if t.Kind() != reflect.Struct {
 		return
 	}
+	json := bodyMethod(method) && len(formFields(t)) == 0 // one body: a form or JSON
 	for _, f := range flatFields(t) {
 		if isFileType(f.Type) {
 			continue
 		}
-		if src, _ := paramSource(f.StructField); src != "" || bodyMethod(method) {
+		if src, _ := paramSource(f.StructField); src != "" || json || formName(f.StructField) != "" {
 			g.scanType(f.Type, true)
 		}
 	}
@@ -679,7 +680,7 @@ func (g *tsGen) operation(s routeSpec, name string) tsOp {
 				if !opt {
 					formReq = true
 				}
-			case bodyMethod(s.method):
+			case bodyMethod(s.method) && len(formFields(t)) == 0:
 				if line, ok := g.field(f, 1, true); ok {
 					bodyP = append(bodyP, line)
 					if inputRequired(f) {
