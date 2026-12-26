@@ -649,7 +649,7 @@ h2.sh .ac-struct{color:#0891b2}.dark h2.sh .ac-struct{color:#22d3ee}</style>
           <li>Bodies, headers and slow clients have limits by default, and a request that could be smuggled through a proxy closes its connection.</li>
         </ul></div>
       <div class="panel status reveal"><h3>Pre-1.0, not independently audited</h3>
-        <p>The code runs with the race detector, 18 fuzz targets and CodeQL in CI. A penetration test of our own is kept as tests (oversized and malformed bodies, header floods, request smuggling, path traversal, session fixation, CSRF bypasses, hostile uploads, slowloris), and a 90-minute soak test keeps memory flat. But no outside team has reviewed it yet, and there is no warranty, as the MIT licence says. <a href="https://naufalraism.github.io/aemeath/guide/ddos">Protecting a public app against DDoS</a></p>
+        <p>The race detector and CodeQL run in CI on every change, and all 18 fuzz targets run every week. A penetration test of our own is kept as tests (oversized and malformed bodies, header floods, request smuggling, path traversal, session fixation, CSRF bypasses, hostile uploads, slowloris), and a 90-minute soak test keeps memory flat. But no outside team has reviewed it yet, and there is no warranty, as the MIT licence says. <a href="https://naufalraism.github.io/aemeath/guide/ddos">Protecting a public app against DDoS</a></p>
         <p>Found a problem? Please report it privately through GitHub instead of opening a public issue. <a href="https://github.com/naufalraism/aemeath/blob/main/SECURITY.md">Read the security policy</a></p></div>
     </div>
         </div>

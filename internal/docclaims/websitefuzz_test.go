@@ -49,3 +49,23 @@ func TestWebsiteFuzzTargetCount(t *testing.T) {
 		}
 	}
 }
+
+// The website and SECURITY.md say that every fuzz target runs each week. CI
+// fuzzed one of 18, so the claim was wrong: it holds as long as the weekly job
+// runs the script that finds the targets by itself.
+func TestEveryFuzzTargetRunsWeekly(t *testing.T) {
+	workflow, err := os.ReadFile("../../.github/workflows/fuzz.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`(?m)^    - cron: "\d+ \d+ \* \* \d"$`).Match(workflow) || !strings.Contains(string(workflow), "run: bash .github/fuzz.sh") {
+		t.Error("fuzz.yml does not run .github/fuzz.sh every week")
+	}
+	script, err := os.ReadFile("../../.github/fuzz.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(script), "go list ./...") || !strings.Contains(string(script), "-list '^Fuzz'") {
+		t.Error("fuzz.sh does not look for the targets of every package")
+	}
+}
