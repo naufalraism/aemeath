@@ -394,7 +394,17 @@ func Gzip(minSize ...int) Middleware {
 			gw := &gzipWriter{ResponseWriter: c.W, min: min}
 			orig := c.W
 			c.W = gw
+			returned := false
+			// Deferred for a handler that panics: a Recover placed before Gzip
+			// then answers through orig. Written to gw, which nobody finishes
+			// any more, its 500 was lost and the client got an empty 200.
+			defer func() {
+				if !returned {
+					c.W = orig
+				}
+			}()
 			err := next(c)
+			returned = true
 			if err != nil {
 				// Let the error responder write plain, uncompressed JSON.
 				c.W = orig
