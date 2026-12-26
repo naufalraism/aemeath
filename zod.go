@@ -213,7 +213,11 @@ func (g *tsGen) zodType(t reflect.Type, input bool) string {
 			}
 			return "z.string()"
 		}
-		return "z.array(" + g.zodElem(t.Elem(), input) + ")"
+		expr := "z.array(" + g.zodElem(t.Elem(), input) + ")"
+		if n := neededItems(t, input); n > 0 {
+			expr += ".min(" + strconv.Itoa(n) + ")"
+		}
+		return expr
 	case reflect.Map:
 		return "z.record(z.string(), " + g.zodElem(t.Elem(), input) + ")"
 	case reflect.Struct:

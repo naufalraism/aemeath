@@ -377,7 +377,11 @@ func (sb *schemaBuilder) kindSchema(t reflect.Type, input bool) map[string]any {
 		if isBytes(t) {
 			return map[string]any{"type": "string", "format": "byte"}
 		}
-		return withNull(map[string]any{"type": "array", "items": sb.schemaOf(t.Elem(), input)}, !input && nilIsNull && t.Kind() == reflect.Slice)
+		s := map[string]any{"type": "array", "items": sb.schemaOf(t.Elem(), input)}
+		if n := neededItems(t, input); n > 0 {
+			s["minItems"] = n
+		}
+		return withNull(s, !input && nilIsNull && t.Kind() == reflect.Slice)
 	case reflect.Map:
 		return withNull(map[string]any{"type": "object", "additionalProperties": sb.schemaOf(t.Elem(), input)}, !input && nilIsNull)
 	case reflect.Struct:
