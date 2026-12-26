@@ -24,7 +24,9 @@ func TestOpenAPINullOfQuotedNumbers(t *testing.T) {
 		t.Errorf("sent null: %d", code)
 	}
 	var doc struct {
-		Paths map[string]struct{ Post struct{ RequestBody, Responses json.RawMessage } }
+		Paths map[string]struct {
+			Post struct{ RequestBody, Responses json.RawMessage }
+		}
 	}
 	b, _ := json.Marshal(app.OpenAPI(aemeath.Info{}))
 	if err := json.Unmarshal(b, &doc); err != nil {
