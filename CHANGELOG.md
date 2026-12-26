@@ -2,6 +2,40 @@
 
 All notable changes to this project are documented here.
 
+## [0.30.0] - 2026-12-26
+
+A third audit read the generators (`client.ts`, `schemas.ts`, `hooks.ts`, `openapi.json`) line by line and compared what they say with what the server sends and accepts. **Generate the TypeScript again after the upgrade**; see Upgrading for what may need a change in yours.
+
+### Fixed
+
+- **A list or map of itself hung the server at startup**, without a word: `type Menu map[string]Menu`. It works now, and the generators call it `unknown`.
+- **`json.RawMessage` with `validate:"required"` broke `schemas.ts`**: the file threw when it was imported, and every schema of the app was gone. So did a rule on a number that travels as text.
+- **Types that travel as something else than described**, so the Zod schema refused what the server sends: a list of a byte type with `MarshalText` (`[]Color`) is a list, not a string; `json.Number` is a number; a type with `MarshalText` on its pointer is text in every response, also when the handler returns it by value.
+- **A struct with a `path`, `query`, `header`, `cookie` or `form` tag, used inside a body**, is plain JSON there. The Zod schema wanted its `id` though the server did not, `{"id": 0}` passed `gt=0`, and errors named the parameter instead of the field.
+- **An optional field of a form or query may be left empty** in the generated schemas, as on the server: `{ email: "" }` was refused.
+- **`openapi.json`**: validators accept `null` where it is allowed. An enum lists it, and a pointer to a struct is an `anyOf`; ajv did not even load the schemas before.
+- **`hooks.ts`**: the hook of a `GET` that answers `204` works (it gives `null`), and `listUsers` next to `ListUsers` compiles.
+- **`client.ts`**: a route with output `aemeath.Handled` can answer a CSV or a file (the call failed with "Invalid JSON response"); a `content-type` header in lower case no longer goes out twice, which was a `415`; `{path...}` may be empty again, in the Go client too.
+
+### Changed
+
+- **A handler that returns a pointer gives `User | null`** in `client.ts` and `hooks.ts`, because a nil pointer is `null` in the response. `openapi.json` already said so.
+- **Generic types have short names**: `Page[models.User]` is `PageUser` instead of `PagegithubcomyoushopmodelsUser`, in `openapi.json` too.
+- **These panic at startup now**, because they could not work: two fields filled from the same parameter; a `required` JSON field in an input that is read from a form (every request was refused); the `string` option of a json tag on text (`json:"name,string"`, which wants `"\"x\""`). An optional JSON field next to `form` fields logs a warning.
+
+### Upgrading
+
+- **Generate the TypeScript again**: `aemeath dev`, or `aemeath ts --out web/src/api`. If TypeScript then reports "possibly null", the Go handler returns a pointer: return the struct itself if it always has one, or handle `null`.
+- **If the app panics at startup**, the message names the field and what to change.
+- **Names of generic types** changed in the generated files: rename them where your frontend imports them.
+- **`schemas.ts` needs zod 4.5 or later.** Older versions count an emoji as two characters.
+- **CLI**: use v0.13.0 or later with this version. The API summary of an older `aemeath dev` misses changes inside a field that is a pointer to a struct.
+
+### Docs
+
+- What each kind of call gives in TypeScript: pointers, answers without a body, files, `{path...}`.
+- The CLI pages describe CLI v0.13.0, which starts new projects on v0.30.0.
+
 ## [0.29.0] - 2026-12-26
 
 Two audits of the whole code before 1.0. The first fix matters for every app that uses `Gzip`; see Upgrading for what may need a change in yours.
