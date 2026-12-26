@@ -68,7 +68,7 @@ export const WireSchema: z.ZodType<Wire> = z.object({
   str_omit: z.string().optional(),
   slice: z.array(z.string()),
   map: z.record(z.string(), z.number().int()),
-  int_keys: z.record(z.string(), z.string()),
+  int_keys: z.record(z.string().regex(/^[-+]?\d+$/), z.string()),
   bytes: z.string(),
   array: z.array(z.number().int()),
   status: z.string(),

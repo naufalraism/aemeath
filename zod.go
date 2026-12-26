@@ -219,7 +219,7 @@ func (g *tsGen) zodType(t reflect.Type, input bool) string {
 		}
 		return expr
 	case reflect.Map:
-		return "z.record(z.string(), " + g.zodElem(t.Elem(), input) + ")"
+		return "z.record(z.string()" + mapKeyCheck(t.Key()) + ", " + g.zodElem(t.Elem(), input) + ")"
 	case reflect.Struct:
 		if t.Name() != "" {
 			name := g.register(t, input)
@@ -239,6 +239,24 @@ func (g *tsGen) zodType(t reflect.Type, input bool) string {
 // the server and between Zod versions.
 func zodFormat(pattern, message string) string {
 	return ".regex(new RegExp(" + jsString(pattern) + "), " + jsString(message) + ")"
+}
+
+// mapKeyCheck is the check of the keys of a map whose Go keys are integers:
+// JSON has them as strings, and the server refuses {"a": 1} for a map[int]int.
+func mapKeyCheck(k reflect.Type) string {
+	if isTextType(k) {
+		return ""
+	}
+	switch k.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		if jsonV2 {
+			return `.regex(/^[-+]?\d+$/)`
+		}
+		return `.regex(/^-?\d+$/)`
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return `.regex(/^\d+$/)`
+	}
+	return ""
 }
 
 // zodElem is the schema of an element of a slice, array or map; see elemRef.
