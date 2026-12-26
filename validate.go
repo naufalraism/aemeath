@@ -141,6 +141,9 @@ func buildPlan(key planKey) *typePlan {
 	for _, ff := range flatFields(t) {
 		f := ff.StructField
 		checkTagSyntax(t, f)
+		if name := hiddenPointer(t, ff.Path); name != "" {
+			panic(fmt.Sprintf("aemeath: %s embeds *%s, a pointer to an unexported struct, which Go does not let any package fill; embed %s without the pointer, or export it", t, name, name))
+		}
 		if key.nested {
 			f.Tag = dropSourceTags(f.Tag)
 		}
@@ -168,6 +171,23 @@ func buildPlan(key planKey) *typePlan {
 		p.fields = append(p.fields, fp)
 	}
 	return p
+}
+
+// hiddenPointer returns the name of the first embedded pointer to an unexported
+// struct on the way to the field at path, or "". reflect cannot set such a
+// pointer: encoding/json refuses the body, and binding a parameter panics.
+func hiddenPointer(t reflect.Type, path []int) string {
+	for _, i := range path[:len(path)-1] {
+		for t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		}
+		f := t.Field(i)
+		if f.Type.Kind() == reflect.Pointer && !f.IsExported() {
+			return f.Name
+		}
+		t = f.Type
+	}
+	return ""
 }
 
 // nestedStruct returns the struct type reached through pointers, slices,
