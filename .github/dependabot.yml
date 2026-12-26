@@ -4,6 +4,10 @@
 # "allow: all" covers the modules our dependencies bring in too. Without it the
 # SQLite inside the driver stayed at a version of March 2023.
 #
+# "ignore: modernc.org/*" leaves SQLite and its libc to glebarez/go-sqlite,
+# which brings both when it is updated. SQLite needs exactly the libc version
+# its own go.mod names, and Dependabot proposed the newest of each instead.
+#
 # benchmarks/ is a separate module that uses this one through a replace.
 # Dependabot does not update it when a module both share changes (often
 # golang.org/x/sys), so the "Benchmarks module" check then fails on
@@ -18,6 +22,8 @@ updates:
       interval: "weekly"
     allow:
       - dependency-type: "all"
+    ignore:
+      - dependency-name: "modernc.org/*"
     groups:
       go-modules:
         patterns:
