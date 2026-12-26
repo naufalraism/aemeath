@@ -122,6 +122,17 @@ func prepareInput(t reflect.Type, method, path string, logger *slog.Logger) *inp
 		return info
 	}
 	wild := wildcards(path)
+	sources := map[string]string{} // the field each parameter fills
+	once := func(src, name string, f flatField) {
+		key := src + " " + name
+		if src == "header" {
+			key = strings.ToLower(key)
+		}
+		if first, taken := sources[key]; taken {
+			panic(fmt.Sprintf("aemeath: %s %s: fields %s and %s of %s are both filled from the %s value %q; keep one of them", method, path, first, f.Name, t.Name(), src, name))
+		}
+		sources[key] = f.Name
+	}
 	for _, ff := range flatFields(t) {
 		checkFormTags(t, ff.StructField)
 		if src, name := paramSource(ff.StructField); src != "" {
@@ -131,11 +142,13 @@ func prepareInput(t reflect.Type, method, path string, logger *slog.Logger) *inp
 			if src == "path" && !wild[name] {
 				panic(fmt.Sprintf("aemeath: %s %s: field %s.%s has `path:%q` but the route has no {%s}, so it would always be empty", method, path, t.Name(), ff.Name, name, name))
 			}
+			once(src, name, ff)
 			info.params = append(info.params, ff)
 		} else if formName(ff.StructField) != "" {
 			if !bodyMethod(method) {
 				panic(fmt.Sprintf("aemeath: %s %s: field %s.%s has a `form` tag but %s requests have no body", method, path, t.Name(), ff.Name, method))
 			}
+			once("form", formName(ff.StructField), ff)
 			info.forms = append(info.forms, ff)
 		} else if !bodyMethod(method) && hasJSONName(ff.StructField) {
 			logger.Warn(fmt.Sprintf("aemeath: %s %s: field %s.%s has a json tag but %s requests have no body, so it is never bound; use `query:\"...\"` or `path:\"...\"`",
