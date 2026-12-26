@@ -2,6 +2,50 @@
 
 All notable changes to this project are documented here.
 
+## [0.29.0] - 2026-12-26
+
+Two audits of the whole code before 1.0. The first fix matters for every app that uses `Gzip`; see Upgrading for what may need a change in yours.
+
+### Security
+
+- **A route could stay open because of the order of two lines.** `group.Options(aemeath.RequireAuth())` after a route, or `Options` or `Use` after a sub-group, did not reach what was registered already, and nothing said so. It panics at startup now.
+- **`c.MarkAuthenticatedAs("")` logged everybody in.** Handing it the name from a session without checking it marked visitors who have none. An empty name is nobody now.
+- **SQLite was from March 2023.** The driver now brings SQLite 3.53.3. The old one had CVE-2025-6965 (memory corruption), which needs an attacker who can run SQL of their own, so an app that passes values as parameters was not open to it.
+- **OAuth2 logins use PKCE by default** (`aemeath/oauth2`), as `oidc` always did: a stolen login code is useless without it.
+- **A JSON body needs its `Content-Type`.** A page of another site can send one without it, with the visitor's cookies and no CORS preflight. `session` already refused that; an app with a login cookie of its own was not protected.
+- **The clients refuse `.`, `..` and an empty path parameter.** Browsers and proxies resolve those, so deleting the avatar of user `..` called `DELETE /avatar`.
+- **A mistyped `REDIS_URL` or `DATABASE_URL` no longer prints the password** in the panic or error.
+- **`session.LogoutUser` knows a user by `7` and by `"7"`.** With the other type than `Login` had, it ended no session and returned no error.
+
+### Fixed
+
+- **A panic behind `Gzip` reached browsers as `200 OK` with an empty body.** It is a `500` again. It happened with `Recover` before `Gzip`, the order of the guide and of new projects: the frontend took a crash for success. The log did say 500.
+- **An email was sent up to three times** by a job when the mail server closed the connection right after taking the message.
+- **Background jobs finish before the database closes.** With the job runner registered before the database, a job that was finishing at shutdown found it closed.
+- **`errors.Is(err, oauth2.ErrLogin)`** and `oidc.ErrLogin` work; they were always false.
+- **`Destroy` and then `Login` in one request logs in.** The login was lost without an error.
+- **`storage.Save` stops when its context ends**, and removes the half-written file. It wrote on to the end.
+- **Two plugin types without fields can both be registered.** The second was refused as "already registered".
+
+### Added
+
+- **The log says why a login failed**: a wrong client secret or token URL (`oauth2`, `oidc`), a refused ID token, or a JWT key endpoint that is down. The visitor still sees only that it failed.
+- **`app.OnShutdownLast`**: a hook that runs after all of `OnShutdown`'s, for closing what they still need.
+
+### Upgrading
+
+- **`Content-Type`**: clients that send JSON without `Content-Type: application/json` get a `415`. The generated clients and `aetest` send it. Your own tests with `httptest.NewRequest` need `req.Header.Set("Content-Type", "application/json")`.
+- **Groups**: if the app panics at startup with "call Options before" or "call Use before", move that line above the group's routes and sub-groups. The message names the group.
+- **`oauth2.Config.PKCE` is gone**: delete the line. For a provider that refuses PKCE, set `DisablePKCE: true`.
+- **Generate the TypeScript again** (`aemeath dev`, or `aemeath ts --out web/src/api`) to get the check on path parameters.
+- **`LogoutUser`**: sessions whose `Login` value was a text of digits (`"7"`) and that started before the upgrade are not ended by it. They end at their usual time.
+
+### Docs
+
+- The compatibility promise covers the interfaces you implement, says what happens when a library in the API (GORM, go-redis, coder/websocket) makes a new major version, and lists every status code.
+- Every fuzz target runs weekly in CI, and every GitHub Action is pinned to a commit.
+- The CLI pages describe CLI v0.12.0, which starts new projects on v0.29.0.
+
 ## [0.28.0] - 2026-12-26
 
 What a real app built on Aemeath ran into. Four small changes may need a change in yours; see Upgrading.

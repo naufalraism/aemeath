@@ -43,7 +43,7 @@ It starts with the facts of `aemeath info`, then checks, and for each
 problem says what to do:
 
 ```text
-✅ framework v0.28.0, the version this CLI is tested with
+✅ framework v0.29.0, the version this CLI is tested with
 ⚠️  .env lacks DATABASE_URL from .env.example
    👉 add them to .env (the app may use their defaults)
 ❌ .env is not in .gitignore: its secrets would be committed
@@ -57,7 +57,7 @@ problem says what to do:
 | `go.mod` | `go mod tidy` would change it (checked without the network) |
 | `.env` | it is missing next to `.env.example`, lacks some of its variables, cannot be read, or holds a secret (`SECRET`, `KEY`, `PASSWORD`, `TOKEN`) shorter than 32 characters |
 | git | `.env` is not ignored, so its secrets would be committed |
-| port | the port in `PORT` (default 8080) is in use |
+| port | the port the server would use is taken: `PORT` from your terminal, else from `.env`, else the default in `main.go` |
 | `main.go` | the `// aemeath:plugins` or `// aemeath:handlers` marker that `generate` uses is gone |
 | `Dockerfile` | its `golang` image is older than the `go` line in `go.mod` |
 | database | the PostgreSQL or MySQL server in `DATABASE_URL` does not answer within 3 seconds |
@@ -74,11 +74,11 @@ aemeath info
 ```
 
 ```text
-Aemeath CLI    v0.11.0
-  tested with  framework v0.28.0 (accepts v0.19.0 and later)
+Aemeath CLI    v0.12.0
+  tested with  framework v0.29.0 (accepts v0.19.0 and later)
 Go             go1.27.4 windows/amd64
 Project        shop
-  framework    v0.28.0
+  framework    v0.29.0
   template     fullstack (sqlite), guessed from the files
   TypeScript   web/src/api (client.ts, schemas.ts, hooks.ts)
 Node / npm     v22.11.0 / 10.9.0
