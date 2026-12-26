@@ -80,7 +80,7 @@ func New(cfg Config) *Plugin {
 func (p *Plugin) Apply(app *aemeath.App) error {
 	aemeath.Provide(app, p.Client)
 	app.AddReadyCheck("cache", func(ctx context.Context) error { return p.Client.Ping(ctx).Err() })
-	app.OnShutdown(func(context.Context) error { return p.Close() })
+	app.OnShutdownLast(func(context.Context) error { return p.Close() })
 	return nil
 }
 

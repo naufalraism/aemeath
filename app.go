@@ -40,6 +40,7 @@ type App struct {
 
 	hooksMu       sync.Mutex
 	shutdownHooks []func(context.Context) error
+	lastHooks     []func(context.Context) error // OnShutdownLast
 
 	// Set by SetMaxBodyBytes and the others; nil means the default (limits.go).
 	maxBody, maxMultipart, maxRequest *int64
@@ -118,9 +119,20 @@ func (a *App) OnShutdown(fn func(context.Context) error) {
 	a.shutdownHooks = append(a.shutdownHooks, fn)
 }
 
+// OnShutdownLast is OnShutdown for closing what the other hooks still need:
+// the hooks registered here run after all of OnShutdown's, in reverse order
+// too. The database and cache plugins close their connections in one, so a
+// background job that is finishing (package jobs) still has them, whichever
+// was registered first.
+func (a *App) OnShutdownLast(fn func(context.Context) error) {
+	a.hooksMu.Lock()
+	defer a.hooksMu.Unlock()
+	a.lastHooks = append(a.lastHooks, fn)
+}
+
 func (a *App) runShutdownHooks() {
 	a.hooksMu.Lock()
-	hooks := append([]func(context.Context) error(nil), a.shutdownHooks...)
+	hooks := append(append([]func(context.Context) error(nil), a.lastHooks...), a.shutdownHooks...) // run from the end
 	a.hooksMu.Unlock()
 	if len(hooks) == 0 {
 		return
