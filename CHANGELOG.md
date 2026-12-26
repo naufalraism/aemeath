@@ -8,6 +8,10 @@ All notable changes to this project are documented here.
 
 - **A list without rows is `[]` in a response, not `null`**, and a map without entries is `{}`, however deep they are and in server-sent events too. A nil slice used to be `null`, so a frontend crashed on `.map` only when there was no data yet, and every list was typed `T[] | null`. Now the generated TypeScript, Zod schemas and OpenAPI document say `T[]`. A nil pointer stays `null`, and requests are read as before.
 
+### Added
+
+- **`c.Sent("due")` tells `{"due": null}` from `{}`.** Both left a pointer `nil`, so a `PATCH` could not clear a field. It reports whether the JSON body has the field, `null` included, and panics for a name the input type does not have.
+
 ## [0.27.0] - 2026-12-26
 
 ### Added

@@ -68,7 +68,7 @@ create.mutate({ body: { name: "Ana", email: "ana@example.com" } });
 
 ## Typing rules
 
-- **Input**: a field is optional unless it has `validate:"required"` (or is a non-pointer struct containing a required field). An optional field of a JSON body also accepts `null` (`note?: string | null`), because the server reads `null` as "not sent".
+- **Input**: a field is optional unless it has `validate:"required"` (or is a non-pointer struct containing a required field). An optional field of a JSON body also accepts `null` (`note?: string | null`), because the server reads `null` as "not sent", unless the handler asks [`c.Sent`](./routing.md#changing-some-fields-patch).
 - **Output**: a field is required unless it has `json:",omitempty"`.
 - A list or map without a value is `[]` or `{}` in a response, never `null`, so its type is plain `T[]` and `.map` always works. (`encoding/json` writes `null` for a nil slice; Aemeath does not, at any depth. A type with its own `MarshalJSON` decides for itself.) A nil pointer is `null`: `T | null`.
 - `oneof` becomes a literal union (`"admin" | "user"`) of the values that also pass the field's other rules: `oneof=a bbbbbb,max=5` gives `"a"`.

@@ -128,6 +128,7 @@ aemeath: method (*Ctx) Query(name string) string
 aemeath: method (*Ctx) Redirect(code int, url string) error
 aemeath: method (*Ctx) RequestID() string
 aemeath: method (*Ctx) SSE() (*SSE, error)
+aemeath: method (*Ctx) Sent(name string) bool
 aemeath: method (*Ctx) Set(key string, v any)
 aemeath: method (*Ctx) SetCookie(ck *http.Cookie)
 aemeath: method (*Ctx) Stopping() <-chan struct{}

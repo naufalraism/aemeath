@@ -37,6 +37,31 @@ A `json`-tagged field on a `GET` or `DELETE` route is never bound, because those
 
 A plain handler registered with `app.Handle` has no input struct; it reads a path parameter with `c.Param("id")` and everything else from `c.R`.
 
+## Changing some fields (PATCH)
+
+A `PATCH` has three cases for a field: not sent (leave it alone), `null` (clear it) and a value. The first two both leave a pointer `nil`, so ask `c.Sent` whether the field was in the body:
+
+```go
+type PatchTask struct {
+	ID    int     `path:"id"`
+	Title *string `json:"title" validate:"min=1,max=120"`
+	Due   *string `json:"due"`
+}
+
+aemeath.PATCH(app, "/tasks/{id}", func(c *aemeath.Ctx, in PatchTask) (Task, error) {
+	task := find(in.ID)
+	if in.Title != nil {
+		task.Title = *in.Title // a task always has a title: null changes nothing
+	}
+	if c.Sent("due") {
+		task.Due = in.Due // {"due": null} clears it, {} does not get here
+	}
+	return save(task)
+})
+```
+
+The name is the JSON name of a field of the input type; any other name panics, so a typing error does not become "never sent". The generated client already accepts `null` for such a field.
+
 ## Errors and status codes
 
 ```go

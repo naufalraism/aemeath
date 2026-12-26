@@ -343,6 +343,7 @@ func bind(c *Ctx, in any, info *inputInfo) (err error) {
 	if info.hasForm() {
 		return bindWithForm(c, in, info)
 	}
+	c.body.info = info
 	var body []byte // the JSON body as sent, to tell "" from a missing key
 	if bodyMethod(c.R.Method) && c.R.Body != nil {
 		limit := c.app.bodyBytes()
@@ -358,6 +359,7 @@ func bind(c *Ctx, in any, info *inputInfo) (err error) {
 			return PayloadTooLarge(fmt.Sprintf("request body exceeds the limit of %d bytes", limit))
 		}
 		body = read
+		c.body.raw = read
 		if len(body) > 0 {
 			if ct := c.R.Header.Get("Content-Type"); ct != "" && !isJSONContentType(ct) {
 				return UnsupportedMediaType("Content-Type must be application/json")

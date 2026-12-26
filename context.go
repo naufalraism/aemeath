@@ -27,6 +27,7 @@ type Ctx struct {
 	authed    bool            // set by MarkAuthenticated; checked by routes with RequireAuth
 	user      string          // set by MarkAuthenticatedAs; goes into the logs
 	requestID string          // set by the RequestID middleware
+	body      jsonBody        // set by typed routes; see Sent
 	rw        responseTracker // c.W starts as &rw; lives inside Ctx, so it costs no allocation
 }
 
