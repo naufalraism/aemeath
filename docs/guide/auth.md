@@ -43,7 +43,8 @@ What a handler can do with `s := session.From(c)`:
 | `s.String(key)`, `s.Int(key)` | read a value of that type (`""` or `0` when missing) |
 | `s.Login(ctx, key, v)` | new id, then set the user: use it where a login succeeds |
 | `s.Renew(ctx)` | new id, same data: after a privilege change |
-| `s.Destroy()` | end the session (logout) |
+| `s.LogoutOthers(ctx)` | log the user out on every other device: after a password change |
+| `s.Destroy()` | end this session (logout) |
 | `s.ExpireIn(d)` | save this time with lifetime `d` instead of `Config.TTL` |
 | `s.IsNew()` | whether the visitor came without a stored session |
 | `s.ID()` | the session id (do not log or show it) |
@@ -63,10 +64,31 @@ Safety properties, each covered by a test:
 
 - An id the server did not issue is **never adopted**.
 - Over HTTPS the cookie is named **`__Host-aemeath_session`**. A browser accepts a `__Host-` cookie only from the site itself, over HTTPS, with `Path=/` and no `Domain`, so a sibling subdomain or a plain-http page cannot plant a real session id in a visitor's browser (session fixation). With `Insecure`, a `Domain` or another `Path` the cookie is named `aemeath_session`; a `CookieName` you set is kept, and one with a `__Host-` or `__Secure-` prefix that browsers would refuse panics at startup.
-- **`s.Login(ctx, key, value)`** issues a new id, deletes the old one and sets the value: use it where a login succeeds, never `Set` alone, so an id planted before the login does not share the logged-in session. `oidc` and `oauth2` `Complete` renew the id themselves. Call `Renew` whenever the user's privilege changes otherwise (a password change, becoming admin).
+- **`s.Login(ctx, key, value)`** issues a new id, deletes the old one and sets the value: use it where a login succeeds, never `Set` alone, so an id planted before the login does not share the logged-in session. `oidc` and `oauth2` `Complete` renew the id themselves. Call `Renew` whenever the user's privilege changes otherwise (becoming admin), and `LogoutOthers` when the password changes.
 - A cookie is only sent when the session was touched, so anonymous visitors get none.
 - A session ended by `Destroy` or `Renew` stays ended: a request of the same visitor that was still running does not store it again.
 - `Config.Insecure` exists for `http://localhost` development only. The default is `Secure`.
+
+### Log out on every device
+
+People change their password because someone else may have it. That person may be logged in already, and a new password alone does not end that session. End it:
+
+```go
+// ... check the old password, store the new hash ...
+if err := session.From(c).LogoutOthers(c.Context()); err != nil {
+	return struct{}{}, err
+}
+```
+
+This device stays logged in with a new id; every other one is logged out at its next request. When there is no session to keep (a reset by email, an account you block), name the user with the key and value your login passes to `Login`:
+
+```go
+err := session.LogoutUser(ctx, store, "user_id", user.ID) // store: the one in session.Config
+```
+
+- Both know a session's user from **`Login`**. A session whose user was stored with `Set`, or that started before you upgraded to v0.27.0, is not ended this way; `LogoutOthers` in such a session returns `session.ErrNoLogin`.
+- They work with every store, also your own: the store keeps one small note per user who was logged out this way. For that, each request of a logged-in visitor does one more `Load`. If the store cannot answer it, the request gets a `500` instead of being let in.
+- A server that keeps connections open (server-sent events, WebSockets) has to close them itself: the check runs when a request starts.
 
 ### Redis store (several servers, survives restarts)
 
@@ -192,8 +214,9 @@ app.Handle("GET", "/auth/callback", func(c *aemeath.Ctx) error {
 	if err != nil {
 		return err // always a 401
 	}
-	// Complete has already given the session a new id.
-	session.From(c).Set("sub", id.Issuer+"|"+id.Subject)
+	if err := session.From(c).Login(c.Context(), "user", id.Issuer+"|"+id.Subject); err != nil {
+		return err
+	}
 	return c.Redirect(http.StatusFound, "/")
 })
 ```
@@ -232,12 +255,38 @@ app.Handle("GET", "/auth/github/callback", func(c *aemeath.Ctx) error {
 	if err != nil {
 		return err
 	}
-	session.From(c).Set("github_id", login.User["id"]) // Complete renewed the id
+	if err := session.From(c).Login(c.Context(), "github_id", login.User["id"]); err != nil {
+		return err
+	}
 	return c.Redirect(302, "/")
 })
 ```
 
 Like `oidc`, it needs `session.Middleware`: `Begin` keeps the state in the server-side session and `Complete` checks it once, within `MaxLoginAge` (10 minutes). Set `PKCE: true` in the config when the provider supports PKCE. Identify users by the provider's stable id (`id` on GitHub), not by login name or e-mail, which can change hands. `AuthURL`, `Exchange` and `UserInfo` remain for apps that keep the state themselves.
+
+## Who may see which row
+
+`aemeath.RequireAuth()` answers one question: is somebody logged in? It does not know whose data a route returns. With only that check, every user can open every other user's rows by changing the number in the URL (`/notes/7` to `/notes/8`). This hole is so common that it has a name, IDOR (insecure direct object reference), and hiding the button in the frontend does not close it.
+
+Put the owner in the query, in every route that takes an id:
+
+```go
+aemeath.GET(app, "/notes/{id}", func(c *aemeath.Ctx, in NoteID) (Note, error) {
+	var note Note
+	err := db.From(c).Where("id = ? AND owner_id = ?", in.ID, session.From(c).Int("user_id")).First(&note).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return note, aemeath.NotFound("note not found") // the same answer as for an id that does not exist
+	}
+	return note, err
+}, aemeath.RequireAuth())
+```
+
+- **The owner comes from the session**, never from the request: no `owner_id` in the input type, or a visitor picks who they are.
+- **Change and delete need it too**: `Where("id = ? AND owner_id = ?", ...)` before `Updates` and `Delete`, then a `404` when `RowsAffected` is 0. A list needs `Where("owner_id = ?", ...)`.
+- **Something only admins may do** needs a check of the role in the route or its group, on the server.
+- **Test it with two users**: log in as the second one and ask for the first one's row. The [tutorial's](./tutorial.md) tests do.
+
+`aemeath routes` lists every route with whether it needs a login, which finds the routes where even `RequireAuth` is missing.
 
 ## API docs in production
 

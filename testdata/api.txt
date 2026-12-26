@@ -115,12 +115,14 @@ aemeath: method (*App) WriteTypeScript(dir string) error
 aemeath: method (*App) ZodSchemas() string
 aemeath: method (*Client) BaseURL() string
 aemeath: method (*Ctx) Authenticated() bool
+aemeath: method (*Ctx) AuthenticatedUser() string
 aemeath: method (*Ctx) BodyLimits() (body, multipart int64)
 aemeath: method (*Ctx) Context() context.Context
 aemeath: method (*Ctx) File(path string) error
 aemeath: method (*Ctx) JSON(code int, v any) error
 aemeath: method (*Ctx) Logger() *slog.Logger
 aemeath: method (*Ctx) MarkAuthenticated()
+aemeath: method (*Ctx) MarkAuthenticatedAs(user string)
 aemeath: method (*Ctx) Param(name string) string
 aemeath: method (*Ctx) Query(name string) string
 aemeath: method (*Ctx) Redirect(code int, url string) error
@@ -357,6 +359,7 @@ session: field Config.Store Store
 session: field Config.TTL time.Duration
 session: field Config.TrustedOrigins []string
 session: func From(c *aemeath.Ctx) *Session
+session: func LogoutUser(ctx context.Context, store Store, key string, value any) error
 session: func Middleware(cfg Config) aemeath.Middleware
 session: func NewMemoryStore() *MemoryStore
 session: imethod Store.Delete(ctx context.Context, id string) error
@@ -378,6 +381,7 @@ session: method (*Session) ID() string
 session: method (*Session) Int(key string) int
 session: method (*Session) IsNew() bool
 session: method (*Session) Login(ctx context.Context, key string, value any) error
+session: method (*Session) LogoutOthers(ctx context.Context) error
 session: method (*Session) Renew(ctx context.Context) error
 session: method (*Session) Set(key string, v any)
 session: method (*Session) String(key string) string
@@ -386,6 +390,7 @@ session: type MemoryStore struct
 session: type Session struct
 session: type Store interface
 session: type Updater interface
+session: var ErrNoLogin
 session: var ErrStoreFull
 storage: field Local.DirMode os.FileMode
 storage: field Local.FileMode os.FileMode

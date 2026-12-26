@@ -45,3 +45,12 @@ func TestRedisSessionStoreEndedSessionStaysEnded(t *testing.T) {
 		return cache.NewSessionStore(p, "")
 	})
 }
+
+func TestRedisSessionStoreLogoutEverywhere(t *testing.T) {
+	storetest.RunLogoutEverywhere(t, func(t *testing.T) session.Store {
+		mr := miniredis.RunT(t)
+		p := cache.New(cache.Config{Addr: mr.Addr()})
+		t.Cleanup(func() { _ = p.Close() })
+		return cache.NewSessionStore(p, "")
+	})
+}

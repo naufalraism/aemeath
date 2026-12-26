@@ -4,6 +4,24 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-26
+
+### Added
+
+- **The logs can say who.** `c.MarkAuthenticatedAs(user)` does what `MarkAuthenticated` does and adds `user` to the access log and to everything logged through `c.Logger()`. Before, the log had the time and the address of a `DELETE`, but not who sent it. `c.AuthenticatedUser()` reads the name back.
+- **Log a user out on every device.** `session.From(c).LogoutOthers(ctx)` ends every other session of the user, for a password change; `session.LogoutUser(ctx, store, key, value)` ends all of them, for a password reset or a blocked account. Before, changing the password left whoever stole a session logged in, and there was no way to find that user's other sessions. It works with every `session.Store`, yours included, for sessions started with `Login`. Found while building a real app on Aemeath.
+
+### Upgrading
+
+- Sessions started with `session.Login` do one more `Load` from the store per request, to notice that the user was logged out elsewhere. With Redis that is one more round trip.
+- Use `Login` instead of `Set` after `oidc` and `oauth2` `Complete` too, as the docs now do: `LogoutOthers` only knows the user from `Login`.
+
+### Docs
+
+- The authentication guide explains how to check **whose row** a request asks for; `RequireAuth` only checks that somebody is logged in. The deploy checklist asks for it.
+- The static files guide says that everything in the folder except dotfiles is public, backups included.
+- The CLI pages describe CLI v0.10.0: `aemeath generate api` warns that its routes are open to anyone, and `--auth` closes them.
+
 ## [0.26.1] - 2026-12-25
 
 ### Fixed

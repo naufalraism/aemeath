@@ -28,13 +28,36 @@ c.Logger().Info("payment accepted", "order", in.ID, "amount", in.Amount)
 
 A tracer registered with `RegisterPlugin` logs through the app's logger too; `tracing.Config{Logger: ...}` sets one for a tracer used only as middleware. `SlogLogger(l)` writes the same access log to another logger, for example a file of its own.
 
+### Who did it
+
+After an incident a log has to answer three questions: who, when and from where. Time and address are always there. For **who**, name the caller in the middleware that checks the login, with `MarkAuthenticatedAs` instead of `MarkAuthenticated`:
+
+```go
+app.Use(func(next aemeath.HandlerFunc) aemeath.HandlerFunc {
+	return func(c *aemeath.Ctx) error {
+		if id := session.From(c).Int("user_id"); id > 0 {
+			c.MarkAuthenticatedAs(strconv.Itoa(id))
+		}
+		return next(c)
+	}
+})
+```
+
+The access log and every `c.Logger()` message of the request then have `user`:
+
+```json
+{"level":"INFO","msg":"request","method":"DELETE","path":"/contents/7","remote":"203.0.113.9:52144","request_id":"req-42","user":"3","status":204}
+```
+
+Pass an id, not an email address: log files are copied to more places than your database. The access log says who sent a request, not what changed in it, so for data that matters (balances, roles, prices) also write a row to a history table in the same transaction as the change.
+
 ### What Aemeath logs
 
 So you know what ends up in your log files and in the log service you ship them to:
 
 | Source | When | Fields |
 | :--- | :--- | :--- |
-| `Logger()` / `SlogLogger(l)` (access log) | every request | `method`, `path` (without the query string), `status`, `duration_ms`, `remote` (the client address; behind a proxy, what `RealIP` restored), `request_id`. Level `ERROR` for 5xx, `WARN` for 4xx, `INFO` otherwise |
+| `Logger()` / `SlogLogger(l)` (access log) | every request | `method`, `path` (without the query string), `status`, `duration_ms`, `remote` (the client address; behind a proxy, what `RealIP` restored), `request_id`, and `user` when you name the caller (below). Level `ERROR` for 5xx, `WARN` for 4xx, `INFO` otherwise |
 | the error responder | a handler returns an error that is not an `*aemeath.HTTPError` (a `500`) | `method`, `path`, `request_id` and the error's text |
 | `Recover()` | a handler panics | the panic value and the stack trace |
 | `aemeath/jobs` | a job fails, is retried or dropped | the job's Go type, the attempt and the error's text |

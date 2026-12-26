@@ -3,6 +3,7 @@
 ```bash
 aemeath generate api Product            # CRUD handlers and their tests, registered in main.go
 aemeath generate api Product --db       # the same, backed by the database
+aemeath generate api Product --auth     # the same, only for logged-in users
 aemeath generate job SendWelcome        # a background job and the job runner
 aemeath generate model Product          # a GORM model
 aemeath generate middleware Audit       # a middleware
@@ -38,12 +39,34 @@ Writes `handlers/<name>.go` with five routes and `handlers/<name>_test.go`:
 | :--- | :--- |
 | `--db` | keep the data in the database with GORM: writes `models/<name>.go`, registers the database plugin, creates the table at startup |
 | `--database` | with `--db`: `sqlite`, `postgres` or `mysql` (default: what `main.go` already uses, else `sqlite`) |
+| `--auth` | every route needs a login (`aemeath.RequireAuth()`), with a test that each one answers `401` without it |
 | `--prefix` | URL prefix, for example `/api` |
 | `--no-test` | skip the test file |
 | `--no-wire` | do not edit `main.go` |
 
 Without `--db` the handlers keep their data in memory, so they work at
 once and are easy to replace.
+
+::: warning Without `--auth` anyone can use the routes
+Whoever can reach the server can read, change and delete the data. That
+is handy on your own computer and dangerous on the internet, so the
+command says it each time.
+:::
+
+With `--auth`, `aemeath generate api Product` prints
+
+<!-- aemeath-cli: out generate api Product --auth -->
+```text
+✨ handlers/product.go created
+✨ handlers/product_test.go created
+✨ main.go: registered handlers.ProductHandler(app)
+🔒 /products answers 401 until a middleware calls c.MarkAuthenticated(): https://naufalraism.github.io/aemeath/guide/auth
+```
+
+Your own middleware checks the login and calls `c.MarkAuthenticated()`
+(see [Authentication](../guide/auth.md)). `RequireAuth` lets every
+logged-in user change every item; to keep people to their own, add
+[a check of the owner](../guide/auth.md#who-may-see-which-row).
 
 In a new `api` project, `aemeath generate api Product` prints
 
@@ -52,6 +75,8 @@ In a new `api` project, `aemeath generate api Product` prints
 ✨ handlers/product.go created
 ✨ handlers/product_test.go created
 ✨ main.go: registered handlers.ProductHandler(app)
+⚠️  /products has no login check: anyone who can reach the server can read, change and delete its data.
+     Before the app is public, add aemeath.RequireAuth() to its routes, or generate with --auth.
 ```
 
 ::: details handlers/product.go
@@ -117,6 +142,10 @@ func newProductStore() *productStore {
 }
 
 // ProductHandler registers the CRUD routes for Product under /products.
+//
+// There is no login check yet: anyone who can reach the server can read, change
+// and delete these items. Before the app is public, add aemeath.RequireAuth()
+// to the routes below, or generate them with --auth.
 func ProductHandler(app *aemeath.App) {
 	store := newProductStore()
 	group := app.Group("/products")
@@ -191,6 +220,8 @@ In a new `db` project, `aemeath generate api Product --db` prints
 ✨ models/product.go created
 ℹ️  main.go already registers the database plugin
 ✨ main.go: registered handlers.ProductHandler(app)
+⚠️  /products has no login check: anyone who can reach the server can read, change and delete its data.
+     Before the app is public, add aemeath.RequireAuth() to its routes, or generate with --auth.
 ```
 
 ::: details handlers/product.go with --db
@@ -244,6 +275,10 @@ type UpdateProductIn struct {
 //
 // It needs the database plugin to be registered first (sqlite.Open, postgres.Open or mysql.Open, then app.RegisterPlugin)
 // and creates its own table when it is registered.
+//
+// There is no login check yet: anyone who can reach the server can read, change
+// and delete these items. Before the app is public, add aemeath.RequireAuth()
+// to the routes below, or generate them with --auth.
 func ProductHandler(app *aemeath.App) {
 	database, ok := aemeath.Lookup[*gorm.DB](app)
 	if !ok {
@@ -470,7 +505,7 @@ func AuditMiddleware() aemeath.Middleware {
 ## `test`
 
 Writes the tests `generate api` would have written, for handlers you
-already have. Use the same `--db` and `--prefix` you used for `api`. With
+already have. Use the same `--db`, `--auth` and `--prefix` you used for `api`. With
 `--db`, the tests use SQLite in a temporary folder, or the database in
 `TEST_DATABASE_URL` when it is set. See [Testing](../guide/testing.md).
 

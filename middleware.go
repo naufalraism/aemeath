@@ -58,7 +58,8 @@ func (w *statusWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 }
 
 // Logger logs every request as one record of the app's logger (see
-// App.SetLogger): method, path, status, duration_ms, remote and request_id.
+// App.SetLogger): method, path, status, duration_ms, remote,
+// request_id and, when Ctx.MarkAuthenticatedAs was called, user.
 // 5xx are logged at Error level, 4xx at Warn, everything else at Info.
 func Logger() Middleware {
 	return accessLog(func(c *Ctx) *slog.Logger { return c.app.Logger() })

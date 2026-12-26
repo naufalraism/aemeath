@@ -165,6 +165,11 @@ for SQLite a volume for the file.
 - [ ] `EnableHealth()` is on and the platform's probes use it.
 - [ ] `SetShutdownDelay` plus `SetShutdownTimeout` stay below the
   platform's grace period.
+- [ ] `aemeath routes` shows a login on every route that needs one, and
+  routes with an id check
+  [whose row it is](./auth.md#who-may-see-which-row).
+- [ ] The folders given to `Static` hold no backups, exports or database
+  files.
 - [ ] A CDN or proxy sits in front of a public app
   ([Protecting against DDoS](./ddos.md)).
 - [ ] `govulncheck ./...` runs in CI.
