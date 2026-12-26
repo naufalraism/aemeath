@@ -2,6 +2,43 @@
 
 All notable changes to this project are documented here.
 
+## [0.31.0] - 2026-12-26
+
+A fourth audit compared the server with the generated files on thousands of random types. **Read "A zero is a value" first**: it is a hole in the validation of the server.
+
+### Security
+
+- **A zero is a value outside JSON too.** `?page=0` passed `validate:"min=1"`, and so did `qty=0` in a form, a header, a cookie and a path parameter: the server took a zero for "not sent" and skipped the rules. They get a `422` now, as `{"page": 0}` in a JSON body always did. An empty value (`?page=`) still counts as not sent.
+
+### Fixed
+
+- **`{}` passed for an embedded pointer** (`*Place`) with a struct in it that has required fields. It is refused, as the generated types say.
+- **`openapi.json`**: no `nullable` on a field of any type, which kept ajv from loading the document; `null` for an optional `json:",string"` number; `minLength` and `maxLength` instead of `maxItems` for a `[]byte`.
+- **`openapi.json`: `int` and `int64` have the format `int64`.** Kotlin and Java clients made from the document read an id into 32 bits without it.
+- **`schemas.ts`**: the rules of a `[]byte` count bytes, not characters of base64, and the text must be base64; a required `*string` in a query, header or form is not `""`; an optional list of a form or query may be `[]`; the keys of a `map[int]...` are integers.
+- **An array of structs with required fields** (`[2]Address`) is required, with all its elements, in every generated file. The server always checked them.
+- **A list or map of a type made of itself** (`[]Menu`) is a list or map of `unknown`, with its rules, instead of `unknown` as a whole.
+
+### Changed
+
+- **These panic at startup now**, because they could not work: `validate:"required"` on a field with `json:"-"` (every request was refused); an embedded pointer to an unexported struct in an input (`*paging`: a parameter in it was a `500` on every request); a response with a map of values whose `MarshalText` or `MarshalJSON` has a pointer receiver (`map[string]Badge` was sent as the fields of the struct; use `map[string]*Badge`).
+- **A struct with `json:"-"` in an input is not checked**, because nothing in a request fills it.
+
+### Upgrading
+
+- **If a client sends `0` to say "nothing"** for a query, form, header or path value that has a rule, it gets a `422` now. Leave the value out or empty, or allow the zero in the rule (`min=0`).
+- **If the app panics at startup**, the message names the field and what to change.
+- **Generate the TypeScript again**: `aemeath dev`, or `aemeath ts --out web/src/api`.
+- **A Kotlin or Java client made from `openapi.json`** gets `Long` for `int` and `int64` fields when you generate it again.
+
+### Tests
+
+- `examples/tscheck/random` writes a program with random types and compares the server with `schemas.ts` and `openapi.json` on random values: the same types on every push, new ones every week.
+
+### Docs
+
+- The CLI pages describe CLI v0.14.0, which starts new projects on v0.31.0.
+
 ## [0.30.0] - 2026-12-26
 
 A third audit read the generators (`client.ts`, `schemas.ts`, `hooks.ts`, `openapi.json`) line by line and compared what they say with what the server sends and accepts. **Generate the TypeScript again after the upgrade**; see Upgrading for what may need a change in yours.
