@@ -718,7 +718,7 @@ func (p *typePlan) validate(v reflect.Value, prefix string, sent any, zeros [][]
 		}
 		fv, ok := fieldByPath(v, fp.path, false)
 		if !ok { // a nil embedded pointer on the way: the field was not sent
-			if fp.required {
+			if fp.required || (fp.jsonKey != "" && needsValue(fp.field.Type, fp.nested, map[*typePlan]bool{})) {
 				*errs = append(*errs, FieldError{Field: path, Rule: "required", Message: "is required"})
 			}
 			continue
@@ -866,13 +866,39 @@ func inputRequired(f reflect.StructField) bool {
 	if hasRequired(f) {
 		return true
 	}
-	t := f.Type
-	if t.Kind() != reflect.Struct || isTextType(t) {
+	return typeNeedsValue(f.Type)
+}
+
+// typeNeedsValue reports whether an input without a value of type t is always
+// refused, because t is a struct with a required field in it.
+func typeNeedsValue(t reflect.Type) bool {
+	nt := nestedStruct(t)
+	if nt == nil {
 		return false
 	}
 	planMu.Lock()
 	defer planMu.Unlock()
-	return planHasRequired(buildPlan(planKey{t, true}), map[*typePlan]bool{})
+	return needsValue(t, buildPlan(planKey{nt, true}), map[*typePlan]bool{})
+}
+
+// neededItems is the number of elements an input array must have: all of
+// them when each has a required field, because a missing element is checked as
+// an empty one. Otherwise it is 0.
+func neededItems(t reflect.Type, input bool) int {
+	if !input || t.Kind() != reflect.Array || !typeNeedsValue(t) {
+		return 0
+	}
+	return t.Len()
+}
+
+// needsValue is typeNeedsValue for a type whose nested plan is known. A struct
+// behind a pointer, slice or map is optional; one in the field itself, or in
+// an array ([2]Address), is always there and always checked.
+func needsValue(t reflect.Type, nested *typePlan, seen map[*typePlan]bool) bool {
+	for t.Kind() == reflect.Array && t.Len() > 0 {
+		t = t.Elem()
+	}
+	return t.Kind() == reflect.Struct && !isTextType(t) && planHasRequired(nested, seen)
 }
 
 func planHasRequired(p *typePlan, seen map[*typePlan]bool) bool {
@@ -884,8 +910,7 @@ func planHasRequired(p *typePlan, seen map[*typePlan]bool) bool {
 		if fp.required {
 			return true
 		}
-		// A nested struct reached through a pointer, slice or map is optional.
-		if fp.field.Type.Kind() == reflect.Struct && !isTextType(fp.field.Type) && planHasRequired(fp.nested, seen) {
+		if needsValue(fp.field.Type, fp.nested, seen) {
 			return true
 		}
 	}
