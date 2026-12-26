@@ -1,6 +1,9 @@
 # Dependabot opens one pull request a week with every Go module update
 # (group "go-modules") instead of one pull request per module.
 #
+# "allow: all" covers the modules our dependencies bring in too. Without it the
+# SQLite inside the driver stayed at a version of March 2023.
+#
 # benchmarks/ is a separate module that uses this one through a replace.
 # Dependabot does not update it when a module both share changes (often
 # golang.org/x/sys), so the "Benchmarks module" check then fails on
@@ -13,6 +16,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    allow:
+      - dependency-type: "all"
     groups:
       go-modules:
         patterns:
