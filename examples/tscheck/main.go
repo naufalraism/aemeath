@@ -169,6 +169,7 @@ func newApp() *aemeath.App {
 		}, nil
 	})
 	aemeath.POST(app, "/strict", func(c *aemeath.Ctx, in StrictIn) (map[string]bool, error) { return map[string]bool{"ok": true}, nil })
+	aemeath.GET(app, "/alive", func(*aemeath.Ctx, struct{}) (struct{}, error) { return struct{}{}, nil }, aemeath.Status(204))
 	app.EnableClient()
 	app.EnableDocs(docsInfo)
 	return app

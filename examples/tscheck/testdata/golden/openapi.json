@@ -323,6 +323,26 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/alive": {
+      "get": {
+        "operationId": "getAlive",
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
     "/items": {
       "get": {
         "operationId": "getItems",

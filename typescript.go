@@ -82,7 +82,7 @@ type tsOp struct {
 	method string
 	code   string
 	mode   inputMode
-	spec   routeSpec
+	out    string // the TypeScript type of the response body
 }
 
 // WriteTypeScript writes client.ts, schemas.ts (Zod) and hooks.ts (React
@@ -706,17 +706,18 @@ func (g *tsGen) operation(s routeSpec, name string) tsOp {
 		fmt.Fprintf(&b, "    /** %s */\n", doc)
 	}
 	fmt.Fprintf(&b, "    %s: (%s) =>\n", name, sig)
-	fmt.Fprintf(&b, "      request<%s>(opts, %s, %s, %s),\n", g.outType(s), jsString(s.method), jsString(openAPIPath(s.path)), arg)
-	return tsOp{name: name, method: s.method, code: b.String(), mode: mode, spec: s}
+	out := g.outType(s)
+	fmt.Fprintf(&b, "      request<%s>(opts, %s, %s, %s),\n", out, jsString(s.method), jsString(openAPIPath(s.path)), arg)
+	return tsOp{name: name, method: s.method, code: b.String(), mode: mode, out: out}
 }
 
 // outType is the TypeScript type of the response body.
 func (g *tsGen) outType(s routeSpec) string {
 	switch {
+	case s.method == "HEAD", !bodyAllowed(s.cfg.status):
+		return "void"
 	case s.out == reflect.TypeFor[Handled]():
 		return "unknown"
-	case !bodyAllowed(s.cfg.status):
-		return "void"
 	}
 	out := g.typeRef(s.out, 0, false)
 	if elemNullable(s.out) && out != "unknown" {

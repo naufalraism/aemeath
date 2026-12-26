@@ -422,13 +422,24 @@ export function createHooks(client: Client) {
 		hook := "use" + upperFirst(op.name)
 		q := jsString(op.name)
 		isQuery := op.method == "GET" || op.method == "HEAD"
+		// React Query takes undefined for a mistake, so an answer without a
+		// body is null there.
+		out, orNull := "Output<"+q+">", ""
+		switch op.out {
+		case "void":
+			out, orNull = "null", ".then(() => null)"
+		case "unknown":
+			orNull = ".then((d) => d ?? null)"
+		}
 		switch {
 		case isQuery && op.mode == noInput:
-			fmt.Fprintf(&b, "    %s: (options?: Omit<UseQueryOptions<Output<%s>, ApiError>, \"queryKey\" | \"queryFn\">) =>\n      useQuery<Output<%s>, ApiError>({ queryKey: queryKeys.%s(), queryFn: () => client.%s(), ...options }),\n", hook, q, q, op.name, op.name)
-		case isQuery && op.mode == optionalInput:
-			fmt.Fprintf(&b, "    %s: (input?: Input<%s>, options?: Omit<UseQueryOptions<Output<%s>, ApiError>, \"queryKey\" | \"queryFn\">) =>\n      useQuery<Output<%s>, ApiError>({ queryKey: queryKeys.%s(input), queryFn: () => client.%s(input), ...options }),\n", hook, q, q, q, op.name, op.name)
+			fmt.Fprintf(&b, "    %s: (options?: Omit<UseQueryOptions<%s, ApiError>, \"queryKey\" | \"queryFn\">) =>\n      useQuery<%s, ApiError>({ queryKey: queryKeys.%s(), queryFn: () => client.%s()%s, ...options }),\n", hook, out, out, op.name, op.name, orNull)
 		case isQuery:
-			fmt.Fprintf(&b, "    %s: (input: Input<%s>, options?: Omit<UseQueryOptions<Output<%s>, ApiError>, \"queryKey\" | \"queryFn\">) =>\n      useQuery<Output<%s>, ApiError>({ queryKey: queryKeys.%s(input), queryFn: () => client.%s(input), ...options }),\n", hook, q, q, q, op.name, op.name)
+			in := "input"
+			if op.mode == optionalInput {
+				in = "input?"
+			}
+			fmt.Fprintf(&b, "    %s: (%s: Input<%s>, options?: Omit<UseQueryOptions<%s, ApiError>, \"queryKey\" | \"queryFn\">) =>\n      useQuery<%s, ApiError>({ queryKey: queryKeys.%s(input), queryFn: () => client.%s(input)%s, ...options }),\n", hook, in, q, out, out, op.name, op.name, orNull)
 		case op.mode == noInput:
 			fmt.Fprintf(&b, "    %s: (options?: Omit<UseMutationOptions<Output<%s>, ApiError, void>, \"mutationFn\">) =>\n      useMutation<Output<%s>, ApiError, void>({ mutationFn: () => client.%s(), ...options }),\n", hook, q, q, op.name)
 		default:
