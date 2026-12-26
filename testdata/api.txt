@@ -349,6 +349,10 @@ oidc: type Config struct
 oidc: type Identity struct
 oidc: type Provider struct
 oidc: var ErrLogin
+password: func Check(hash, plain string) (bool, error)
+password: func Hash(plain string) (string, error)
+password: func Outdated(hash string) bool
+password: var ErrMalformed
 session: const DefaultMaxSessions
 session: field Config.AllowCrossOrigin bool
 session: field Config.CookieName string

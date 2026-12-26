@@ -69,6 +69,37 @@ Safety properties, each covered by a test:
 - A session ended by `Destroy` or `Renew` stays ended: a request of the same visitor that was still running does not store it again.
 - `Config.Insecure` exists for `http://localhost` development only. The default is `Secure`.
 
+### Passwords
+
+`aemeath/password` hashes them with PBKDF2-SHA256 from Go's standard library (600,000 iterations, a random salt). Store the hash, never the password:
+
+```go
+import "github.com/naufalraism/aemeath/password"
+
+hash, err := password.Hash(in.Password) // when the account is made, or the password changes
+
+login := app.Group("/login", aemeath.RateLimiter(5, time.Minute)) // each check costs CPU, and guessing needs many
+aemeath.POST(login, "/", func(c *aemeath.Ctx, in LoginIn) (Me, error) {
+	var user User // stays empty when no account has this email
+	if err := db.From(c).Where("email = ?", in.Email).Limit(1).Find(&user).Error; err != nil {
+		return Me{}, err
+	}
+	ok, err := password.Check(user.PasswordHash, in.Password)
+	if err != nil {
+		return Me{}, err
+	}
+	if !ok {
+		return Me{}, aemeath.Unauthorized("wrong email or password")
+	}
+	return Me{Name: user.Name}, session.From(c).Login(c.Context(), "user_id", user.ID)
+})
+```
+
+- **Call `Check` also when there is no such account**: for an empty hash it does the same work and answers `false`. A quick answer would tell an attacker which emails have an account.
+- **One message for both mistakes**, for the same reason.
+- `validate:"min=8,max=72"` on the password field is a good start: the length matters more than special characters.
+- A check takes about a tenth of a second on purpose. Several on one server at the same moment wait for the CPU, so keep the limit on the login route.
+
 ### Log out on every device
 
 People change their password because someone else may have it. That person may be logged in already, and a new password alone does not end that session. End it:

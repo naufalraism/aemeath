@@ -16,6 +16,7 @@ All notable changes to this project are documented here.
 - **`Handle` takes `RequireAuth`**: `app.Handle("GET", "/events", events, aemeath.RequireAuth())`. Before, each plain handler had to check the login itself. Any other option panics at startup: it describes a typed route.
 - **`hooks.ts` exports `queryKeys`**, the cache key of each query hook: `queryClient.invalidateQueries({ queryKey: queryKeys.getTasks() })`. Before, you had to copy the key out of the generated code.
 - **`app.SPA("/", "web/dist")` serves a React or Vue app**, so that reloading `/tasks/7` works: it gets `index.html`, where `Static` answers `404`. Missing scripts and API routes stay a `404`.
+- **`aemeath/password` hashes passwords**: `password.Hash` and `password.Check`, PBKDF2-SHA256 from Go's standard library with 600,000 iterations. There was nothing for it, and it is easy to get wrong. `Check` does the same work for an account that does not exist, so the time of the answer does not tell which emails do.
 
 ## [0.27.0] - 2026-12-26
 

@@ -135,6 +135,6 @@ You get `client.ts`, `schemas.ts` (Zod) and `hooks.ts` (TanStack Query), generat
 ## Where next
 
 - Swap the in-memory store for [PostgreSQL](./database) and sessions for [Redis](./auth#redis-store-several-servers-survives-restarts).
-- Hash passwords with `argon2` or `bcrypt` from `golang.org/x/crypto`. The example stores them as plain text only to stay short; never do that.
+- Put `aemeath.RateLimiter(5, time.Minute)` in front of the login route: it slows down guessing (see [Passwords](./auth.md#passwords)).
 - Add [OpenID Connect](./auth#openid-connect) so users can log in with Google.
 - Add [tracing](./observability#tracing-w3c-trace-context-otlp).

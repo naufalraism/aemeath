@@ -6,13 +6,16 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 
 	"github.com/naufalraism/aemeath"
 	"github.com/naufalraism/aemeath/db"
 	"github.com/naufalraism/aemeath/db/sqlite"
+	"github.com/naufalraism/aemeath/password"
 	"github.com/naufalraism/aemeath/session"
 )
 
@@ -90,6 +93,70 @@ func TestDocsOwnerInTheQuery(t *testing.T) {
 		if got := get(tc.path, tc.cookies).Code; got != tc.want {
 			t.Errorf("%s: status %d, want %d", tc.path, got, tc.want)
 		}
+	}
+}
+
+// docs/guide/auth.md, "Passwords": the login of the guide.
+func TestDocsPasswordLogin(t *testing.T) {
+	type User struct {
+		ID           uint
+		Email        string
+		Name         string
+		PasswordHash string
+	}
+	type LoginIn struct {
+		Email    string `json:"email" validate:"required,email"`
+		Password string `json:"password" validate:"required,max=72"`
+	}
+	database, err := sqlite.Open(filepath.Join(t.TempDir(), "users.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	if err := database.DB.AutoMigrate(&User{}); err != nil {
+		t.Fatal(err)
+	}
+	hash, err := password.Hash("long-enough")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.DB.Create(&User{Email: "ann@example.com", Name: "Ann", PasswordHash: hash}).Error; err != nil {
+		t.Fatal(err)
+	}
+	app := aemeath.New()
+	if err := app.RegisterPlugin(database); err != nil {
+		t.Fatal(err)
+	}
+	app.Use(session.Middleware(session.Config{Store: session.NewMemoryStore()}))
+	login := app.Group("/login", aemeath.RateLimiter(5, time.Minute))
+	aemeath.POST(login, "/", func(c *aemeath.Ctx, in LoginIn) (string, error) {
+		var user User
+		if err := db.From(c).Where("email = ?", in.Email).Limit(1).Find(&user).Error; err != nil {
+			return "", err
+		}
+		ok, err := password.Check(user.PasswordHash, in.Password)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return "", aemeath.Unauthorized("wrong email or password")
+		}
+		return user.Name, session.From(c).Login(c.Context(), "user_id", user.ID)
+	})
+	post := func(email, plain string) (int, string) {
+		r := httptest.NewRequest("POST", "/login", strings.NewReader(`{"email":"`+email+`","password":"`+plain+`"}`))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, r)
+		return w.Code, strings.TrimSpace(w.Body.String())
+	}
+	if code, body := post("ann@example.com", "long-enough"); code != 200 || body != `"Ann"` {
+		t.Errorf("right password: %d %s", code, body)
+	}
+	wrongCode, wrong := post("ann@example.com", "something-else")
+	noneCode, none := post("bob@example.com", "something-else")
+	if wrongCode != 401 || noneCode != 401 || wrong != none {
+		t.Errorf("a wrong password (%d %s) and an unknown email (%d %s) must look the same", wrongCode, wrong, noneCode, none)
 	}
 }
 

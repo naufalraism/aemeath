@@ -318,6 +318,7 @@ Import only what you use; each plugin's dependencies are only compiled into your
 | `aemeath/aetest` | in-process typed test client | none |
 | `aemeath/jwt` | Bearer auth: secret (HS*), public key (RS*/PS*/ES*/EdDSA) or JWKS URL; `jwt.Issue` | `golang-jwt/jwt` |
 | `aemeath/session` | server-side sessions (`MemoryStore`; Redis store in `aemeath/cache`) | none |
+| `aemeath/password` | password hashes (PBKDF2-SHA256, 600,000 iterations): `Hash`, `Check`, `Outdated` | none |
 | `aemeath/csrf` | CSRF token + Origin checks for cookie auth | none |
 | `aemeath/oidc` | OpenID Connect login: discovery, PKCE, nonce, ID-token verification | `golang-jwt/jwt`, `golang.org/x/oauth2` |
 | `aemeath/metrics` | Prometheus metrics and an HTTP middleware | none |
