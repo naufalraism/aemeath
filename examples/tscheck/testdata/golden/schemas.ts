@@ -112,6 +112,42 @@ export const ChildOutSchema: z.ZodType<ChildOut> = z.object({
   name: z.string(),
 });
 
+export interface ByIDIn {
+  ID?: number | null | undefined;
+}
+
+export const ByIDInSchema: z.ZodType<ByIDIn> = z.object({
+  ID: z.number().int().nullable().optional(),
+});
+
+export interface ByIDOut {
+  ID: number;
+}
+
+export const ByIDOutSchema: z.ZodType<ByIDOut> = z.object({
+  ID: z.number().int(),
+});
+
+export interface Odd {
+  colors: Array<string>;
+  price: number;
+  raw: unknown;
+  badge: string;
+  menu: unknown;
+  items: Array<ByIDOut>;
+  child: ChildOut | null;
+}
+
+export const OddSchema: z.ZodType<Odd> = z.object({
+  colors: z.array(z.string()),
+  price: z.number(),
+  raw: z.unknown(),
+  badge: z.string(),
+  menu: z.unknown(),
+  items: z.array(z.lazy(() => ByIDOutSchema)),
+  child: z.lazy(() => ChildOutSchema).nullable(),
+});
+
 export const getItemsQuerySchema = z.object({
   tag: z.array(z.string()).max(3).nullable().optional(),
   limit: z.number().int().lte(100).nullable().optional(),
@@ -178,5 +214,15 @@ export const postUploadFormSchema = z.object({
   kind: z.enum(["a", "b"]).or(z.literal("")).optional(),
   day: z.string().datetime({ offset: true }).or(z.literal("")).optional(),
   tags: z.array(z.string()).max(1).nullable().optional(),
+});
+
+export const postOddBodySchema = z.object({
+  colors: z.array(z.string()).max(2).nullable().optional(),
+  price: z.number().nullable().optional(),
+  raw: z.unknown(),
+  badge: z.string().nullable().optional(),
+  menu: z.unknown().optional(),
+  items: z.array(z.lazy(() => ByIDInSchema)).nullable().optional(),
+  child: z.lazy(() => ChildInSchema).nullable().optional(),
 });
 

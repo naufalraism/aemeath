@@ -204,6 +204,20 @@ async function main() {
   if (sentHeaders.get("x-trace") !== "one" || sentHeaders.get("authorization") !== "Bearer t") throw new Error(`headers: ${sentHeaders.get("x-trace")}, ${sentHeaders.get("authorization")}`);
   if (!(await api.postUpload({ form: { title: "t" } }))) throw new Error("the form did not arrive");
 
+  // Types whose JSON is not what their Go type suggests, there and back.
+  const odd = { colors: ["green"], price: 1.5, raw: { a: [1] }, badge: "star", menu: { file: { open: {} } }, items: [{ ID: 1 }], child: null };
+  for (const [name, body] of Object.entries<Record<string, unknown>>({
+    all: odd, "only raw": { raw: 1 }, "items [{}]": { raw: 1, items: [{}] }, "3 colors": { raw: 1, colors: ["red", "red", "red"] },
+    "colors text": { raw: 1, colors: "red" }, "price text": { raw: 1, price: "cheap" }, "badge number": { raw: 1, badge: 1 }, "no raw": { price: 1 },
+  })) {
+    const answer = await api.postOdd({ body: body as never }).catch((e) => e);
+    const server = !(answer instanceof Error);
+    const zod = S.postOddBodySchema.safeParse(body).success;
+    if (server !== zod) { mismatches++; console.log("MISMATCH odd", name, { server, zod }); }
+    if (server) S.OddSchema.parse(answer);
+    if (name === "all" && JSON.stringify(answer) !== JSON.stringify(odd)) throw new Error("odd: " + JSON.stringify(answer));
+  }
+
   // The empty inputs of a form count as not sent, for the server and for Zod.
   const forms: Record<string, unknown>[] = [
     { title: "t", email: "", kind: "", day: "" }, { title: "t", email: "a@b.co", kind: "a", day: "2026-12-26T00:00:00Z" },

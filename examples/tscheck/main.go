@@ -9,9 +9,11 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"log"
 	"mime/multipart"
+	"slices"
 	"time"
 
 	"github.com/naufalraism/aemeath"
@@ -130,6 +132,40 @@ type StrictIn struct {
 type RestIn struct {
 	Rest string `path:"rest"`
 }
+
+// ---- types the generators once described wrongly, sent both ways.
+
+type Color uint8
+
+var colors = []string{"red", "green"}
+
+func (c Color) MarshalText() ([]byte, error) { return []byte(colors[c]), nil }
+func (c *Color) UnmarshalText(b []byte) error {
+	i := slices.Index(colors, string(b))
+	if i < 0 {
+		return errors.New("not a color")
+	}
+	*c = Color(i)
+	return nil
+}
+
+type Badge struct{ Name string }
+
+func (b *Badge) MarshalText() ([]byte, error) { return []byte(b.Name), nil }
+func (b *Badge) UnmarshalText(v []byte) error { b.Name = string(v); return nil }
+
+type Menu map[string]Menu
+
+type Odd struct {
+	Colors []Color         `json:"colors" validate:"max=2"`
+	Price  json.Number     `json:"price"`
+	Raw    json.RawMessage `json:"raw" validate:"required"`
+	Badge  Badge           `json:"badge"`
+	Menu   Menu            `json:"menu"`
+	Items  []ByID          `json:"items"` // ByID has a path tag
+	Child  *Child          `json:"child"`
+}
+
 type UploadIn struct {
 	Title string                `form:"title" validate:"required"`
 	File  *multipart.FileHeader `form:"file"`
@@ -205,6 +241,7 @@ func newApp() *aemeath.App {
 	aemeath.GET(app, "/own/{kind}", writeOwn)
 	aemeath.GET(app, "/files/{rest...}", func(c *aemeath.Ctx, in RestIn) (string, error) { return in.Rest, nil })
 	aemeath.POST(app, "/upload", func(_ *aemeath.Ctx, in UploadIn) (bool, error) { return in.Title == "t", nil })
+	aemeath.POST(app, "/odd", func(_ *aemeath.Ctx, in Odd) (Odd, error) { return in, nil })
 	app.EnableClient()
 	app.EnableDocs(docsInfo)
 	return app

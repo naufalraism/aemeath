@@ -55,6 +55,24 @@ export interface ChildOut {
   name: string;
 }
 
+export interface ByIDIn {
+  ID?: number | null | undefined;
+}
+
+export interface ByIDOut {
+  ID: number;
+}
+
+export interface Odd {
+  colors: Array<string>;
+  price: number;
+  raw: unknown;
+  badge: string;
+  menu: unknown;
+  items: Array<ByIDOut>;
+  child: ChildOut | null;
+}
+
 export interface FieldError {
   field: string;
   rule: string;
@@ -196,6 +214,8 @@ export function createClient(opts: ClientOptions) {
       request<string>(opts, "GET", "/files/{rest...}", input),
     postUpload: (input: { form: { /** @minLength 1 */ title: string; file?: File | Blob | null | undefined; /** @format email */ email?: string | undefined; kind?: "a" | "b" | "" | undefined; day?: string | undefined; /** @maxItems 1 */ tags?: Array<string> | null | undefined } }) =>
       request<boolean>(opts, "POST", "/upload", input),
+    postOdd: (input: { body: { /** @maxItems 2 */ colors?: Array<string> | null | undefined; price?: number | null | undefined; raw: unknown; badge?: string | null | undefined; menu?: unknown; items?: Array<ByIDIn> | null | undefined; child?: ChildIn | null | undefined } }) =>
+      request<Odd>(opts, "POST", "/odd", input),
   };
 }
 

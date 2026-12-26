@@ -13,6 +13,26 @@
         ],
         "type": "object"
       },
+      "ByID": {
+        "properties": {
+          "ID": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ID"
+        ],
+        "type": "object"
+      },
+      "ByIDInput": {
+        "properties": {
+          "ID": {
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "Child": {
         "properties": {
           "name": {
@@ -80,6 +100,54 @@
         },
         "required": [
           "note"
+        ],
+        "type": "object"
+      },
+      "Odd": {
+        "properties": {
+          "badge": {
+            "type": "string"
+          },
+          "child": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Child"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "colors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ByID"
+            },
+            "type": "array"
+          },
+          "menu": {},
+          "price": {
+            "type": "number"
+          },
+          "raw": {}
+        },
+        "required": [
+          "colors",
+          "price",
+          "raw",
+          "badge",
+          "menu",
+          "items",
+          "child"
         ],
         "type": "object"
       },
@@ -562,6 +630,129 @@
               }
             },
             "description": "Malformed request (for example an invalid JSON body or parameter)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/odd": {
+      "post": {
+        "operationId": "postOdd",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "badge": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "child": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ChildInput"
+                      },
+                      {
+                        "enum": [
+                          null
+                        ],
+                        "nullable": true,
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "colors": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 2,
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "items": {
+                    "items": {
+                      "$ref": "#/components/schemas/ByIDInput"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "menu": {
+                    "nullable": true
+                  },
+                  "price": {
+                    "nullable": true,
+                    "type": "number"
+                  },
+                  "raw": {}
+                },
+                "required": [
+                  "raw"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Odd"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Malformed request (for example an invalid JSON body or parameter)"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Request body too large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unsupported Content-Type"
           },
           "422": {
             "content": {

@@ -49,5 +49,7 @@ export function createHooks(client: Client) {
       useQuery<Output<"getFilesByRest">, ApiError>({ queryKey: queryKeys.getFilesByRest(input), queryFn: () => client.getFilesByRest(input), ...options }),
     usePostUpload: (options?: Omit<UseMutationOptions<Output<"postUpload">, ApiError, Input<"postUpload">>, "mutationFn">) =>
       useMutation<Output<"postUpload">, ApiError, Input<"postUpload">>({ mutationFn: (input) => client.postUpload(input as never), ...options }),
+    usePostOdd: (options?: Omit<UseMutationOptions<Output<"postOdd">, ApiError, Input<"postOdd">>, "mutationFn">) =>
+      useMutation<Output<"postOdd">, ApiError, Input<"postOdd">>({ mutationFn: (input) => client.postOdd(input as never), ...options }),
   };
 }
