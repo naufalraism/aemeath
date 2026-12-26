@@ -170,3 +170,8 @@ export const getFilesByRestPathSchema = z.object({
   rest: z.string(),
 });
 
+export const postUploadFormSchema = z.object({
+  title: z.string().min(1),
+  file: z.instanceof(Blob).nullable().optional(),
+});
+

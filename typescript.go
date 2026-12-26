@@ -234,15 +234,16 @@ async function request<T>(opts: ClientOptions, method: string, path: string, inp
   }
   const q = qs.toString();
   const extra = typeof opts.headers === "function" ? opts.headers() : opts.headers;
-  const params: Record<string, string> = {};
-  for (const [k, v] of Object.entries(input.headers ?? {})) {
-    if (v !== undefined && v !== null) params[k] = String(v);
-  }
+  // Header names ignore case, but fetch joins "Content-Type" and "content-type"
+  // into one value with a comma, so the later one replaces the earlier.
+  const headers: Record<string, string> = {};
+  const setHeader = (k: string, v?: string) => {
+    for (const old of Object.keys(headers)) if (old.toLowerCase() === k.toLowerCase()) delete headers[old];
+    if (v !== undefined) headers[k] = v;
+  };
   const f = opts.fetch ?? fetch;
   let payload: BodyInit | undefined;
-  let contentType: Record<string, string> = {};
   if (input.form !== undefined) {
-    // multipart/form-data: the browser sets the Content-Type with its boundary.
     const fd = new FormData();
     for (const [k, v] of Object.entries(input.form)) {
       if (v === undefined || v === null) continue;
@@ -251,11 +252,17 @@ async function request<T>(opts: ClientOptions, method: string, path: string, inp
     payload = fd;
   } else if (input.body !== undefined) {
     payload = JSON.stringify(input.body);
-    contentType = { "Content-Type": "application/json" };
+    setHeader("Content-Type", "application/json");
   }
+  for (const [k, v] of Object.entries(extra ?? {})) setHeader(k, v);
+  for (const [k, v] of Object.entries(input.headers ?? {})) {
+    if (v !== undefined && v !== null) setHeader(k, String(v));
+  }
+  // multipart/form-data: the browser sets the Content-Type with its boundary.
+  if (input.form !== undefined) setHeader("Content-Type");
   const res = await f(opts.baseUrl.replace(/\/$/, "") + url + (q ? "?" + q : ""), {
     method,
-    headers: { ...contentType, ...extra, ...params },
+    headers,
     body: payload ?? null,
   });
   if (own && res.ok) return (await ownBody(res)) as T;

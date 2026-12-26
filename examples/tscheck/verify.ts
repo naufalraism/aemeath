@@ -192,6 +192,18 @@ async function main() {
   if (sent.join() !== want.join()) throw new Error(`path parameters: ${sent}, want ${want}`);
   console.log("path parameters:", sent.join(" "));
 
+  // One Content-Type, whatever the case it is written in.
+  let sentHeaders = new Headers();
+  const headerSpy = (headers: Record<string, string>) =>
+    createClient({ baseUrl: "http://h", headers, fetch: async (u, init) => { sentHeaders = new Request(String(u), init).headers; return new Response("null"); } });
+  await headerSpy({ "content-type": "application/json" }).postSignup({ body: valid as never });
+  if (sentHeaders.get("content-type") !== "application/json") throw new Error(`Content-Type: ${sentHeaders.get("content-type")}`);
+  await headerSpy({ "Content-Type": "application/json", "x-trace": "all" }).postUpload({ form: { title: "t" } });
+  if (!sentHeaders.get("content-type")?.startsWith("multipart/form-data; boundary=")) throw new Error(`form Content-Type: ${sentHeaders.get("content-type")}`);
+  await headerSpy({ "x-trace": "all", Authorization: "Bearer t" }).getItems({ headers: { "X-Trace": "one" } });
+  if (sentHeaders.get("x-trace") !== "one" || sentHeaders.get("authorization") !== "Bearer t") throw new Error(`headers: ${sentHeaders.get("x-trace")}, ${sentHeaders.get("authorization")}`);
+  if (!(await api.postUpload({ form: { title: "t" } }))) throw new Error("the form did not arrive");
+
   // {rest...} is the rest of the address: any text, also none.
   for (const rest of ["", "a", "a/b", "../x", "a b?c#d"]) {
     const got = await api.getFilesByRest({ path: { rest } });

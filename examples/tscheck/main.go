@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"flag"
 	"log"
+	"mime/multipart"
 	"time"
 
 	"github.com/naufalraism/aemeath"
@@ -129,6 +130,10 @@ type StrictIn struct {
 type RestIn struct {
 	Rest string `path:"rest"`
 }
+type UploadIn struct {
+	Title string                `form:"title" validate:"required"`
+	File  *multipart.FileHeader `form:"file"`
+}
 type OwnIn struct {
 	Kind string `path:"kind"`
 }
@@ -195,6 +200,7 @@ func newApp() *aemeath.App {
 	aemeath.GET(app, "/alive", func(*aemeath.Ctx, struct{}) (struct{}, error) { return struct{}{}, nil }, aemeath.Status(204))
 	aemeath.GET(app, "/own/{kind}", writeOwn)
 	aemeath.GET(app, "/files/{rest...}", func(c *aemeath.Ctx, in RestIn) (string, error) { return in.Rest, nil })
+	aemeath.POST(app, "/upload", func(_ *aemeath.Ctx, in UploadIn) (bool, error) { return in.Title == "t", nil })
 	app.EnableClient()
 	app.EnableDocs(docsInfo)
 	return app
