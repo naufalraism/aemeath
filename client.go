@@ -235,6 +235,11 @@ func encodeRequest(method, pattern string, in any) (encodedRequest, error) {
 			if s == "" {
 				return enc, emptyPath()
 			}
+			if s == "." || s == ".." {
+				// Servers and proxies resolve these, also when encoded, so the
+				// request would reach another route than this one.
+				return enc, fmt.Errorf("aemeath: path param %q cannot be %q", name, s)
+			}
 			enc.path = strings.ReplaceAll(enc.path, "{"+name+"}", url.PathEscape(s))
 		case "query":
 			enc.query.Set(name, s)
