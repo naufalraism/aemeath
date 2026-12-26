@@ -27,10 +27,10 @@ func TestLargeIntegerBoundsAreWrittenExactly(t *testing.T) {
 	zod, ts := app.ZodSchemas(), app.TypeScriptClient()
 	for _, c := range []struct{ where, text, want string }{
 		{"OpenAPI", string(doc), `"maximum":9007199254740993`},
-		{"OpenAPI", string(doc), `"exclusiveMinimum":true,"minimum":-9007199254740995`},
+		{"OpenAPI", string(doc), `"exclusiveMinimum":true,"format":"int64","minimum":-9007199254740995`},
 		{"OpenAPI", string(doc), `"enum":[9007199254740993,9007199254740995,null]`},
 		{"OpenAPI", string(doc), `"minimum":-9007199254740997`},
-		{"OpenAPI", string(doc), `"exclusiveMaximum":true,"maximum":9007199254740999`},
+		{"OpenAPI", string(doc), `"exclusiveMaximum":true,"format":"int64","maximum":9007199254740999`},
 		{"Zod", zod, ".lte(9007199254740993)"},
 		{"Zod", zod, ".gte(-9007199254740997)"},
 		{"Zod", zod, ".lt(9007199254740999)"},

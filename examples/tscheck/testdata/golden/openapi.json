@@ -16,6 +16,7 @@
       "ByID": {
         "properties": {
           "ID": {
+            "format": "int64",
             "type": "integer"
           }
         },
@@ -27,6 +28,7 @@
       "ByIDInput": {
         "properties": {
           "ID": {
+            "format": "int64",
             "nullable": true,
             "type": "integer"
           }
@@ -171,6 +173,7 @@
             "type": "array"
           },
           "id": {
+            "format": "int64",
             "type": "integer"
           },
           "name": {
@@ -221,6 +224,7 @@
           "any": {},
           "array": {
             "items": {
+              "format": "int64",
               "type": "integer"
             },
             "type": "array"
@@ -271,9 +275,11 @@
             "type": "array"
           },
           "duration": {
+            "format": "int64",
             "type": "integer"
           },
           "id": {
+            "format": "int64",
             "type": "integer"
           },
           "int_keys": {
@@ -287,6 +293,7 @@
           },
           "map": {
             "additionalProperties": {
+              "format": "int64",
               "type": "integer"
             },
             "type": "object"
@@ -489,6 +496,7 @@
             "name": "limit",
             "required": false,
             "schema": {
+              "format": "int64",
               "maximum": 100,
               "type": "integer"
             }
@@ -558,6 +566,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "int64",
               "type": "integer"
             }
           }
@@ -606,6 +615,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "int64",
               "type": "integer"
             }
           }
@@ -868,6 +878,7 @@
                   },
                   "age": {
                     "exclusiveMaximum": true,
+                    "format": "int64",
                     "maximum": 120,
                     "minimum": 18,
                     "type": "integer"
@@ -890,6 +901,7 @@
                       3,
                       null
                     ],
+                    "format": "int64",
                     "nullable": true,
                     "type": "integer"
                   },
@@ -1007,6 +1019,7 @@
               "schema": {
                 "properties": {
                   "age": {
+                    "format": "int64",
                     "minimum": 1,
                     "type": "integer"
                   },
@@ -1052,6 +1065,7 @@
                       2,
                       null
                     ],
+                    "format": "int64",
                     "nullable": true,
                     "type": "integer"
                   },
@@ -1066,6 +1080,7 @@
                     "type": "string"
                   },
                   "opt_ptr": {
+                    "format": "int64",
                     "minimum": 1,
                     "nullable": true,
                     "type": "integer"

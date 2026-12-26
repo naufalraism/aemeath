@@ -370,7 +370,14 @@ func (sb *schemaBuilder) kindSchema(t reflect.Type, input bool) map[string]any {
 		return map[string]any{"type": "boolean"}
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return withRange(map[string]any{"type": "integer"}, t.Kind())
+		s := map[string]any{"type": "integer"}
+		switch t.Kind() {
+		case reflect.Int, reflect.Int64:
+			s["format"] = "int64" // without it, Kotlin and Java clients take 32 bits
+		case reflect.Int32:
+			s["format"] = "int32"
+		}
+		return withRange(s, t.Kind())
 	case reflect.Float32, reflect.Float64:
 		return withRange(map[string]any{"type": "number"}, t.Kind())
 	case reflect.Slice, reflect.Array:
