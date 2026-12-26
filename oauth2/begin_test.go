@@ -142,13 +142,13 @@ func callback(t *testing.T, srv *httptest.Server, client *http.Client, name, que
 
 func TestBeginAndCompleteLogIn(t *testing.T) {
 	prov := newPKCEProvider(t)
-	gh := prov.plugin("gh")
+	gh := prov.plugin("gh", func(c *oauth2.Config) { c.DisablePKCE = true })
 	srv, client := loginApp(t, gh)
 
 	u := begin(t, srv, client, "gh")
 	state := u.Query().Get("state")
 	if state == "" || u.Query().Get("client_id") != "client-id" || u.Query().Has("code_challenge") {
-		t.Fatalf("redirect = %s; want a state, the client id and no PKCE (off by default)", u)
+		t.Fatalf("redirect = %s; want a state, the client id and no PKCE (turned off)", u)
 	}
 	code, body := callback(t, srv, client, "gh", "state="+url.QueryEscape(state)+"&code=good-code")
 	if code != 200 || !strings.Contains(body, `"login":"ana"`) {
@@ -228,9 +228,11 @@ func TestLoginTakingTooLongIsRefused(t *testing.T) {
 	}
 }
 
-func TestPKCEWhenTurnedOn(t *testing.T) {
+// It was off unless asked for: a login without it is open to a stolen code,
+// and after 1.0 the default could not change any more.
+func TestPKCEIsOnByDefault(t *testing.T) {
 	prov := newPKCEProvider(t)
-	gh := prov.plugin("gh", func(c *oauth2.Config) { c.PKCE = true })
+	gh := prov.plugin("gh")
 	srv, client := loginApp(t, gh)
 	u := begin(t, srv, client, "gh")
 	if u.Query().Get("code_challenge") == "" || u.Query().Get("code_challenge_method") != "S256" {

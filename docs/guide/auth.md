@@ -307,7 +307,7 @@ app.Handle("GET", "/auth/github/callback", func(c *aemeath.Ctx) error {
 })
 ```
 
-Like `oidc`, it needs `session.Middleware`: `Begin` keeps the state in the server-side session and `Complete` checks it once, within `MaxLoginAge` (10 minutes). Set `PKCE: true` in the config when the provider supports PKCE. Identify users by the provider's stable id (`id` on GitHub), not by login name or e-mail, which can change hands. `AuthURL`, `Exchange` and `UserInfo` remain for apps that keep the state themselves.
+Like `oidc`, it needs `session.Middleware`: `Begin` keeps the state in the server-side session and `Complete` checks it once, within `MaxLoginAge` (10 minutes). Like `oidc` it uses PKCE, which makes a stolen code useless; a provider that does not know PKCE ignores it, and `DisablePKCE: true` is for one that refuses it. Identify users by the provider's stable id (`id` on GitHub), not by login name or e-mail, which can change hands. `AuthURL`, `Exchange` and `UserInfo` remain for apps that keep the state themselves.
 
 ## Who may see which row
 
