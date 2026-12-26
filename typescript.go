@@ -719,8 +719,8 @@ func (g *tsGen) outType(s routeSpec) string {
 		return "void"
 	}
 	out := g.typeRef(s.out, 0, false)
-	if nilIsNull && nilable(s.out) {
-		out += " | null"
+	if elemNullable(s.out) && out != "unknown" {
+		out += " | null" // a handler that returns nil without an error
 	}
 	return out
 }
