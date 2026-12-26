@@ -87,12 +87,18 @@
         "properties": {
           "friends": {
             "items": {
-              "allOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/User"
+                },
+                {
+                  "enum": [
+                    null
+                  ],
+                  "nullable": true,
+                  "type": "object"
                 }
-              ],
-              "nullable": true
+              ]
             },
             "type": "array"
           },
@@ -157,12 +163,18 @@
           },
           "child_ptrs": {
             "items": {
-              "allOf": [
+              "anyOf": [
                 {
                   "$ref": "#/components/schemas/Child"
+                },
+                {
+                  "enum": [
+                    null
+                  ],
+                  "nullable": true,
+                  "type": "object"
                 }
-              ],
-              "nullable": true
+              ]
             },
             "type": "array"
           },
@@ -232,12 +244,18 @@
             "type": "string"
           },
           "ptr_child": {
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/Child"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "object"
               }
-            ],
-            "nullable": true
+            ]
           },
           "ptr_omit": {
             "nullable": true,
@@ -553,7 +571,8 @@
                     "enum": [
                       1,
                       2,
-                      3
+                      3,
+                      null
                     ],
                     "nullable": true,
                     "type": "integer"
@@ -572,7 +591,8 @@
                   "role": {
                     "enum": [
                       "admin",
-                      "user"
+                      "user",
+                      null
                     ],
                     "nullable": true,
                     "type": "string"
@@ -713,7 +733,8 @@
                   "kind": {
                     "enum": [
                       1,
-                      2
+                      2,
+                      null
                     ],
                     "nullable": true,
                     "type": "integer"
@@ -749,7 +770,8 @@
                   "status": {
                     "enum": [
                       "a",
-                      "b"
+                      "b",
+                      null
                     ],
                     "nullable": true,
                     "type": "string"

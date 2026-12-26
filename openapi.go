@@ -448,6 +448,13 @@ func (sb *schemaBuilder) annotate(schema map[string]any, f reflect.StructField, 
 	if input {
 		rc := ruleConstraints(f)
 		keepTighter(rc, schema)
+		if enum := reflect.ValueOf(rc["enum"]); enum.IsValid() && schema["nullable"] == true {
+			withNil := make([]any, 0, enum.Len()+1) // an enum has to list null as well
+			for i := range enum.Len() {
+				withNil = append(withNil, enum.Index(i).Interface())
+			}
+			rc["enum"] = append(withNil, nil)
+		}
 		for k, v := range rc {
 			extras[k] = v
 		}
@@ -636,12 +643,15 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 }
 
 // withNull marks a schema nullable: a nil pointer is encoded as JSON null in responses.
+//
+// "nullable" only works next to a "type", and OpenAPI 3.0 has no type null, so
+// a reference gets a second choice that is null and nothing else.
 func withNull(schema map[string]any, nullable bool) map[string]any {
 	if !nullable {
 		return schema
 	}
 	if _, isRef := schema["$ref"]; isRef {
-		return map[string]any{"nullable": true, "allOf": []any{schema}}
+		return map[string]any{"anyOf": []any{schema, map[string]any{"type": "object", "nullable": true, "enum": []any{nil}}}}
 	}
 	schema["nullable"] = true
 	return schema
