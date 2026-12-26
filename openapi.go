@@ -528,15 +528,14 @@ func jsonExample(t reflect.Type, raw string) (any, error) {
 func ruleConstraints(f reflect.StructField) map[string]any {
 	required, rules := parseRules(reflect.TypeOf(struct{}{}), f)
 	out := map[string]any{}
-	class := classOf(f.Type)
+	class := wireClass(f.Type)
 	base := f.Type
 	for base.Kind() == reflect.Pointer {
 		base = base.Elem()
 	}
 	isMap := base.Kind() == reflect.Map
 	if required && !hasPositiveMin(rules) && !hasRule(rules, "oneof") {
-		// An empty string, list or map counts as missing (not behind a pointer).
-		switch f.Type.Kind() {
+		switch emptyIsMissing(f.Type) {
 		case reflect.String:
 			out["minLength"] = 1
 		case reflect.Slice:

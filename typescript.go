@@ -527,7 +527,7 @@ func (g *tsGen) fieldType(f reflect.StructField, depth int, input bool) string {
 
 // oneofUnion turns `validate:"oneof=a b c"` into "a" | "b" | "c".
 func oneofUnion(f reflect.StructField) string {
-	if !strings.Contains(f.Tag.Get("validate"), "oneof") {
+	if !strings.Contains(f.Tag.Get("validate"), "oneof") || wireClass(f.Type) == kindOther {
 		return ""
 	}
 	_, rules := parseRules(reflect.TypeOf(struct{}{}), f)

@@ -243,23 +243,21 @@ func zodRules(expr string, f reflect.StructField) string {
 		return expr
 	}
 	required, rules := parseRules(reflect.TypeOf(struct{}{}), f)
-	class := classOf(f.Type)
+	class := wireClass(f.Type)
 	base := f.Type
 	for base.Kind() == reflect.Pointer {
 		base = base.Elem()
 	}
 	isMap := base.Kind() == reflect.Map
 	if required && !hasPositiveMin(rules) {
-		// The server reads an empty string, list or map as missing. (Behind
-		// a pointer, only null is missing: "" is a value.)
-		switch f.Type.Kind() {
+		switch emptyIsMissing(f.Type) {
 		case reflect.String, reflect.Slice:
 			expr += ".min(1)"
 		case reflect.Map:
 			expr += mapSize(">=", 1)
 		}
 	}
-	if hasRule(rules, "oneof") {
+	if hasRule(rules, "oneof") && class != kindOther {
 		// The values that pass every rule, listed: the other rules only take
 		// values away, and a ZodEnum or literal has no .max or .gte anyway.
 		return zodOneof(f.Type, rules, class)

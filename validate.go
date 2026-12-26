@@ -201,6 +201,37 @@ func classOf(t reflect.Type) kindClass {
 	return kindOther
 }
 
+// wireClass is classOf for what travels in JSON, which decides the rules the
+// generators can write: none for a type with its own JSON (json.RawMessage),
+// nor for one that is not a string in Go but travels as text (an enum with
+// MarshalText). The server checks those rules on the Go value.
+func wireClass(t reflect.Type) kindClass {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	class := classOf(t)
+	if isCustomJSON(t) || (class != kindString && isTextType(t)) {
+		return kindOther
+	}
+	return class
+}
+
+// emptyIsMissing says how "required" shows in a schema, besides the field
+// being there: the server reads an empty string, list or map as missing.
+// (Behind a pointer, only null is missing: "" is a value.) It is the kind of
+// what travels, or reflect.Invalid when there is nothing to check.
+func emptyIsMissing(t reflect.Type) reflect.Kind {
+	switch {
+	case isCustomJSON(t):
+		return reflect.Invalid
+	case t.Kind() != reflect.String && t.Kind() != reflect.Slice && t.Kind() != reflect.Map:
+		return reflect.Invalid
+	case isTextType(t):
+		return reflect.String // net.IP: a list in Go, text in JSON
+	}
+	return t.Kind()
+}
+
 // parseRules parses the `validate` tag of a field. A rule that makes no sense
 // for the field's type panics (startup), it is never ignored silently.
 // splitRules splits a `validate` tag into its rules at the commas. A regular
