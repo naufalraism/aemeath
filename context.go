@@ -106,7 +106,15 @@ func (c *Ctx) MarkAuthenticated() { c.authed = true }
 //
 // Logs are copied and kept, so pass an id rather than an email address, and
 // never a token or a session id.
-func (c *Ctx) MarkAuthenticatedAs(user string) { c.authed, c.user = true, user }
+//
+// An empty user is nobody: the call does nothing, so handing it the name from
+// a session that has none does not log the visitor in.
+func (c *Ctx) MarkAuthenticatedAs(user string) {
+	if user == "" {
+		return
+	}
+	c.authed, c.user = true, user
+}
 
 // AuthenticatedUser returns what MarkAuthenticatedAs was given, or "".
 func (c *Ctx) AuthenticatedUser() string { return c.user }
