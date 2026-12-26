@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
+	"regexp"
 	"time"
 )
 
@@ -40,7 +42,14 @@ var ErrNoLogin = errors.New("session: LogoutOthers needs a session started with 
 
 // noteID is the store id of the note about the user whose sessions hold value
 // under key. It is a hash, so the store's keys do not list your users.
+//
+// A whole number and its text are one user: an id often comes from the
+// database as 7 in one place and from a URL as "7" in another, and
+// LogoutUser would otherwise end nothing without saying so.
 func noteID(key string, value any) (string, error) {
+	if v := reflect.ValueOf(value); v.Kind() == reflect.String && wholeNumber.MatchString(v.String()) {
+		value = json.Number(v.String())
+	}
 	raw, err := json.Marshal([]any{key, value})
 	if err != nil {
 		return "", fmt.Errorf("session: a value cannot be stored: %w", err)
@@ -48,6 +57,9 @@ func noteID(key string, value any) (string, error) {
 	sum := sha256.Sum256(raw)
 	return userPrefix + base64.RawURLEncoding.EncodeToString(sum[:]), nil
 }
+
+// wholeNumber matches an integer as encoding/json writes it ("7", not "07").
+var wholeNumber = regexp.MustCompile(`^(0|-?[1-9][0-9]*)$`)
 
 // currentMark is the mark in a user's note, "" when there is none.
 func currentMark(ctx context.Context, store Store, note string) (string, error) {
