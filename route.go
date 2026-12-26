@@ -265,6 +265,7 @@ func Route[In, Out any](r Router, method, path string, fn func(*Ctx, In) (Out, e
 	}
 	info := prepareInput(reflect.TypeFor[In](), method, full, a.Logger())
 	checkJSONNames(reflect.TypeFor[Out](), map[reflect.Type]bool{})
+	checkMapValues(reflect.TypeFor[Out](), true, map[reflect.Type]bool{})
 	a.specs = append(a.specs, routeSpec{
 		method: method, path: full,
 		in: reflect.TypeFor[In](), out: reflect.TypeFor[Out](),

@@ -158,6 +158,45 @@ func checkJSONNames(t reflect.Type, seen map[reflect.Type]bool) {
 	}
 }
 
+// checkMapValues refuses, at registration, a response with a map of values that
+// have MarshalText or MarshalJSON on their pointer. Go cannot take the address
+// of a map value, so encoding/json writes their fields instead, which is not
+// what the type means nor what the generators say. addressable tells whether
+// encoding/json reaches a t it can point to.
+func checkMapValues(t reflect.Type, addressable bool, seen map[reflect.Type]bool) {
+	if endless(t) || t == timeType {
+		return
+	}
+	p := reflect.PointerTo(t)
+	switch {
+	case t.Implements(jsonMarshalerType) || t.Implements(textMarshalerType):
+		return
+	case p.Implements(jsonMarshalerType) || p.Implements(textMarshalerType):
+		if !addressable {
+			panic(fmt.Sprintf("aemeath: a response has a map whose values are, or contain, a %s: its MarshalText or MarshalJSON has a pointer receiver, which encoding/json cannot call on a map value; make it a map of pointers (map[string]*%s)", t, t.Name()))
+		}
+		return
+	}
+	switch t.Kind() {
+	case reflect.Pointer, reflect.Slice:
+		checkMapValues(t.Elem(), true, seen)
+	case reflect.Array:
+		checkMapValues(t.Elem(), addressable, seen)
+	case reflect.Map:
+		checkMapValues(t.Elem(), false, seen)
+	case reflect.Struct:
+		if done, ok := seen[t]; ok && (done || addressable) {
+			return // checked already, at least as strictly
+		}
+		seen[t] = !addressable
+		for _, f := range flatFields(t) {
+			if !jsonSkipped(f.StructField) {
+				checkMapValues(f.Type, addressable, seen)
+			}
+		}
+	}
+}
+
 // viaPointerTag marks a field promoted through an embedded pointer. When that
 // pointer is nil, encoding/json leaves the field out, so in responses it is
 // optional even without omitempty.
