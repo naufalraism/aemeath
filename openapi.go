@@ -392,7 +392,11 @@ func (sb *schemaBuilder) kindSchema(t reflect.Type, input bool) map[string]any {
 func (sb *schemaBuilder) structSchema(t reflect.Type, input bool, skipParams bool) map[string]any {
 	props := map[string]any{}
 	var required []string
-	for _, f := range jsonFields(t) {
+	fields := nestedFields(t)
+	if skipParams { // the input struct of a route
+		fields = jsonFields(t)
+	}
+	for _, f := range fields {
 		if skipParams {
 			if src, _ := paramSource(f); src != "" || formName(f) != "" {
 				continue

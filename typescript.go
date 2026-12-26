@@ -370,7 +370,7 @@ func (g *tsGen) scanType(t reflect.Type, input bool) {
 		return
 	}
 	if t.Name() == "" {
-		for _, f := range jsonFields(t) {
+		for _, f := range nestedFields(t) {
 			if jsonSkipped(f) {
 				continue
 			}
@@ -395,7 +395,7 @@ func (g *tsGen) scanType(t reflect.Type, input bool) {
 		}
 		e.useOut = true
 	}
-	for _, f := range jsonFields(t) {
+	for _, f := range nestedFields(t) {
 		if jsonSkipped(f) {
 			continue
 		}
@@ -517,7 +517,7 @@ func (g *tsGen) elemRef(t reflect.Type, depth int, input bool) string {
 
 func (g *tsGen) fields(t reflect.Type, depth int, input bool) []string {
 	var lines []string
-	for _, f := range jsonFields(t) {
+	for _, f := range nestedFields(t) {
 		if line, ok := g.field(f, depth, input); ok {
 			lines = append(lines, line)
 		}

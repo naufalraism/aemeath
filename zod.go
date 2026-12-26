@@ -129,7 +129,7 @@ func (g *tsGen) zodInputParts(s routeSpec) map[string][]string {
 
 func (g *tsGen) zodFields(t reflect.Type, input bool) []string {
 	var lines []string
-	for _, f := range jsonFields(t) {
+	for _, f := range nestedFields(t) {
 		if jsonSkipped(f) {
 			continue
 		}

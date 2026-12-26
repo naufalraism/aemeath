@@ -217,6 +217,32 @@ func jsonFields(t reflect.Type) []reflect.StructField {
 	return out
 }
 
+// nestedFields is jsonFields for a struct inside a body or a response, where
+// everything is JSON: a tag that names a path, query, header, cookie or form
+// value only counts in the input struct of a route.
+func nestedFields(t reflect.Type) []reflect.StructField {
+	out := jsonFields(t)
+	for i := range out {
+		out[i].Tag = dropSourceTags(out[i].Tag)
+	}
+	return out
+}
+
+// dropSourceTags returns tag without the keys that bind a field from outside
+// the JSON body.
+func dropSourceTags(tag reflect.StructTag) reflect.StructTag {
+	var kept []string
+	for _, key := range fieldTagKeys {
+		if v, ok := tag.Lookup(key); ok {
+			kept = append(kept, key+":"+strconv.Quote(v))
+		}
+	}
+	return reflect.StructTag(strings.Join(kept, " "))
+}
+
+// fieldTagKeys are the tags read from a field of a nested struct.
+var fieldTagKeys = []string{"json", "validate", "description", "example", "aemeath_json", "aemeath_via"}
+
 // fieldByPath walks an index path from v. When alloc is true, nil embedded
 // pointers on the way are allocated; otherwise the walk reports false.
 func fieldByPath(v reflect.Value, path []int, alloc bool) (reflect.Value, bool) {
