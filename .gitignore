@@ -42,3 +42,4 @@ examples/tscheck/generated/
 node_modules/
 docs/.vitepress/dist/
 docs/.vitepress/cache/
+examples/tscheck/random/_app/

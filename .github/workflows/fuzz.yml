@@ -34,3 +34,31 @@ jobs:
       with:
         name: failing-inputs
         path: "**/testdata/fuzz/**"
+
+  types:
+    name: Generators on random types
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22
+
+    - name: Install TypeScript, Zod and ajv
+      working-directory: examples/tscheck
+      run: npm install --no-audit --no-fund
+
+    # Each run number gives other types; a failure prints the seed to repeat it.
+    - name: Server, Zod and OpenAPI agree
+      env:
+        RUN: ${{ github.run_number }}
+      run: |
+        for i in $(seq 10); do
+          bash examples/tscheck/random/run.sh $((RUN * 100 + i)) 200 60
+        done

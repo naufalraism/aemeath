@@ -155,6 +155,10 @@ jobs:
         for i in $(seq 1 60); do (exec 3<>/dev/tcp/127.0.0.1/38123) 2>/dev/null && break; sleep 0.5; done
         npm run verify
 
+    # The same types every time; fuzz.yml tries new ones every week.
+    - name: Server, Zod and OpenAPI agree on random types
+      run: bash examples/tscheck/random/run.sh 1 150 40
+
     # These tests skip without node and Zod; here both are installed.
     - name: Server and Zod agree on 120,000 values, regex translation, string literals, times
       env:
