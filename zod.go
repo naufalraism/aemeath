@@ -161,6 +161,9 @@ func (g *tsGen) zodFieldNamed(f reflect.StructField, name string, input bool) st
 	if text := strings.HasPrefix(expr, "z.string().") || strings.HasPrefix(expr, "z.enum("); text && input && !quoted && emptyIsAbsent(f) {
 		expr += `.or(z.literal(""))`
 	}
+	if strings.HasPrefix(expr, "z.array(") && f.Tag.Get("validate") != "" && input && emptyIsAbsent(f) {
+		expr += ".or(z.tuple([]))" // no values: nothing is sent
+	}
 	if acceptsNull(f, input) && expr != "z.unknown()" {
 		expr += ".nullable()"
 	}
