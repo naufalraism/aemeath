@@ -13,11 +13,11 @@ import (
 	"fmt"
 	"io"
 	"math/big"
-	"net"
 	"net/http"
-	"net/url"
 	"sync"
 	"time"
+
+	"github.com/naufalraism/aemeath/internal/tlsonly"
 )
 
 // minRSABits is the smallest RSA key accepted from a JWKS: shorter keys can be factored.
@@ -64,23 +64,12 @@ func WithJWKSMinRefresh(d time.Duration) JWKSOption { return func(j *JWKS) { j.m
 // WithJWKSHTTPClient replaces the HTTP client (default: a 10 second timeout).
 func WithJWKSHTTPClient(c *http.Client) JWKSOption { return func(j *JWKS) { j.client = c } }
 
-func isLoopback(host string) bool {
-	if host == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
-}
-
 // NewJWKS prepares a key set for the given URL. It must be https, except for
-// localhost (tests and local development). Keys are fetched on first use.
+// localhost (tests and local development), and a redirect from https to http
+// is refused. Keys are fetched on first use.
 func NewJWKS(rawURL string, opts ...JWKSOption) (*JWKS, error) {
-	u, err := url.Parse(rawURL)
-	if err != nil || u.Host == "" {
-		return nil, fmt.Errorf("jwt: invalid JWKS URL %q", rawURL)
-	}
-	if u.Scheme != "https" && (u.Scheme != "http" || !isLoopback(u.Hostname())) {
-		return nil, fmt.Errorf("jwt: the JWKS URL must use https (got %q)", u.Scheme)
+	if err := tlsonly.CheckURL(rawURL); err != nil {
+		return nil, fmt.Errorf("jwt: the JWKS: %w", err)
 	}
 	j := &JWKS{
 		url:        rawURL,
@@ -92,6 +81,7 @@ func NewJWKS(rawURL string, opts ...JWKSOption) (*JWKS, error) {
 	for _, o := range opts {
 		o(j)
 	}
+	j.client = tlsonly.Client(j.client)
 	return j, nil
 }
 

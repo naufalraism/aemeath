@@ -39,12 +39,12 @@ func TestTokenExchangeHasATimeout(t *testing.T) {
 		t.Errorf("token exchange client: default=%v timeout=%v, want a client with a 10s timeout", got == http.DefaultClient, got.Timeout)
 	}
 
-	mine := &http.Client{Timeout: 3 * time.Second}
+	mine := &http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{}}
 	p, err = Discover(context.Background(), Config{Issuer: srv.URL, ClientID: "c", RedirectURL: "http://127.0.0.1/cb", HTTPClient: mine})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.httpClient() != mine {
+	if got := p.httpClient(); got.Timeout != mine.Timeout || got.Transport != mine.Transport { // a copy, see tlsonly
 		t.Error("token exchange does not use Config.HTTPClient")
 	}
 }

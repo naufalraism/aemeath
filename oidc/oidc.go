@@ -32,7 +32,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -40,6 +39,7 @@ import (
 	xoauth2 "golang.org/x/oauth2"
 
 	"github.com/naufalraism/aemeath"
+	"github.com/naufalraism/aemeath/internal/tlsonly"
 	"github.com/naufalraism/aemeath/jwt"
 	"github.com/naufalraism/aemeath/session"
 )
@@ -52,7 +52,8 @@ type Config struct {
 	RedirectURL  string   // your callback URL, registered at the provider
 	Scopes       []string // "openid" is always included; default adds "profile" and "email"
 	// HTTPClient makes every request to the provider (discovery, keys, token
-	// exchange). Default: a client with a 10-second timeout.
+	// exchange). Default: a client with a 10-second timeout. A redirect from
+	// https to http is refused, whatever the client's CheckRedirect says.
 	HTTPClient *http.Client
 	// MaxLoginAge limits how long a login may take between Begin and Complete (default 10 minutes).
 	MaxLoginAge time.Duration
@@ -87,23 +88,6 @@ type discovery struct {
 	Methods  []string `json:"code_challenge_methods_supported"`
 }
 
-func isLoopback(u *url.URL) bool {
-	h := u.Hostname()
-	return h == "localhost" || h == "127.0.0.1" || h == "::1"
-}
-
-// secureURL accepts https URLs, and http only for loopback (tests and local development).
-func secureURL(raw string) (*url.URL, error) {
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
-		return nil, fmt.Errorf("invalid URL %q", raw)
-	}
-	if u.Scheme != "https" && (u.Scheme != "http" || !isLoopback(u)) {
-		return nil, fmt.Errorf("URL must use https: %q", raw)
-	}
-	return u, nil
-}
-
 // Discover reads the provider's /.well-known/openid-configuration and prepares
 // a Provider. It fails closed: the issuer in the document must equal
 // Config.Issuer exactly (defeating mix-up attacks), every endpoint must be
@@ -112,18 +96,18 @@ func Discover(ctx context.Context, cfg Config) (*Provider, error) {
 	if cfg.ClientID == "" || cfg.RedirectURL == "" {
 		return nil, errors.New("aemeath/oidc: ClientID and RedirectURL are required")
 	}
-	iss, err := secureURL(cfg.Issuer)
-	if err != nil {
+	if err := tlsonly.CheckURL(cfg.Issuer); err != nil {
 		return nil, fmt.Errorf("aemeath/oidc: issuer: %w", err)
 	}
-	if _, err := secureURL(cfg.RedirectURL); err != nil {
+	if err := tlsonly.CheckURL(cfg.RedirectURL); err != nil {
 		return nil, fmt.Errorf("aemeath/oidc: redirect URL: %w", err)
 	}
 	hc := cfg.HTTPClient
 	if hc == nil {
 		hc = &http.Client{Timeout: 10 * time.Second}
 	}
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(iss.String(), "/")+"/.well-known/openid-configuration", nil)
+	hc = tlsonly.Client(hc) // everything below goes through it
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(cfg.Issuer, "/")+"/.well-known/openid-configuration", nil)
 	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("aemeath/oidc: discovery failed: %w", err)
@@ -140,7 +124,7 @@ func Discover(ctx context.Context, cfg Config) (*Provider, error) {
 		return nil, fmt.Errorf("aemeath/oidc: the provider reports issuer %q, expected %q", d.Issuer, cfg.Issuer)
 	}
 	for name, raw := range map[string]string{"authorization_endpoint": d.AuthURL, "token_endpoint": d.TokenURL, "jwks_uri": d.JWKSURI} {
-		if _, err := secureURL(raw); err != nil {
+		if err := tlsonly.CheckURL(raw); err != nil {
 			return nil, fmt.Errorf("aemeath/oidc: %s: %w", name, err)
 		}
 	}

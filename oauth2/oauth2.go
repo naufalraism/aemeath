@@ -42,6 +42,7 @@ import (
 
 	"github.com/naufalraism/aemeath"
 	"github.com/naufalraism/aemeath/internal/exactjson"
+	"github.com/naufalraism/aemeath/internal/tlsonly"
 	"github.com/naufalraism/aemeath/session"
 )
 
@@ -71,17 +72,30 @@ type Config struct {
 	// Complete (default 10 minutes).
 	MaxLoginAge time.Duration
 	// HTTPClient is used for the code exchange and the user info request
-	// (default: a client with a 10-second timeout).
+	// (default: a client with a 10-second timeout). A redirect from https to
+	// http is refused, whatever the client's CheckRedirect says.
 	HTTPClient *http.Client
 }
 
 // New creates a Plugin for a provider. It panics when Name, OAuth2 or
 // UserInfoURL is missing, so a provider nobody can log in with stops the
-// server at startup.
+// server at startup, and when a URL of the provider is not https: the client
+// secret and the tokens would travel in the clear. Only http://localhost is
+// accepted, for tests and development.
 func New(cfg Config) *Plugin {
 	for field, missing := range map[string]bool{"Name": cfg.Name == "", "OAuth2": cfg.OAuth2 == nil, "UserInfoURL": cfg.UserInfoURL == ""} {
 		if missing {
 			panic("aemeath/oauth2: Config." + field + " is required")
+		}
+	}
+	for _, u := range []struct{ field, url string }{
+		{"OAuth2.Endpoint.AuthURL", cfg.OAuth2.Endpoint.AuthURL}, {"OAuth2.Endpoint.TokenURL", cfg.OAuth2.Endpoint.TokenURL},
+		{"OAuth2.Endpoint.DeviceAuthURL", cfg.OAuth2.Endpoint.DeviceAuthURL}, {"UserInfoURL", cfg.UserInfoURL},
+	} {
+		if u.url != "" {
+			if err := tlsonly.CheckURL(u.url); err != nil {
+				panic("aemeath/oauth2: Config." + u.field + ": " + err.Error())
+			}
 		}
 	}
 	return &Plugin{cfg: cfg}
@@ -169,9 +183,9 @@ func (p *Plugin) maxLoginAge() time.Duration {
 
 func (p *Plugin) httpClient() *http.Client {
 	if p.cfg.HTTPClient != nil {
-		return p.cfg.HTTPClient
+		return tlsonly.Client(p.cfg.HTTPClient)
 	}
-	return &http.Client{Timeout: 10 * time.Second}
+	return tlsonly.Client(&http.Client{Timeout: 10 * time.Second})
 }
 
 // withClient makes x/oauth2 send through the configured client, timeout
