@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"reflect"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -112,7 +113,7 @@ func (a *App) ShuttingDown() bool { return a.shuttingDown.Load() }
 // in-flight requests have finished), for example to flush a queue or close a
 // connection. Hooks run in reverse order of registration. Each hook gets its
 // own 10 second limit, so a slow one cannot use up the time of the others,
-// and a failing hook is logged without stopping the rest.
+// and a hook that fails or panics is logged without stopping the rest.
 func (a *App) OnShutdown(fn func(context.Context) error) {
 	a.hooksMu.Lock()
 	defer a.hooksMu.Unlock()
@@ -138,12 +139,22 @@ func (a *App) runShutdownHooks() {
 		return
 	}
 	for i := len(hooks) - 1; i >= 0; i-- {
-		ctx, cancel := context.WithTimeout(context.Background(), shutdownHookTimeout)
-		err := hooks[i](ctx)
-		cancel()
-		if err != nil {
-			a.Logger().Error("aemeath: shutdown hook failed", "error", err)
+		a.runShutdownHook(hooks[i])
+	}
+}
+
+// runShutdownHook runs one hook. A panic is logged like an error, so that the
+// hooks after it, which close the database, still run.
+func (a *App) runShutdownHook(hook func(context.Context) error) {
+	defer func() {
+		if r := recover(); r != nil {
+			a.Logger().Error("aemeath: shutdown hook panicked", "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
 		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownHookTimeout)
+	defer cancel()
+	if err := hook(ctx); err != nil {
+		a.Logger().Error("aemeath: shutdown hook failed", "error", err)
 	}
 }
 
@@ -161,6 +172,11 @@ func New() *App { return &App{mux: http.NewServeMux(), stopping: make(chan struc
 // OnError replaces the default error responder. fn receives every error a
 // handler or middleware returns, plus 404 and 405 errors; use AsHTTPError to
 // get the status code. The default writes {"error": "..."} as JSON.
+//
+// It decides how an error looks, not what it is: the access log, metrics and
+// tracing take the status from the error, before fn sees it. Give an error of
+// your own its status where it is returned (NotFound, NewError, ...), or
+// in a middleware.
 func (a *App) OnError(fn func(*Ctx, error)) { a.errHandler = fn }
 
 // writeError sends err to the client through the configured error handler.
