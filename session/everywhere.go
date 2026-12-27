@@ -97,7 +97,8 @@ func loggedOut(ctx context.Context, store Store, data map[string]any) (bool, err
 // stole a session keeps it otherwise.
 //
 // It knows the user from Login, so a session whose user was stored with Set
-// gets ErrNoLogin. The other devices are logged out at their next request.
+// gets ErrNoLogin. The other devices are logged out at their next request,
+// and one whose request is running now gets ErrEnded here.
 func (s *Session) LogoutOthers(ctx context.Context) error {
 	s.mu.Lock()
 	note, _ := s.data[loginUser].(string)
@@ -105,11 +106,23 @@ func (s *Session) LogoutOthers(ctx context.Context) error {
 	if note == "" {
 		return ErrNoLogin
 	}
+	s.mu.Lock()
+	ok, err := s.alive(ctx)
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrEnded // logged out meanwhile: not the one who decides who stays
+	}
 	mark, err := newMark(ctx, s.cfg.Store, note)
 	if err != nil {
 		return err
 	}
-	if err := s.Renew(ctx); err != nil {
+	s.mu.Lock()
+	err = s.renew(ctx) // the check of Renew would refuse the old mark
+	s.mu.Unlock()
+	if err != nil {
 		return err
 	}
 	s.Set(loginMark, mark)

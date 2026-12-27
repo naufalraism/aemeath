@@ -397,6 +397,7 @@ session: type MemoryStore struct
 session: type Session struct
 session: type Store interface
 session: type Updater interface
+session: var ErrEnded error
 session: var ErrNoLogin
 session: var ErrStoreFull
 storage: field Local.DirMode os.FileMode

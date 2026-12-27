@@ -451,9 +451,44 @@ func (s *Session) Delete(key string) {
 // Call it at login to defeat session fixation. Entries the framework keeps
 // in the session (keys starting with "aemeath.", such as the CSRF token) are
 // dropped, so a token an attacker learned before login stops working.
+//
+// It returns ErrEnded when the session ended while this request ran.
 func (s *Session) Renew(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if ok, err := s.alive(ctx); err != nil {
+		return err
+	} else if !ok {
+		return ErrEnded
+	}
+	return s.renew(ctx)
+}
+
+// ErrEnded is returned by Renew and LogoutOthers when the session ended while
+// the request ran: the visitor logged out, or was logged out from another
+// device. It is a 401, so a handler can return it as it is.
+//
+// Without it a request that was still running when its session ended carried
+// the login on under a new id: somebody with a stolen session kept it that
+// way, and with LogoutOthers threw the owner out instead.
+var ErrEnded error = aemeath.Unauthorized("the session has ended; log in again")
+
+// alive reports whether the session this request loaded still is one. The
+// caller holds s.mu.
+func (s *Session) alive(ctx context.Context) (bool, error) {
+	if !s.loaded || s.renewed {
+		return true, nil // made by this request
+	}
+	data, ok, err := s.cfg.Store.Load(ctx, s.id)
+	if err != nil || !ok {
+		return false, err
+	}
+	ended, err := loggedOut(ctx, s.cfg.Store, data)
+	return !ended, err
+}
+
+// renew is Renew without the check. The caller holds s.mu.
+func (s *Session) renew(ctx context.Context) error {
 	if s.id != "" {
 		if err := s.cfg.Store.Delete(ctx, s.id); err != nil {
 			return err
@@ -489,18 +524,42 @@ func (s *Session) Login(ctx context.Context, key string, value any) error {
 	if err != nil {
 		return err
 	}
-	if err := s.Renew(ctx); err != nil {
+	if err := s.startLogin(ctx); err != nil {
 		return err
 	}
-	s.mu.Lock()
-	if s.destroy { // without this the login was thrown away with the old session
-		s.destroy, s.data, s.changes = false, map[string]any{}, nil
-	}
-	s.mu.Unlock()
 	s.Set(key, value)
 	s.Set(loginUser, note)
 	s.Set(loginMark, mark)
 	return nil
+}
+
+// startLogin gives the session the new id of a login, and drops what it held
+// when that is not the visitor's any more.
+func (s *Session) startLogin(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	alive, err := s.alive(ctx)
+	if err != nil {
+		return err
+	}
+	switch {
+	case s.destroy: // without this the login was thrown away with the old session
+		s.destroy, s.data, s.changes = false, map[string]any{}, nil
+	case !alive:
+		s.keepOwnChanges()
+	}
+	return s.renew(ctx)
+}
+
+// keepOwnChanges drops what the session held before this request. The caller
+// holds s.mu.
+func (s *Session) keepOwnChanges() {
+	s.data = map[string]any{}
+	for k, c := range s.changes {
+		if !c.deleted {
+			s.data[k] = c.value
+		}
+	}
 }
 
 // IsNew reports whether the request came without a stored session: the
