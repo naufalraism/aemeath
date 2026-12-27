@@ -78,7 +78,7 @@ func TestBinding_Limits(t *testing.T) {
 
 // Plain routes (app.Handle) read c.R.Body themselves; only typed routes get the
 // 1 MiB default. Nothing limits the body unless MaxBodySize is installed.
-func TestBinding_PlainRouteBodyUnlimited(t *testing.T) {
+func TestBinding_PlainRouteBodyIsLimited(t *testing.T) {
 	app := aemeath.New()
 	var n int
 	app.Handle("POST", "/raw", func(c *aemeath.Ctx) error {
@@ -89,8 +89,7 @@ func TestBinding_PlainRouteBodyUnlimited(t *testing.T) {
 	})
 	r := httptest.NewRequest("POST", "/raw", bytes.NewReader(make([]byte, 50<<20)))
 	app.ServeHTTP(httptest.NewRecorder(), r)
-	t.Logf("plain route read %d MiB without any limit", n>>20)
-	if n == 50<<20 {
-		t.Log("NOTE: plain routes have no default body limit; install aemeath.MaxBodySize")
+	if n != 32<<20 {
+		t.Errorf("a plain route read %d MiB of 50, want the default limit of 32", n>>20)
 	}
 }

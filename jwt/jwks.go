@@ -30,7 +30,7 @@ var ErrKeyNotFound = errors.New("jwt: no matching key in the JWKS")
 // Set"), so tokens signed by it can be verified. Keys are cached for a while, a
 // key id that is not known triggers a refresh (providers rotate keys), and
 // refreshes are rate limited so a stream of bogus tokens cannot make the server
-// hammer the provider. If a refresh fails, the cached keys keep working.
+// hammer the provider. If a refresh fails or takes long, the cached keys keep working.
 type JWKS struct {
 	url        string
 	client     *http.Client
@@ -45,6 +45,7 @@ type JWKS struct {
 	lastErr     error         // result of the last fetch, returned while no key was ever loaded
 	inflight    chan struct{} // non-nil while a fetch runs; closed when it ends
 	unreported  error         // a failed fetch Middleware has not logged yet
+	slow        bool          // the last fetch failed or takes long: known keys do not wait for it
 }
 
 type jwk struct {
@@ -116,52 +117,38 @@ func (j *JWKS) candidates(ctx context.Context, kid string) ([]jwk, error) {
 			return keys, nil
 		}
 	}
-	// Unknown key or stale cache: refresh, but not more often than minRefresh.
-	if wait := j.inflight; wait != nil {
-		// Another request is fetching: wait for its result instead of fetching too.
-		j.mu.Unlock()
-		select {
-		case <-wait:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-		j.mu.Lock()
-	} else if j.lastAttempt.IsZero() || j.now().Sub(j.lastAttempt) >= j.minRefresh {
-		j.lastAttempt = j.now()
-		done := make(chan struct{})
-		j.inflight = done
-		j.mu.Unlock()
-
-		// The fetch is shared with every request that arrives while it runs,
-		// so it must not end when the request that started it goes away: it
-		// runs detached from that request's cancellation, bounded by the
-		// HTTP client's timeout (10 seconds when the client has none).
-		limit := j.client.Timeout
-		if limit <= 0 {
-			limit = 10 * time.Second
-		}
-		go func() {
-			fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), limit)
-			defer cancel()
-			keys, err := j.download(fctx) // network: without the lock
-
-			j.mu.Lock()
-			if err == nil {
-				j.keys, j.fetched = keys, j.now()
+	// Unknown key or stale cache: refresh, but not more often than minRefresh,
+	// and with one fetch for all the requests that wait.
+	if j.inflight == nil && (j.lastAttempt.IsZero() || j.now().Sub(j.lastAttempt) >= j.minRefresh) {
+		j.refresh(ctx)
+	}
+	if done := j.inflight; done != nil {
+		var enough <-chan time.Time // nil: until the fetch ends
+		if j.lookup(kid) != nil {
+			// The key is there, only old. The provider gets a moment, so that
+			// a key it took back is not used again; one that does not answer
+			// must not stop the logins it has nothing to do with.
+			patience := stalePatience
+			if j.slow {
+				patience = 0
 			}
-			j.lastErr, j.unreported = err, err
-			j.inflight = nil
-			j.mu.Unlock()
-			close(done)
-		}()
-
-		// This request waits only as long as its own context allows.
+			timer := time.NewTimer(patience)
+			defer timer.Stop()
+			enough = timer.C
+		}
+		j.mu.Unlock()
+		late := false
 		select {
 		case <-done:
+		case <-enough:
+			late = true
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
 		j.mu.Lock()
+		if late && j.inflight == done {
+			j.slow = true
+		}
 	}
 	defer j.mu.Unlock()
 	if keys := j.lookup(kid); keys != nil {
@@ -171,6 +158,41 @@ func (j *JWKS) candidates(ctx context.Context, kid string) ([]jwk, error) {
 		return nil, j.lastErr
 	}
 	return nil, ErrKeyNotFound
+}
+
+// stalePatience is how long a request with a known key waits for the provider
+// to confirm it, once the cache is older than its ttl.
+const stalePatience = time.Second
+
+// refresh starts a fetch. The caller holds j.mu.
+//
+// The fetch is shared with every request that arrives while it runs, so it
+// must not end when the request that started it goes away: it runs detached
+// from that request's cancellation, bounded by the HTTP client's timeout (10
+// seconds when the client has none).
+func (j *JWKS) refresh(ctx context.Context) {
+	j.lastAttempt = j.now()
+	done := make(chan struct{})
+	j.inflight = done
+	limit := j.client.Timeout
+	if limit <= 0 {
+		limit = 10 * time.Second
+	}
+	go func() {
+		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), limit)
+		defer cancel()
+		keys, err := j.download(fctx) // network: without the lock
+
+		j.mu.Lock()
+		if err == nil {
+			j.keys, j.fetched = keys, j.now()
+		}
+		j.lastErr, j.unreported = err, err
+		j.slow = err != nil
+		j.inflight = nil
+		j.mu.Unlock()
+		close(done)
+	}()
 }
 
 // takeFailure returns the error of a failed fetch once. Fetches happen at most

@@ -389,7 +389,11 @@ func bind(c *Ctx, in any, info *inputInfo) (err error) {
 	var body []byte // the JSON body as sent, to tell "" from a missing key
 	if bodyMethod(c.R.Method) && c.R.Body != nil {
 		limit := c.app.bodyBytes()
-		read, err := io.ReadAll(io.LimitReader(c.R.Body, limit+1))
+		most := limit
+		if most < math.MaxInt64 {
+			most++ // to see that there is more than the limit
+		}
+		read, err := io.ReadAll(io.LimitReader(c.R.Body, most))
 		if err != nil {
 			var mbe *http.MaxBytesError
 			if errors.As(err, &mbe) {
@@ -441,12 +445,12 @@ func bind(c *Ctx, in any, info *inputInfo) (err error) {
 	if len(body) > 0 && info.needsSent() {
 		ask = &needSent
 	}
-	info.plan.validate(v, "", nil, zeros, &errs, c.app.validationErrors(), ask)
+	info.plan.validate(v, nil, nil, zeros, &errs, c.app.validationErrors(), ask)
 	if needSent {
 		// A rule depends on whether a key was sent: decode the body once more
 		// and validate again, now knowing the keys.
 		errs = nil
-		info.plan.validate(v, "", decodeSent(body), zeros, &errs, c.app.validationErrors(), nil)
+		info.plan.validate(v, nil, decodeSent(body), zeros, &errs, c.app.validationErrors(), nil)
 	}
 	if errs = capErrors(errs, c.app.validationErrors()); len(errs) > 0 {
 		return ValidationError(errs...)

@@ -726,20 +726,16 @@ func (r rule) checkNumber(x float64) string {
 // rule is skipped only because the keys are unknown; most bodies never reach
 // that point, and the caller decodes and validates again only when it happens.
 // In the second run needSent is nil, so there is no third run.
-func (p *typePlan) validate(v reflect.Value, prefix string, sent any, zeros [][]int, errs *[]FieldError, limit int, needSent *bool) {
+func (p *typePlan) validate(v reflect.Value, at *fieldPath, sent any, zeros [][]int, errs *[]FieldError, limit int, needSent *bool) {
 	keys, _ := sent.(map[string]any)
 	for _, fp := range p.fields {
 		if errorsFull(*errs, limit) {
 			return // the validation error limit is reached: the rest is not looked at
 		}
-		path := fp.name
-		if prefix != "" {
-			path = prefix + "." + fp.name
-		}
 		fv, ok := fieldByPath(v, fp.path, false)
 		if !ok { // a nil embedded pointer on the way: the field was not sent
 			if fp.required || (fp.jsonKey != "" && needsValue(fp.field.Type, fp.nested, map[*typePlan]bool{})) {
-				*errs = append(*errs, FieldError{Field: path, Rule: "required", Message: "is required"})
+				*errs = append(*errs, FieldError{Field: at.name(fp.name), Rule: "required", Message: "is required"})
 			}
 			continue
 		}
@@ -752,14 +748,14 @@ func (p *typePlan) validate(v reflect.Value, prefix string, sent any, zeros [][]
 		}
 		empty := isAbsent(fv)
 		if fp.required && empty {
-			*errs = append(*errs, FieldError{Field: path, Rule: "required", Message: "is required"})
+			*errs = append(*errs, FieldError{Field: at.name(fp.name), Rule: "required", Message: "is required"})
 			continue
 		}
 		if !empty || sentValue != nil || sentAsZero(zeros, fp.path) {
 			if target := deref(fv); target.IsValid() {
 				for _, r := range fp.rules {
 					if msg := r.check(target); msg != "" {
-						*errs = append(*errs, FieldError{Field: path, Rule: r.name, Param: r.arg, Message: msg})
+						*errs = append(*errs, FieldError{Field: at.name(fp.name), Rule: r.name, Param: r.arg, Message: msg})
 					}
 				}
 			}
@@ -770,7 +766,7 @@ func (p *typePlan) validate(v reflect.Value, prefix string, sent any, zeros [][]
 			return
 		}
 		if fp.nested != nil {
-			fp.nested.validateNested(fv, path, sentValue, errs, limit, needSent)
+			fp.nested.validateNested(fv, &fieldPath{up: at, field: fp.name}, sentValue, errs, limit, needSent)
 			if needSent != nil && *needSent {
 				return
 			}
@@ -788,16 +784,113 @@ func sentAsZero(zeros [][]int, path []int) bool {
 	return false
 }
 
+// fieldPath is where validation is in the input: a field, an item or a map key
+// of the place up. Its name is put together only for an error. Written out on
+// the way down, the names of a deep tree took gigabytes: each level holds
+// those of all the levels above it.
+type fieldPath struct {
+	up    *fieldPath
+	field string // the field, or the key of a map
+	index int
+	kind  pathKind
+}
+
+type pathKind uint8
+
+const (
+	pathField pathKind = iota
+	pathIndex
+	pathKey
+)
+
+// maxFieldName is the most bytes a name in an error has. Its keys come from the
+// client, and a long one was sent back once for every error.
+const maxFieldName = 1024
+
+// name is the name of the field last at p (nil: the input itself), as errors
+// have it: address.lines[2].text or prices[eur].amount. The middle of a very
+// long one is left out.
+func (p *fieldPath) name(last string) string {
+	if p == nil {
+		return last
+	}
+	// From the end, and no more than is kept of it, then from the start.
+	parts := []string{"." + last}
+	for ; p != nil; p = p.up {
+		switch p.kind {
+		case pathIndex:
+			parts = append(parts, "["+strconv.Itoa(p.index)+"]")
+		case pathKey:
+			parts = append(parts, "]", p.field, "[")
+		default:
+			parts = append(parts, p.field)
+			if p.up != nil {
+				parts = append(parts, ".")
+			}
+		}
+	}
+	size := 0
+	for _, s := range parts {
+		size += len(s)
+	}
+	const half = (maxFieldName - len("...")) / 2
+	var b strings.Builder
+	b.Grow(min(size, maxFieldName))
+	if size <= maxFieldName {
+		for _, s := range slices.Backward(parts) {
+			b.WriteString(s)
+		}
+		return b.String()
+	}
+	for _, s := range slices.Backward(parts) {
+		if room := half - b.Len(); len(s) > room {
+			b.WriteString(cutText(s, room))
+			break
+		}
+		b.WriteString(s)
+	}
+	var end []string
+	for room := half; room > 0 && len(parts) > 0; parts = parts[1:] {
+		s := parts[0]
+		if len(s) > room {
+			from := len(s) - room
+			for from < len(s) && !utf8.RuneStart(s[from]) {
+				from++
+			}
+			s = s[from:]
+			room = 0
+		}
+		end = append(end, s)
+		room -= len(s)
+	}
+	b.WriteString("...")
+	for _, s := range slices.Backward(end) {
+		b.WriteString(s)
+	}
+	return b.String()
+}
+
+// cutText is s up to n bytes, whole characters only.
+func cutText(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
+
 // validateNested descends into structs reached through pointers, slices and
 // maps, keeping the matching part of the JSON body alongside.
-func (p *typePlan) validateNested(v reflect.Value, path string, sent any, errs *[]FieldError, limit int, needSent *bool) {
+func (p *typePlan) validateNested(v reflect.Value, at *fieldPath, sent any, errs *[]FieldError, limit int, needSent *bool) {
 	v = deref(v)
 	if !v.IsValid() {
 		return
 	}
 	switch v.Kind() {
 	case reflect.Struct:
-		p.validate(v, path, sent, nil, errs, limit, needSent)
+		p.validate(v, at, sent, nil, errs, limit, needSent)
 	case reflect.Slice, reflect.Array:
 		items, _ := sent.([]any)
 		for i := 0; i < v.Len(); i++ {
@@ -805,7 +898,7 @@ func (p *typePlan) validateNested(v reflect.Value, path string, sent any, errs *
 			if i < len(items) {
 				item = items[i]
 			}
-			p.validateNested(v.Index(i), path+"["+strconv.Itoa(i)+"]", item, errs, limit, needSent)
+			p.validateNested(v.Index(i), &fieldPath{up: at, index: i, kind: pathIndex}, item, errs, limit, needSent)
 			if (needSent != nil && *needSent) || errorsFull(*errs, limit) {
 				return
 			}
@@ -825,7 +918,7 @@ func (p *typePlan) validateNested(v reflect.Value, path string, sent any, errs *
 		}
 		sort.Slice(list, func(i, j int) bool { return list[i].name < list[j].name })
 		for _, e := range list {
-			p.validateNested(v.MapIndex(e.key), path+"["+e.name+"]", entries[e.name], errs, limit, needSent)
+			p.validateNested(v.MapIndex(e.key), &fieldPath{up: at, field: e.name, kind: pathKey}, entries[e.name], errs, limit, needSent)
 			if (needSent != nil && *needSent) || errorsFull(*errs, limit) {
 				return
 			}

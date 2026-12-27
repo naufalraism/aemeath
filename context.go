@@ -272,7 +272,9 @@ func (c *Ctx) SSE() (*SSE, error) {
 	h := c.W.Header()
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-cache")
-	h.Set("Connection", "keep-alive")
+	if h.Get("Connection") == "" { // "close" stays: see App.ServeHTTP
+		h.Set("Connection", "keep-alive")
+	}
 	h.Set("X-Accel-Buffering", "no") // keeps nginx from buffering the stream
 	c.W.WriteHeader(http.StatusOK)
 	if err := rc.Flush(); err != nil {

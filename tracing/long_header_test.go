@@ -38,6 +38,9 @@ func TestSpansDoNotHoldLongTexts(t *testing.T) {
 			app.Handle("GET", "/", func(c *aemeath.Ctx) error {
 				if s := c.R.Header.Get("X-Tenant"); s != "" {
 					tracing.FromContext(c.Context()).SetAttr("tenant", s[:32])
+					_, span := tr.Start(c.Context(), s[:32])
+					span.SetAttr(s[:32], "x")
+					span.End()
 				}
 				return nil
 			})

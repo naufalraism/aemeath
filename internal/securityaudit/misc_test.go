@@ -61,8 +61,9 @@ func TestTracing_ClientForcesSampling(t *testing.T) {
 		r.Header.Set("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
 		app.ServeHTTP(httptest.NewRecorder(), r)
 	}
-	t.Logf("SampleRatio ~0, 100 requests with traceparent ...-01 from the client: %d sampled", sampled)
-	if sampled == 100 {
-		t.Log("NOTE: external clients decide sampling (W3C default); costs and queue drops are in their hands")
+	// The caller decides, as W3C has it; IgnoreIncomingSampling is for a
+	// service that faces the internet.
+	if sampled != 100 {
+		t.Errorf("%d of 100 requests that say -01 were sampled", sampled)
 	}
 }
