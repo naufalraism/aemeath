@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -272,14 +273,14 @@ func (r *Runner) execute(t *task) {
 	}
 	if t.attempt >= r.retries+1 {
 		r.failed.Add(1)
-		r.logger.Error("job failed", "job", name, "attempts", t.attempt, "error", err)
+		r.logger.Error("job failed", failure(name, err, "attempts", t.attempt)...)
 		t.finish()
 		return
 	}
 	drop := func() {
 		r.waiting.Add(-1)
 		r.failed.Add(1)
-		r.logger.Error("job dropped at shutdown while waiting to retry", "job", name, "attempts", t.attempt, "error", err)
+		r.logger.Error("job dropped at shutdown while waiting to retry", failure(name, err, "attempts", t.attempt)...)
 		t.finish()
 	}
 	delay := r.backoff(t.attempt)
@@ -295,7 +296,7 @@ func (r *Runner) execute(t *task) {
 	}
 	r.retryWG.Add(1)
 	r.mu.RUnlock()
-	r.logger.Warn("job failed, will retry", "job", name, "attempt", t.attempt, "retry_in", delay, "error", err)
+	r.logger.Warn("job failed, will retry", failure(name, err, "attempt", t.attempt, "retry_in", delay)...)
 
 	go func() {
 		defer r.retryWG.Done()
@@ -327,12 +328,31 @@ func (r *Runner) timeoutFor(j Job) time.Duration {
 	return r.jobTimeout
 }
 
+// panicError is the error of an attempt that panicked. Its stack, which says
+// where, goes into the log.
+type panicError struct {
+	value any
+	stack []byte
+}
+
+func (e *panicError) Error() string { return fmt.Sprintf("panic: %v", e.value) }
+
+// failure returns the log attributes of a failed attempt.
+func failure(name string, err error, more ...any) []any {
+	attrs := append([]any{"job", name}, more...)
+	attrs = append(attrs, "error", err)
+	if p := (*panicError)(nil); errors.As(err, &p) {
+		attrs = append(attrs, "stack", string(p.stack))
+	}
+	return attrs
+}
+
 // runSafely turns a panic into an error so one bad job cannot kill a worker,
 // and applies the attempt's time limit.
 func (r *Runner) runSafely(j Job) (err error) {
 	defer func() {
 		if p := recover(); p != nil {
-			err = fmt.Errorf("panic: %v", p)
+			err = &panicError{p, debug.Stack()}
 		}
 	}()
 	ctx := r.baseCtx

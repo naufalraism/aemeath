@@ -60,7 +60,7 @@ So you know what ends up in your log files and in the log service you ship them 
 | `Logger()` / `SlogLogger(l)` (access log) | every request | `method`, `path` (without the query string), `status`, `duration_ms`, `remote` (the client address; behind a proxy, what `RealIP` restored), `request_id`, and `user` when you name the caller (below). Level `ERROR` for 5xx, `WARN` for 4xx, `INFO` otherwise |
 | the error responder | a handler returns an error that is not an `*aemeath.HTTPError` (a `500`) | `method`, `path`, `request_id` and the error's text |
 | `Recover()` | a handler panics | the panic value and the stack trace |
-| `aemeath/jobs` | a job fails, is retried or dropped | the job's Go type, the attempt and the error's text |
+| `aemeath/jobs` | a job fails, is retried or dropped | the job's Go type, the attempt and the error's text, and the stack trace of a panic |
 | `aemeath/session`, readiness checks, shutdown hooks | the store or a check fails | the error's text (and the check's name) |
 | the server | start, stop signal, shutdown | the address and the signal |
 | `aemeath/db` (GORM, to stderr) | a statement fails or takes over 200 ms | the SQL **with placeholders** (`$1`, `?`), never its values |
