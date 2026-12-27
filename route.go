@@ -441,12 +441,12 @@ func bind(c *Ctx, in any, info *inputInfo) (err error) {
 	if len(body) > 0 && info.needsSent() {
 		ask = &needSent
 	}
-	info.plan.validate(v, "", nil, zeros, &errs, c.app.validationErrors(), ask)
+	info.plan.validate(v, nil, nil, zeros, &errs, c.app.validationErrors(), ask)
 	if needSent {
 		// A rule depends on whether a key was sent: decode the body once more
 		// and validate again, now knowing the keys.
 		errs = nil
-		info.plan.validate(v, "", decodeSent(body), zeros, &errs, c.app.validationErrors(), nil)
+		info.plan.validate(v, nil, decodeSent(body), zeros, &errs, c.app.validationErrors(), nil)
 	}
 	if errs = capErrors(errs, c.app.validationErrors()); len(errs) > 0 {
 		return ValidationError(errs...)
