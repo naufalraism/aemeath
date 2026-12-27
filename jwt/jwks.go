@@ -39,7 +39,7 @@ type JWKS struct {
 	now        func() time.Time
 
 	mu          sync.Mutex
-	keys        map[string]jwk
+	keys        map[string][]jwk // by kid; "" holds the keys without one
 	fetched     time.Time
 	lastAttempt time.Time
 	lastErr     error         // result of the last fetch, returned while no key was ever loaded
@@ -87,7 +87,8 @@ func NewJWKS(rawURL string, opts ...JWKSOption) (*JWKS, error) {
 
 // Key returns the public key with the given id, and the algorithm the key is
 // restricted to ("" when the provider does not say). An empty kid is accepted
-// only when the provider publishes exactly one key.
+// only when the provider publishes one key, or one without an id. Of several keys with the
+// same id it returns the first; Middleware and Verifier try them all.
 //
 // At most one fetch runs at a time and the lock is not held during it, so a
 // slow provider never makes other requests wait in line. Fetches happen at
@@ -95,11 +96,24 @@ func NewJWKS(rawURL string, opts ...JWKSOption) (*JWKS, error) {
 // provider that is down then costs one request per minRefresh, not one per
 // incoming token).
 func (j *JWKS) Key(ctx context.Context, kid string) (crypto.PublicKey, string, error) {
+	keys, err := j.candidates(ctx, kid)
+	if err != nil {
+		return nil, "", err
+	}
+	if kid == "" && len(keys) > 1 {
+		return nil, "", ErrKeyNotFound
+	}
+	return keys[0].key, keys[0].alg, nil
+}
+
+// candidates returns the keys a token with this kid may be signed with, at
+// least one.
+func (j *JWKS) candidates(ctx context.Context, kid string) ([]jwk, error) {
 	j.mu.Lock()
 	if j.fresh() {
-		if k, ok := j.lookup(kid); ok {
+		if keys := j.lookup(kid); keys != nil {
 			j.mu.Unlock()
-			return k.key, k.alg, nil
+			return keys, nil
 		}
 	}
 	// Unknown key or stale cache: refresh, but not more often than minRefresh.
@@ -109,7 +123,7 @@ func (j *JWKS) Key(ctx context.Context, kid string) (crypto.PublicKey, string, e
 		select {
 		case <-wait:
 		case <-ctx.Done():
-			return nil, "", ctx.Err()
+			return nil, ctx.Err()
 		}
 		j.mu.Lock()
 	} else if j.lastAttempt.IsZero() || j.now().Sub(j.lastAttempt) >= j.minRefresh {
@@ -145,18 +159,18 @@ func (j *JWKS) Key(ctx context.Context, kid string) (crypto.PublicKey, string, e
 		select {
 		case <-done:
 		case <-ctx.Done():
-			return nil, "", ctx.Err()
+			return nil, ctx.Err()
 		}
 		j.mu.Lock()
 	}
 	defer j.mu.Unlock()
-	if k, ok := j.lookup(kid); ok {
-		return k.key, k.alg, nil
+	if keys := j.lookup(kid); keys != nil {
+		return keys, nil
 	}
 	if j.keys == nil && j.lastErr != nil {
-		return nil, "", j.lastErr
+		return nil, j.lastErr
 	}
-	return nil, "", ErrKeyNotFound
+	return nil, ErrKeyNotFound
 }
 
 // takeFailure returns the error of a failed fetch once. Fetches happen at most
@@ -172,17 +186,17 @@ func (j *JWKS) takeFailure() error {
 
 func (j *JWKS) fresh() bool { return j.keys != nil && j.now().Sub(j.fetched) < j.ttl }
 
-func (j *JWKS) lookup(kid string) (jwk, bool) {
-	if kid == "" {
-		if len(j.keys) == 1 {
-			for _, k := range j.keys {
-				return k, true
+// lookup returns the keys for kid, or nil. A token without a kid may be signed
+// with the only key there is, or with one published without a kid.
+func (j *JWKS) lookup(kid string) []jwk {
+	if kid == "" && len(j.keys) == 1 {
+		for _, keys := range j.keys {
+			if len(keys) == 1 {
+				return keys
 			}
 		}
-		return jwk{}, false
 	}
-	k, ok := j.keys[kid]
-	return k, ok
+	return j.keys[kid]
 }
 
 type jwkJSON struct {
@@ -198,7 +212,7 @@ type jwkJSON struct {
 }
 
 // download fetches and parses the key set. It does not touch j.
-func (j *JWKS) download(ctx context.Context) (map[string]jwk, error) {
+func (j *JWKS) download(ctx context.Context) (map[string][]jwk, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, j.url, nil)
 	if err != nil {
 		return nil, err
@@ -221,7 +235,7 @@ func (j *JWKS) download(ctx context.Context) (map[string]jwk, error) {
 	if err := json.Unmarshal(body, &set); err != nil {
 		return nil, fmt.Errorf("jwt: the JWKS is not valid JSON: %w", err)
 	}
-	keys := make(map[string]jwk, len(set.Keys))
+	keys := make(map[string][]jwk, len(set.Keys))
 	for _, raw := range set.Keys {
 		if raw.Use != "" && raw.Use != "sig" {
 			continue // an encryption key
@@ -230,7 +244,7 @@ func (j *JWKS) download(ctx context.Context) (map[string]jwk, error) {
 		if err != nil {
 			continue // unsupported or unsafe keys are skipped, never trusted
 		}
-		keys[raw.Kid] = jwk{key: key, alg: raw.Alg}
+		keys[raw.Kid] = append(keys[raw.Kid], jwk{key: key, alg: raw.Alg})
 	}
 	if len(keys) == 0 {
 		return nil, errors.New("jwt: the JWKS has no usable signing key")

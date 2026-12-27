@@ -141,14 +141,20 @@ func newParser(cfg Config) (*gojwt.Parser, func(context.Context) gojwt.Keyfunc, 
 		keyFunc = func(ctx context.Context) gojwt.Keyfunc {
 			return func(t *gojwt.Token) (any, error) {
 				kid, _ := t.Header["kid"].(string)
-				key, alg, err := set.Key(ctx, kid)
+				keys, err := set.candidates(ctx, kid)
 				if err != nil {
 					return nil, err
 				}
-				if alg != "" && alg != t.Method.Alg() {
-					return nil, fmt.Errorf("jwt: the key is restricted to %s but the token uses %s", alg, t.Method.Alg())
+				var fit gojwt.VerificationKeySet
+				for _, k := range keys {
+					if k.alg == "" || k.alg == t.Method.Alg() {
+						fit.Keys = append(fit.Keys, k.key)
+					}
 				}
-				return key, nil
+				if len(fit.Keys) == 0 {
+					return nil, fmt.Errorf("jwt: the key is restricted to %s but the token uses %s", keys[0].alg, t.Method.Alg())
+				}
+				return fit, nil
 			}
 		}
 	}
