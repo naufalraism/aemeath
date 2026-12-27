@@ -2,6 +2,55 @@
 
 All notable changes to this project are documented here.
 
+## [0.33.0] - 2026-12-27
+
+The fifth audit, second half: the database, background jobs, email, metrics and tracing.
+
+### Security
+
+- **`mailer` refuses an address that needs quotes.** The quotes were taken off, and SMTP read another recipient out of the rest: `"ann@evil.example> "@company.example` went to `ann@evil.example`. `validate:"email"` always refused such an address.
+- **A long path or query no longer fills the memory through `tracing`.** Spans wait for the collector and kept the whole request line: 3,000 requests held 160 MiB while it was slow. A path is cut after 1024 bytes.
+- **`tracing` does not send its headers to another host.** A redirect took the API key of a hosted backend along. Redirects are not followed now.
+
+### Fixed
+
+- **`jobs`: a job that waits for its next attempt takes room in the queue.** While everything failed, a queue of 10 took more than 10,000 jobs.
+- **`jobs`: `runtime.Goexit` in a job no longer costs a worker** for good.
+- **`metrics`: a label value that is not UTF-8** made Prometheus refuse the whole page.
+- **`mailer`: `Send` returns when the server has taken the message.** A server that did not answer the goodbye held the caller for 30 seconds.
+- **`sqlite.Open("")` is an error.** With an environment variable that was not set, it made a file called `?_txlock=immediate`.
+
+### Changed
+
+- **Failed and slow SQL statements go to the app's logger**, with the line of your code. They were written to stderr as text of two lines, which broke JSON logs.
+- **`jobs` logs the stack of a job that panics.**
+
+### Upgrading
+
+- **Code made by `aemeath generate api --db` before CLI v0.16.0 can bring a deleted item back**, when somebody changes it at the same moment. In the `PUT` handler of each file in `handlers/`, replace the first read and the `Save` by an update and then the read:
+
+  ```go
+  var item models.Task
+  if err := db.From(c).Model(&item).Where("id = ?", in.ID).Update("name", in.Name).Error; err != nil {
+  	return item, err
+  }
+  if err := db.From(c).First(&item, in.ID).Error; err != nil {
+  	return item, notFoundOrTask(err)
+  }
+  return item, nil
+  ```
+
+  With more fields: `Select("Name", "Done").Updates(models.Task{Name: in.Name, Done: in.Done})` instead of `Update`.
+- **`jobs.Enqueue` answers `ErrQueueFull` sooner** while jobs keep failing. Raise `WithQueueSize` if that is too soon.
+- **If the app stops at startup with "the file name is empty"**, name the SQLite file. Data written without a name is in a file called `?_txlock=immediate`: rename that file.
+
+### Docs
+
+- SQLite does not check foreign keys unless you ask, how to ask, and why it is off: with the check on, dropping a column of a table can delete the rows that point to it ([Databases](docs/guide/database.md)).
+- A text from a request as GORM's condition (`First(&user, c.Param("id"))`) is SQL, and `Save` can bring a deleted row back.
+- Redis for sessions needs `maxmemory-policy noeviction`.
+- The CLI pages describe CLI v0.16.0, which starts new projects on v0.33.0.
+
 ## [0.32.0] - 2026-12-27
 
 The fifth audit attacked sessions, tokens, logins and the core of the server. **Upgrade if your app takes uploads or uses sessions.**

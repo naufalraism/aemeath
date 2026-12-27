@@ -318,13 +318,14 @@ func ProductHandler(app *aemeath.App) {
 
 	// PUT /products/{id}
 	aemeath.PUT(group, "/{id}", func(c *aemeath.Ctx, in UpdateProductIn) (models.Product, error) {
+		// Not Save: it would insert the item again when somebody has just
+		// deleted it. This changes nothing then, and First answers 404.
 		var item models.Product
+		if err := db.From(c).Model(&item).Where("id = ?", in.ID).Update("name", in.Name).Error; err != nil {
+			return item, err
+		}
 		if err := db.From(c).First(&item, in.ID).Error; err != nil {
 			return item, notFoundOrProduct(err)
-		}
-		item.Name = in.Name
-		if err := db.From(c).Save(&item).Error; err != nil {
-			return item, err
 		}
 		return item, nil
 	}, aemeath.Summary("Update a Product"), aemeath.Tags("Product"))
