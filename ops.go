@@ -152,6 +152,9 @@ type namedCheck struct {
 	fn   HealthCheck
 }
 
+// errCheckLeft is the result of a check that never returned.
+var errCheckLeft = errors.New("the check ended its goroutine without a result")
+
 // run runs the check, with a limit of 5 seconds. A panic counts as a failure.
 func (ch namedCheck) run(ctx context.Context) (err error) {
 	defer func() {
@@ -214,6 +217,7 @@ func (a *App) EnableHealth() {
 		errs := make([]error, len(checks))
 		var wg sync.WaitGroup
 		for i, ch := range checks {
+			errs[i] = errCheckLeft // until it returns: runtime.Goexit ends it without
 			wg.Go(func() { errs[i] = ch.run(c.Context()) })
 		}
 		wg.Wait()
@@ -357,16 +361,21 @@ func (w *gzipWriter) out(b []byte) (int, error) {
 }
 
 // Flush implements http.Flusher; a streaming response is never held back.
-func (w *gzipWriter) Flush() {
+func (w *gzipWriter) Flush() { _ = w.FlushError() }
+
+// FlushError is Flush that says when it failed (see statusWriter.FlushError).
+func (w *gzipWriter) FlushError() error {
 	if !w.decided {
-		_ = w.decide(true)
+		if err := w.decide(true); err != nil {
+			return err
+		}
 	}
 	if w.compress {
-		_ = w.gz.Flush()
+		if err := w.gz.Flush(); err != nil {
+			return err
+		}
 	}
-	if f, ok := w.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
+	return http.NewResponseController(w.ResponseWriter).Flush()
 }
 
 // Unwrap lets http.ResponseController reach the underlying writer (deadlines).

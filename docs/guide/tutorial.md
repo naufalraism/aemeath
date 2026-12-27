@@ -7,7 +7,8 @@ You need Go 1.27 or newer.
 ## 1. Start the project
 
 ```bash
-mkdir notes && cd notes
+mkdir notes
+cd notes
 go mod init notes
 go get github.com/naufalraism/aemeath@latest
 ```

@@ -47,7 +47,13 @@ func RealIP(trusted ...string) Middleware {
 			if aerr != nil {
 				panic(fmt.Sprintf("aemeath: RealIP: %q is neither an IP address nor a CIDR range", t))
 			}
+			a = a.Unmap()
 			p = netip.PrefixFrom(a, a.BitLen())
+		}
+		if p.Addr().Is4In6() && p.Bits() >= 96 {
+			// ::ffff:10.0.0.0/104 is 10.0.0.0/8, and addresses are compared
+			// in that form: left as it is, it would match none.
+			p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
 		}
 		nets = append(nets, p.Masked())
 	}

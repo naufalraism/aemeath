@@ -276,16 +276,16 @@ func (w *commitWriter) Write(b []byte) (int, error) {
 
 func (w *commitWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-func (w *commitWriter) Flush() {
+func (w *commitWriter) Flush() { _ = w.FlushError() }
+
+func (w *commitWriter) FlushError() error {
 	if !w.started {
 		w.WriteHeader(http.StatusOK)
 	}
 	if w.failed {
-		return
+		return nil
 	}
-	if f, ok := w.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
+	return http.NewResponseController(w.ResponseWriter).Flush()
 }
 
 func (s *Session) cookie(value string, maxAge int) *http.Cookie {

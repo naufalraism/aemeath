@@ -25,6 +25,9 @@ func TestRulesNoValueCanSatisfyAreRefused(t *testing.T) {
 		{reflect.TypeFor[float64](), "gt=1.5,lte=1.5"},
 		{reflect.TypeFor[int](), "oneof=1 2 3,min=10"},
 		{reflect.TypeFor[string](), "oneof=a bb,min=3"},
+		{reflect.TypeFor[int](), "gt=5,min=5,max=5"}, // min must not soften gt, whatever the order
+		{reflect.TypeFor[int](), "lt=5,max=5,min=5"},
+		{reflect.TypeFor[int](), "gte=5,gt=5,lte=5"},
 	} {
 		typ := reflect.StructOf([]reflect.StructField{{Name: "F", Type: tc.typ, Tag: reflect.StructTag(`json:"f" validate:"` + tc.tag + `"`)}})
 		msg := panicMessage(func() { parseRules(typ, typ.Field(0)) })

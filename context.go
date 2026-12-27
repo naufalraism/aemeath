@@ -67,9 +67,11 @@ func (t *responseTracker) ReadFrom(r io.Reader) (int64, error) {
 	return io.Copy(t.ResponseWriter, r)
 }
 
-func (t *responseTracker) Flush() {
+func (t *responseTracker) Flush() { _ = t.FlushError() }
+
+func (t *responseTracker) FlushError() error {
 	t.started = true
-	_ = http.NewResponseController(t.ResponseWriter).Flush()
+	return http.NewResponseController(t.ResponseWriter).Flush()
 }
 
 func (t *responseTracker) Hijack() (net.Conn, *bufio.ReadWriter, error) {

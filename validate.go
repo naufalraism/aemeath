@@ -451,7 +451,7 @@ func unsatisfiable(rules []rule, class kindClass) string {
 	for i, r := range rules {
 		switch r.name {
 		case "min", "gte":
-			if r.num > lo || (r.num == lo && loOpen) {
+			if r.num > lo { // equal: gt, if it was that, is the stricter one
 				lo, loOpen = r.num, false
 			}
 		case "gt":
@@ -459,7 +459,7 @@ func unsatisfiable(rules []rule, class kindClass) string {
 				lo, loOpen = r.num, true
 			}
 		case "max", "lte":
-			if r.num < hi || (r.num == hi && hiOpen) {
+			if r.num < hi {
 				hi, hiOpen = r.num, false
 			}
 		case "lt":

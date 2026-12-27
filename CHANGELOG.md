@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here.
 
+## [0.36.0] - 2026-12-27
+
+The core and the CLI were broken on purpose in 4,200 places, one at a time, to see which breaks no test notices. **Upgrade if you have a middleware that wraps the response writer and use `Ctx.SSE`.**
+
+### Fixed
+
+- **Events of a stream arrive when a middleware of your own wraps the response.** With `Logger`, `Gzip`, a session, `metrics` or `tracing` inside a wrapper that has `Unwrap` but no `Flush`, the events of `Ctx.SSE` stayed in the server's buffer, and `Send` returned no error. A wrapper that has neither cannot stream: `SSE` returns an error for it now, with and without these middlewares.
+- **`SSE.Send` and `Comment` return an error for the event that did not go out.** When a client stopped reading, `Send` returned nil for that event, and the error came with the next one.
+- **`RealIP` trusts a proxy written as `::ffff:10.0.0.1` or `::ffff:10.0.0.0/104`.** It was accepted at startup and matched nothing, so every visitor had the address of the proxy.
+- **`RateLimiter(math.MaxInt, ...)` does not limit IPv6 clients.** Their second request got a `429`.
+- **`/readyz`: a check that ends its goroutine (`runtime.Goexit`) is "failed".** v0.35.0 said "ok".
+- **`gt=5,min=5,max=5` is refused at startup**, like other rules that no value can pass together.
+
+### Tests
+
+- Behavior that no test guarded has one now, among it that `CORS` sends `Access-Control-Allow-Credentials` only when it is configured, and that uploaded files are never served as a page.
+
+### Docs
+
+- The CLI pages describe CLI v0.19.0, which starts new projects on v0.36.0.
+
 ## [0.35.0] - 2026-12-27
 
 The whole code was read again, line by line, before 1.0. **Upgrade if the input of a route can contain itself**, such as a comment with replies or a menu with submenus.
