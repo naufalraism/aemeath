@@ -5,6 +5,7 @@
 package sqlite
 
 import (
+	"errors"
 	"strings"
 
 	gsqlite "github.com/glebarez/sqlite"
@@ -13,7 +14,8 @@ import (
 	"github.com/naufalraism/aemeath/db"
 )
 
-// Open opens the SQLite database file filename, creating it if needed. Pass
+// Open opens the SQLite database file filename, creating it if needed; an empty
+// name is an error. Pass
 // db.WithModels to auto-migrate your models. While the program only writes
 // its TypeScript files (see aemeath.GeneratingTypeScript), the file is not
 // opened, created or migrated.
@@ -31,6 +33,11 @@ import (
 func Open(filename string, opts ...db.Option) (*db.Plugin, error) {
 	if aemeath.GeneratingTypeScript() {
 		filename = ":memory:"
+	}
+	if name, _, _ := strings.Cut(filename, "?"); name == "" {
+		// An environment variable that is not set, usually. SQLite would open a
+		// file called "?_txlock=immediate", or a temporary one.
+		return nil, errors.New(`aemeath/db/sqlite: the file name is empty; pass one, such as "app.db", or ":memory:"`)
 	}
 	if inMemory(filename) {
 		opts = append([]db.Option{db.WithPool(1, 1, 0)}, opts...)
