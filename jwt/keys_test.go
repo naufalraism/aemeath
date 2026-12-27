@@ -280,7 +280,13 @@ func TestJWKSIgnoresUnsafeAndUnsuitableKeys(t *testing.T) {
 		rsaJWK("good", &rsaKey2.PublicKey, nil),
 	)
 	app := build(jwt.Config{JWKSURL: p.srv.URL})
-	if got := status(app, issue(t, "RS256", weakRSA, "weak")); got != 401 {
+	weak := gojwt.NewWithClaims(gojwt.SigningMethodRS256, gojwt.MapClaims{"exp": time.Now().Add(time.Hour).Unix()}) // Issue refuses the key
+	weak.Header["kid"] = "weak"
+	weakToken, err := weak.SignedString(weakRSA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := status(app, weakToken); got != 401 {
 		t.Errorf("a token from a 1024-bit key: %d, want 401", got)
 	}
 	if got := status(app, issue(t, "RS256", rsaKey, "enc")); got != 401 {

@@ -49,9 +49,9 @@ What a handler can do with `s := session.From(c)`:
 | `s.IsNew()` | whether the visitor came without a stored session |
 | `s.ID()` | the session id (do not log or show it) |
 
-`MemoryStore` sweeps expired sessions by itself and keeps at most 100,000 live sessions (`WithMaxSessions(n)` changes it). When it is full, new visitors get no session until older ones expire: they receive the handler's response without a session cookie (not an error, so clients do not repeat work that was already done), and one line a minute is logged. Existing sessions keep working; a `Renew` in that time loses its session. It lives in one process and is lost on restart, so use the Redis store when you run more than one instance.
+`MemoryStore` sweeps expired sessions by itself and keeps at most 100,000 live sessions (`WithMaxSessions(n)` changes it). When it is full, a new session takes the place of one that holds only a CSRF token or a login in progress, so a flood of requests for tokens does not stop others from logging in. Without such a session, new visitors get none until older ones expire: they receive the handler's response without a session cookie (not an error, so clients do not repeat work that was already done), and one line a minute is logged. Existing sessions keep working; a `Renew` in that time loses its session. It lives in one process and is lost on restart, so use the Redis store when you run more than one instance.
 
-Every store keeps values as JSON, `MemoryStore` included, so what works on your laptop works on Redis: on the next request a number comes back as `float64`, a struct as `map[string]any`, a slice as `[]any`. Read numbers with `s.Int("user_id")` (it takes any integer type and a whole `float64`) rather than `s.Get("user_id").(int)`, which only works in the request that set the value. A value JSON cannot encode (a channel, a function) is refused when the session is saved, with every store.
+Every store keeps values as JSON, `MemoryStore` included, so what works on your laptop works on Redis: on the next request a number comes back as `float64` (a whole number over 2^53, such as a Snowflake id, as an `int64`, so that no digit changes), a struct as `map[string]any`, a slice as `[]any`. Read numbers with `s.Int("user_id")` (it takes any integer type and a whole `float64`) rather than `s.Get("user_id").(int)`, which only works in the request that set the value. A value JSON cannot encode (a channel, a function) is refused when the session is saved, with every store.
 
 The session is saved when the response starts, because its cookie goes out with the headers. In a streamed response (server-sent events, a large download written in pieces) set what you need **before** the first write: a value set afterwards is not saved, and nothing reports it.
 
@@ -63,10 +63,11 @@ If saving fails for another reason (Redis is down), the request is answered `500
 Safety properties, each covered by a test:
 
 - An id the server did not issue is **never adopted**.
+- A session belongs to the cookie it was made for: when two apps share one store, give each its own `CookieName`, and a session of the shop is no session in the back office.
 - Over HTTPS the cookie is named **`__Host-aemeath_session`**. A browser accepts a `__Host-` cookie only from the site itself, over HTTPS, with `Path=/` and no `Domain`, so a sibling subdomain or a plain-http page cannot plant a real session id in a visitor's browser (session fixation). With `Insecure`, a `Domain` or another `Path` the cookie is named `aemeath_session`; a `CookieName` you set is kept, and one with a `__Host-` or `__Secure-` prefix that browsers would refuse panics at startup.
-- **`s.Login(ctx, key, value)`** issues a new id, deletes the old one and sets the value: use it where a login succeeds, never `Set` alone, so an id planted before the login does not share the logged-in session. `oidc` and `oauth2` `Complete` renew the id themselves. Call `Renew` whenever the user's privilege changes otherwise (becoming admin), and `LogoutOthers` when the password changes.
+- **`s.Login(ctx, key, value)`** issues a new id, deletes the old one and sets the value: use it where a login succeeds, never `Set` alone, so an id planted before the login does not share the logged-in session. A cart from before the login is kept; when the session was logged in as **another** user, everything of that user is dropped, so the next person at that browser does not inherit a role. `oidc` and `oauth2` `Complete` renew the id themselves. Call `Renew` whenever the user's privilege changes otherwise (becoming admin), and `LogoutOthers` when the password changes.
 - A cookie is only sent when the session was touched, so anonymous visitors get none.
-- A session ended by `Destroy` or `Renew` stays ended: a request of the same visitor that was still running does not store it again.
+- A session ended by `Destroy`, `Renew`, `LogoutOthers` or `LogoutUser` stays ended: a request of the same visitor that was still running does not store it again. If that request calls `Renew` or `LogoutOthers` itself, it gets `session.ErrEnded` (a `401`).
 - `Config.Insecure` is for development over plain `http://` only. The default is `Secure`, and a browser that refuses such a cookie shows a login that seems to work and is forgotten at the next request. Chrome and Firefox make an exception for `http://localhost`; Safari does not, and no browser does for `http://192.168.1.10:3000` (your computer, opened from a phone). Turn it on from the environment, so that production stays safe when nobody thinks of it:
 
 ```go
@@ -137,7 +138,7 @@ app.Use(session.Middleware(session.Config{Store: cache.NewSessionStore(cachePlug
 
 A managed Redis (Upstash, Redis Cloud and the like) gives you a URL; `rediss://` means TLS, which these services require: `cache.New(cache.Config{URL: os.Getenv("REDIS_URL")})`. A malformed URL stops the server at startup.
 
-Values are stored as JSON. Numbers come back as `float64`; `s.Int("n")` handles that. A Redis outage returns an error (HTTP 500) instead of silently logging everyone out.
+Values are stored as JSON. Numbers come back as `float64` or, over 2^53, `int64`; `s.Int("n")` handles that. A Redis outage returns an error (HTTP 500) instead of silently logging everyone out.
 
 ## CSRF
 
@@ -223,6 +224,8 @@ What it enforces:
 - JWKS keys are cached, refreshed after a key rotation, and refreshes are rate limited, so a flood of tokens with random `kid` values cannot make your server hammer the provider. If the provider is down, cached keys keep working. The URL must be `https`.
 - RSA keys under 2048 bits are rejected.
 
+**Set `Audience` when the keys sign for more than your API.** Some providers use one set of keys for every customer: without `Audience` (or an `Issuer` of your own), a token that somebody got for their own project is a login in your app.
+
 Read the verified claims with `jwt.Claims(c)` and `jwt.UserID(c)`. Create tokens with `jwt.Issue("RS256", privateKey, jwt.IssueOptions{Subject: "42", TTL: 15 * time.Minute, KeyID: "2026-01"})`; `kid` lets verifiers pick the right key after a rotation.
 
 To check a token outside the middleware (the first message of a WebSocket, a token in a query string for a download link, a worker), build a verifier from the same configuration:
@@ -307,7 +310,7 @@ app.Handle("GET", "/auth/github/callback", func(c *aemeath.Ctx) error {
 })
 ```
 
-Like `oidc`, it needs `session.Middleware`: `Begin` keeps the state in the server-side session and `Complete` checks it once, within `MaxLoginAge` (10 minutes). Like `oidc` it uses PKCE, which makes a stolen code useless; a provider that does not know PKCE ignores it, and `DisablePKCE: true` is for one that refuses it. Identify users by the provider's stable id (`id` on GitHub), not by login name or e-mail, which can change hands. `AuthURL`, `Exchange` and `UserInfo` remain for apps that keep the state themselves.
+Like `oidc`, it needs `session.Middleware`: `Begin` keeps the state in the server-side session and `Complete` checks it once, within `MaxLoginAge` (10 minutes). Like `oidc` it uses PKCE, which makes a stolen code useless; a provider that does not know PKCE ignores it, and `DisablePKCE: true` is for one that refuses it. Identify users by the provider's stable id (`id` on GitHub), not by login name or e-mail, which can change hands. The provider's URLs must be `https` (`http://localhost` works for tests), or `New` panics, and a redirect from `https` to `http` is refused: the client secret would travel in the clear. `AuthURL`, `Exchange` and `UserInfo` remain for apps that keep the state themselves.
 
 ## Who may see which row
 

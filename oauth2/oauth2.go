@@ -31,7 +31,6 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -42,6 +41,8 @@ import (
 	xoauth2 "golang.org/x/oauth2"
 
 	"github.com/naufalraism/aemeath"
+	"github.com/naufalraism/aemeath/internal/exactjson"
+	"github.com/naufalraism/aemeath/internal/tlsonly"
 	"github.com/naufalraism/aemeath/session"
 )
 
@@ -71,17 +72,30 @@ type Config struct {
 	// Complete (default 10 minutes).
 	MaxLoginAge time.Duration
 	// HTTPClient is used for the code exchange and the user info request
-	// (default: a client with a 10-second timeout).
+	// (default: a client with a 10-second timeout). A redirect from https to
+	// http is refused, whatever the client's CheckRedirect says.
 	HTTPClient *http.Client
 }
 
 // New creates a Plugin for a provider. It panics when Name, OAuth2 or
 // UserInfoURL is missing, so a provider nobody can log in with stops the
-// server at startup.
+// server at startup, and when a URL of the provider is not https: the client
+// secret and the tokens would travel in the clear. Only http://localhost is
+// accepted, for tests and development.
 func New(cfg Config) *Plugin {
 	for field, missing := range map[string]bool{"Name": cfg.Name == "", "OAuth2": cfg.OAuth2 == nil, "UserInfoURL": cfg.UserInfoURL == ""} {
 		if missing {
 			panic("aemeath/oauth2: Config." + field + " is required")
+		}
+	}
+	for _, u := range []struct{ field, url string }{
+		{"OAuth2.Endpoint.AuthURL", cfg.OAuth2.Endpoint.AuthURL}, {"OAuth2.Endpoint.TokenURL", cfg.OAuth2.Endpoint.TokenURL},
+		{"OAuth2.Endpoint.DeviceAuthURL", cfg.OAuth2.Endpoint.DeviceAuthURL}, {"UserInfoURL", cfg.UserInfoURL},
+	} {
+		if u.url != "" {
+			if err := tlsonly.CheckURL(u.url); err != nil {
+				panic("aemeath/oauth2: Config." + u.field + ": " + err.Error())
+			}
 		}
 	}
 	return &Plugin{cfg: cfg}
@@ -149,8 +163,8 @@ func (p *Plugin) UserInfo(ctx context.Context, token *xoauth2.Token) (map[string
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("aemeath/oauth2: provider returned status %d", resp.StatusCode)
 	}
-	var info map[string]any
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&info); err != nil {
+	info, err := exactjson.Read(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
 		return nil, fmt.Errorf("aemeath/oauth2: failed to decode user info: %w", err)
 	}
 	return info, nil
@@ -169,9 +183,9 @@ func (p *Plugin) maxLoginAge() time.Duration {
 
 func (p *Plugin) httpClient() *http.Client {
 	if p.cfg.HTTPClient != nil {
-		return p.cfg.HTTPClient
+		return tlsonly.Client(p.cfg.HTTPClient)
 	}
-	return &http.Client{Timeout: 10 * time.Second}
+	return tlsonly.Client(&http.Client{Timeout: 10 * time.Second})
 }
 
 // withClient makes x/oauth2 send through the configured client, timeout
@@ -226,7 +240,8 @@ type Login struct {
 	Token *xoauth2.Token
 	// User is the provider's answer at UserInfoURL. Identify a user by the
 	// provider's stable id (GitHub: "id"), not by e-mail address or login
-	// name, which can change hands.
+	// name, which can change hands. Numbers are float64, whole ones over
+	// 2^53 int64.
 	User map[string]any
 }
 
@@ -255,8 +270,9 @@ func (p *Plugin) failed(c *aemeath.Ctx, reason string, cause error) error {
 // (constant time) against the one Begin stored, exchanges the code (with the
 // PKCE verifier) and fetches UserInfoURL. A login can be
 // completed once: the stored state is removed whatever happens. On success it
-// renews the session id (see session.Session.Renew), so the app only sets
-// who logged in.
+// renews the session id (see session.Session.Renew). Store who logged in with
+// session.Session.Login, not Set: LogoutOthers and LogoutUser know the user
+// from it, and what another user left in the session goes.
 func (p *Plugin) Complete(c *aemeath.Ctx) (*Login, error) {
 	s, err := sessionOf(c)
 	if err != nil {

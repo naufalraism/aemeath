@@ -10,6 +10,7 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rsa"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	gojwt "github.com/golang-jwt/jwt/v5"
 
 	"github.com/naufalraism/aemeath"
+	"github.com/naufalraism/aemeath/internal/exactjson"
 )
 
 // verified is what Middleware stores in the request context for Claims and
@@ -40,6 +42,7 @@ type Config struct {
 	// *rsa.PublicKey (RS256/384/512, PS256/384/512), an *ecdsa.PublicKey (ES256/384/512)
 	// or an ed25519.PublicKey (EdDSA). Only the algorithms that fit the key are accepted,
 	// so a token cannot be forged by "signing" it with the public key as an HMAC secret.
+	// An RSA key must have at least 2048 bits.
 	PublicKey crypto.PublicKey
 
 	// JWKSURL fetches the provider's public keys (for example
@@ -121,6 +124,9 @@ func newParser(cfg Config) (*gojwt.Parser, func(context.Context) gojwt.Keyfunc, 
 		if len(methods) == 0 {
 			panic(fmt.Sprintf("aemeath/jwt: unsupported Config.PublicKey type %T", cfg.PublicKey))
 		}
+		if k, ok := cfg.PublicKey.(*rsa.PublicKey); ok && k.N.BitLen() < minRSABits {
+			panic(fmt.Sprintf("aemeath/jwt: Config.PublicKey is an RSA key of %d bits; shorter than %d can be factored, and then anyone signs tokens (openssl genrsa 2048 makes a good one)", k.N.BitLen(), minRSABits))
+		}
 		pub := cfg.PublicKey
 		keyFunc = func(context.Context) gojwt.Keyfunc { return func(*gojwt.Token) (any, error) { return pub, nil } }
 	default:
@@ -135,19 +141,25 @@ func newParser(cfg Config) (*gojwt.Parser, func(context.Context) gojwt.Keyfunc, 
 		keyFunc = func(ctx context.Context) gojwt.Keyfunc {
 			return func(t *gojwt.Token) (any, error) {
 				kid, _ := t.Header["kid"].(string)
-				key, alg, err := set.Key(ctx, kid)
+				keys, err := set.candidates(ctx, kid)
 				if err != nil {
 					return nil, err
 				}
-				if alg != "" && alg != t.Method.Alg() {
-					return nil, fmt.Errorf("jwt: the key is restricted to %s but the token uses %s", alg, t.Method.Alg())
+				var fit gojwt.VerificationKeySet
+				for _, k := range keys {
+					if k.alg == "" || k.alg == t.Method.Alg() {
+						fit.Keys = append(fit.Keys, k.key)
+					}
 				}
-				return key, nil
+				if len(fit.Keys) == 0 {
+					return nil, fmt.Errorf("jwt: the key is restricted to %s but the token uses %s", keys[0].alg, t.Method.Alg())
+				}
+				return fit, nil
 			}
 		}
 	}
 
-	opts := []gojwt.ParserOption{gojwt.WithValidMethods(methods)}
+	opts := []gojwt.ParserOption{gojwt.WithValidMethods(methods), gojwt.WithJSONNumber()}
 	if !cfg.AllowNoExpiry {
 		opts = append(opts, gojwt.WithExpirationRequired())
 	}
@@ -161,7 +173,17 @@ func newParser(cfg Config) (*gojwt.Parser, func(context.Context) gojwt.Keyfunc, 
 		opts = append(opts, gojwt.WithLeeway(cfg.Leeway))
 	}
 	parser := gojwt.NewParser(opts...)
-	return parser, keyFunc, set
+	return parser, func(ctx context.Context) gojwt.Keyfunc {
+		key := keyFunc(ctx)
+		return func(t *gojwt.Token) (any, error) {
+			// "crit" names header parameters a verifier must understand or
+			// refuse the token (RFC 7515, section 4.1.11). None are supported.
+			if _, ok := t.Header["crit"]; ok {
+				return nil, errors.New("jwt: the token has critical header parameters, which are not supported")
+			}
+			return key(t)
+		}
+	}, set
 }
 
 // Middleware verifies Bearer tokens. It panics at startup when the key
@@ -182,28 +204,26 @@ func Middleware(cfg Config) aemeath.Middleware {
 				return unauthorized(c, "missing token or invalid Authorization format")
 			}
 
-			token, err := parser.Parse(tokenString, keyFunc(c.Context()))
+			claims, err := parse(parser, tokenString, keyFunc(c.Context()))
 			if set != nil {
 				if cause := set.takeFailure(); cause != nil {
 					c.Logger().Error("aemeath/jwt: the signing keys could not be fetched, so tokens may be refused", "error", cause)
 				}
 			}
-			if err != nil || !token.Valid {
+			if err != nil {
 				return unauthorized(c, "invalid or expired token")
 			}
 
 			c.MarkAuthenticated()
-			if claims, ok := token.Claims.(gojwt.MapClaims); ok {
-				c.R = c.R.WithContext(context.WithValue(c.R.Context(), verifiedKey{}, verified{map[string]any(claims)}))
-			}
+			c.R = c.R.WithContext(context.WithValue(c.R.Context(), verifiedKey{}, verified{claims}))
 			return next(c)
 		}
 	}
 }
 
 // Claims returns the verified token claims of the current request. The map
-// is the decoded JSON payload: strings, float64 numbers, bools, []any and
-// map[string]any.
+// is the decoded JSON payload: strings, float64 numbers (int64 for whole
+// ones over 2^53), bools, []any and map[string]any.
 func Claims(c *aemeath.Ctx) (map[string]any, bool) {
 	v, ok := c.Context().Value(verifiedKey{}).(verified)
 	return v.claims, ok
@@ -218,6 +238,8 @@ func UserID(c *aemeath.Ctx) string {
 		return v
 	case float64:
 		return strconv.FormatFloat(v, 'f', -1, 64)
+	case int64, uint64, json.Number: // over 2^53
+		return fmt.Sprint(v)
 	}
 	return ""
 }
@@ -245,13 +267,18 @@ func (v *Verifier) Verify(token string) (map[string]any, error) {
 // VerifyContext is Verify for a request: with a JWKS, the key lookup stops
 // waiting when ctx ends.
 func (v *Verifier) VerifyContext(ctx context.Context, token string) (map[string]any, error) {
-	t, err := v.parser.Parse(token, v.keyFunc(ctx))
-	if err != nil || !t.Valid {
-		if err == nil {
-			err = errors.New("invalid token")
-		}
+	return parse(v.parser, token, v.keyFunc(ctx))
+}
+
+// parse checks a token and returns its claims.
+func parse(p *gojwt.Parser, token string, key gojwt.Keyfunc) (map[string]any, error) {
+	t, err := p.Parse(token, key)
+	if err != nil {
 		return nil, err
 	}
-	claims, _ := t.Claims.(gojwt.MapClaims)
-	return map[string]any(claims), nil
+	claims, ok := t.Claims.(gojwt.MapClaims)
+	if !t.Valid || !ok {
+		return nil, errors.New("invalid token")
+	}
+	return claims, exactjson.Numbers(claims)
 }

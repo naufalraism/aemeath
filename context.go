@@ -214,9 +214,11 @@ func (c *Ctx) Redirect(code int, url string) error {
 // Use it from a route returning Handled. Never pass a path built from user input.
 // Like Static, it sends X-Content-Type-Options: nosniff and serves a file
 // whose extension has no known type as application/octet-stream, never as a
-// type guessed from the content.
+// type guessed from the content, and an XML file with
+// Content-Security-Policy: sandbox.
 func (c *Ctx) File(path string) error {
 	c.W.Header().Set("X-Content-Type-Options", "nosniff")
+	sandboxXML(c.W.Header(), filepath.Ext(path))
 	if _, set := c.W.Header()["Content-Type"]; !set && !knownType(filepath.Ext(path)) {
 		if st, err := os.Stat(path); err == nil && !st.IsDir() {
 			c.W.Header().Set("Content-Type", "application/octet-stream")

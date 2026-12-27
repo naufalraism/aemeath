@@ -87,14 +87,46 @@ func (rl *rateLimiter) allowFull(key string, now time.Time) (ok bool, retry time
 		ok, retry = rl.count(&rl.overflow, rl.limit*100, now)
 		return ok, retry, firstFull
 	}
-	v, tracked := rl.visitors[key]
-	if !tracked {
+	ok, retry = rl.count(rl.visitor(key), rl.limit, now)
+	return ok, retry, false
+}
+
+// visitor returns the count of key, a new one if needed. The caller holds rl.mu.
+func (rl *rateLimiter) visitor(key string) *visitor {
+	v, ok := rl.visitors[key]
+	if !ok {
 		v = &visitor{}
 		rl.visitors[key] = v
 	}
-	ok, retry = rl.count(v, rl.limit, now)
-	return ok, retry, false
+	return v
 }
+
+// networkOpen reports whether the clients of a network may send another
+// request together, without counting one.
+func (rl *rateLimiter) networkOpen(key string, now time.Time) (ok bool, retry time.Duration) {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	v, tracked := rl.visitors[key]
+	if !tracked || v.count < rl.limit*networkClients {
+		return true, 0
+	}
+	retry = rl.window - now.Sub(v.windowStart)
+	return retry <= 0, retry
+}
+
+// countNetwork counts a request that was let through for the network the
+// client is in. While the limiter is full, new networks are not counted:
+// their clients share the overflow bucket already.
+func (rl *rateLimiter) countNetwork(key string, now time.Time) {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	if _, tracked := rl.visitors[key]; tracked || len(rl.visitors) < rl.maxClients {
+		rl.count(rl.visitor(key), rl.limit*networkClients, now)
+	}
+}
+
+// networkClients is how many clients' worth of requests an IPv6 /48 may send.
+const networkClients = 100
 
 // count adds a request to v, starting a new window when the last one ended.
 func (rl *rateLimiter) count(v *visitor, limit int, now time.Time) (bool, time.Duration) {
@@ -112,7 +144,9 @@ func (rl *rateLimiter) count(v *visitor, limit int, now time.Time) (bool, time.D
 // RateLimiter limits each client IP to `limit` requests per `window`
 // (fixed window, anchored at the client's first request in the window).
 // IPv6 clients are grouped by /64, the block one subscriber or machine gets,
-// because a single client can use any of its 2^64 addresses.
+// because a single client can use any of its 2^64 addresses. All clients of
+// one /48 together may send limit × 100 requests: companies and tunnel
+// providers' customers get a whole /48, which is 65,536 clients otherwise.
 //
 // The client IP is taken from the connection (RemoteAddr). Behind a reverse
 // proxy every request shares the proxy's address: install RealIP before this
@@ -130,7 +164,20 @@ func RateLimiter(limit int, window time.Duration, opts ...RateLimitOption) Middl
 
 	return func(next HandlerFunc) HandlerFunc {
 		return func(c *Ctx) error {
-			ok, retry, firstFull := rl.allowFull(clientKey(c.R.RemoteAddr), time.Now())
+			now := time.Now()
+			key, network := clientKeys(c.R.RemoteAddr)
+			ok, retry, firstFull := true, time.Duration(0), false
+			if network != "" {
+				// Asked first, so that a network over its limit cannot fill the
+				// limiter with new clients.
+				ok, retry = rl.networkOpen(network, now)
+			}
+			if ok {
+				ok, retry, firstFull = rl.allowFull(key, now)
+			}
+			if ok && network != "" {
+				rl.countNetwork(network, now)
+			}
 			if firstFull {
 				c.Logger().Warn("aemeath: RateLimiter is tracking its maximum number of clients; new clients now share one bucket (raise RateLimitMaxClients if this is normal traffic)", "max_clients", rl.maxClients)
 			}
@@ -144,21 +191,23 @@ func RateLimiter(limit int, window time.Duration, opts ...RateLimitOption) Middl
 	}
 }
 
-// clientKey turns a RemoteAddr into a rate-limit key: the IPv4 address, or
-// the /64 prefix of an IPv6 address (the port changes on every connection).
-func clientKey(remoteAddr string) string {
+// clientKeys turns a RemoteAddr into the rate-limit keys of the client: the
+// IPv4 address, or the /64 prefix of an IPv6 address (the port changes on
+// every connection), and for IPv6 the /48 it is in.
+func clientKeys(remoteAddr string) (client, network string) {
 	host, _, err := net.SplitHostPort(remoteAddr)
 	if err != nil {
 		host = remoteAddr
 	}
 	a, err := netip.ParseAddr(host)
 	if err != nil {
-		return host
+		return host, ""
 	}
 	a = a.Unmap()
 	if a.Is6() {
 		p, _ := a.Prefix(64)
-		return p.String()
+		n, _ := a.Prefix(48)
+		return p.String(), n.String()
 	}
-	return a.String()
+	return a.String(), ""
 }

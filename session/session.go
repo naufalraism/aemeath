@@ -15,14 +15,21 @@ import (
 	"math"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/naufalraism/aemeath"
+	"github.com/naufalraism/aemeath/internal/exactjson"
 )
 
 // Store persists session data by id.
+//
+// A store that keeps the data as JSON should decode it with
+// json.Decoder.UseNumber: a float64 changes whole numbers over 2^53, so a user
+// id that large would be read as another user's. The stores of this module
+// return an int64 for those.
 type Store interface {
 	Load(ctx context.Context, id string) (map[string]any, bool, error)
 	Save(ctx context.Context, id string, data map[string]any, ttl time.Duration) error
@@ -101,6 +108,12 @@ func (s *Session) record(key string, c change) {
 
 const stateKey = "aemeath.session"
 
+// cookieKey is the session key that holds the name of the cookie the session
+// was made for. Two apps that share a store, such as a shop and its back
+// office, each have their own cookie: without this, a customer's id sent in
+// the cookie of the back office was a login there.
+const cookieKey = internalPrefix + "cookie"
+
 // internalPrefix marks session keys owned by the framework (csrf, oidc).
 const internalPrefix = "aemeath."
 
@@ -168,6 +181,9 @@ func Middleware(cfg Config) aemeath.Middleware {
 				data, ok, err := cfg.Store.Load(c.Context(), ck.Value)
 				if err != nil {
 					return err
+				}
+				if made, _ := data[cookieKey].(string); made != "" && made != cfg.CookieName {
+					ok = false // made for another app's cookie; "" is a session from before v0.32.0
 				}
 				if ok {
 					ended, err := loggedOut(c.Context(), cfg.Store, data)
@@ -336,6 +352,7 @@ func (s *Session) commit(c *aemeath.Ctx) error {
 		}
 		return nil // not stored: ended meanwhile (logout, Renew, expiry)
 	}
+	s.data[cookieKey] = s.cfg.CookieName
 	if err := s.cfg.Store.Save(ctx, s.id, s.data, ttl); err != nil {
 		if errors.Is(err, ErrStoreFull) {
 			// A capacity limit, not a failure: the visitor gets no session
@@ -408,9 +425,10 @@ func (s *Session) String(key string) string { v, _ := s.Get(key); str, _ := v.(s
 
 // Int returns an integer value as an int, or 0 when the key is missing or
 // does not hold a whole number that fits. Every store gives numbers back as
-// float64 on later requests (they are kept as JSON), so prefer Int to a type
-// assertion such as s.Get("n").(int), which only works in the request that
-// set the value. It accepts every Go integer type and a whole float64.
+// float64 on later requests (they are kept as JSON), and those over 2^53 as
+// int64, so prefer Int to a type assertion such as s.Get("n").(int), which
+// only works in the request that set the value. It accepts every Go integer
+// type, a whole float64 and a json.Number.
 func (s *Session) Int(key string) int {
 	v, _ := s.Get(key)
 	switch n := v.(type) {
@@ -428,6 +446,9 @@ func (s *Session) Int(key string) int {
 			return 0
 		}
 		return int(u)
+	case json.Number: // a store of your own that decodes with UseNumber
+		i, _ := strconv.Atoi(n.String())
+		return i
 	case float64:
 		// float64(math.MaxInt) rounds up to 2^63, which does not fit.
 		if n != math.Trunc(n) || n < math.MinInt || n >= math.MaxInt {
@@ -451,9 +472,44 @@ func (s *Session) Delete(key string) {
 // Call it at login to defeat session fixation. Entries the framework keeps
 // in the session (keys starting with "aemeath.", such as the CSRF token) are
 // dropped, so a token an attacker learned before login stops working.
+//
+// It returns ErrEnded when the session ended while this request ran.
 func (s *Session) Renew(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if ok, err := s.alive(ctx); err != nil {
+		return err
+	} else if !ok {
+		return ErrEnded
+	}
+	return s.renew(ctx)
+}
+
+// ErrEnded is returned by Renew and LogoutOthers when the session ended while
+// the request ran: the visitor logged out, or was logged out from another
+// device. It is a 401, so a handler can return it as it is.
+//
+// Without it a request that was still running when its session ended carried
+// the login on under a new id: somebody with a stolen session kept it that
+// way, and with LogoutOthers threw the owner out instead.
+var ErrEnded error = aemeath.Unauthorized("the session has ended; log in again")
+
+// alive reports whether the session this request loaded still is one. The
+// caller holds s.mu.
+func (s *Session) alive(ctx context.Context) (bool, error) {
+	if !s.loaded || s.renewed {
+		return true, nil // made by this request
+	}
+	data, ok, err := s.cfg.Store.Load(ctx, s.id)
+	if err != nil || !ok {
+		return false, err
+	}
+	ended, err := loggedOut(ctx, s.cfg.Store, data)
+	return !ended, err
+}
+
+// renew is Renew without the check. The caller holds s.mu.
+func (s *Session) renew(ctx context.Context) error {
 	if s.id != "" {
 		if err := s.cfg.Store.Delete(ctx, s.id); err != nil {
 			return err
@@ -478,6 +534,10 @@ func (s *Session) Renew(ctx context.Context) error {
 // It also remembers whose session this is, for LogoutOthers and LogoutUser.
 // That costs one more Load per request of a logged-in visitor.
 //
+// What the visitor stored before logging in, such as a cart, is kept. When
+// the session was logged in as another user, it is dropped: that user's role
+// must not go to the next one. A key set earlier in the same request stays.
+//
 // After Destroy in the same request it starts from nothing: the old session
 // is deleted with everything in it, and the new one holds this login.
 func (s *Session) Login(ctx context.Context, key string, value any) error {
@@ -489,18 +549,57 @@ func (s *Session) Login(ctx context.Context, key string, value any) error {
 	if err != nil {
 		return err
 	}
-	if err := s.Renew(ctx); err != nil {
+	if err := s.startLogin(ctx, key, note); err != nil {
 		return err
 	}
-	s.mu.Lock()
-	if s.destroy { // without this the login was thrown away with the old session
-		s.destroy, s.data, s.changes = false, map[string]any{}, nil
-	}
-	s.mu.Unlock()
 	s.Set(key, value)
 	s.Set(loginUser, note)
 	s.Set(loginMark, mark)
 	return nil
+}
+
+// startLogin gives the session the new id of a login, and drops what it held
+// when that is not the visitor's any more.
+func (s *Session) startLogin(ctx context.Context, key, note string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	alive, err := s.alive(ctx)
+	if err != nil {
+		return err
+	}
+	switch {
+	case s.destroy: // without this the login was thrown away with the old session
+		s.destroy, s.data, s.changes = false, map[string]any{}, nil
+	case !alive, s.isOther(key, note):
+		s.keepOwnChanges()
+	}
+	return s.renew(ctx)
+}
+
+// isOther reports whether the session was logged in as somebody else than
+// the user of note, whose id Login is about to store under key. The caller
+// holds s.mu.
+func (s *Session) isOther(key, note string) bool {
+	if was, _ := s.data[loginUser].(string); was != "" {
+		return was != note
+	}
+	// Logged in with Set alone.
+	if v, ok := s.data[key]; ok {
+		was, err := noteID(key, v)
+		return err != nil || was != note
+	}
+	return false
+}
+
+// keepOwnChanges drops what the session held before this request. The caller
+// holds s.mu.
+func (s *Session) keepOwnChanges() {
+	s.data = map[string]any{}
+	for k, c := range s.changes {
+		if !c.deleted {
+			s.data[k] = c.value
+		}
+	}
 }
 
 // IsNew reports whether the request came without a stored session: the
@@ -518,7 +617,10 @@ func (s *Session) ExpireIn(d time.Duration) { s.mu.Lock(); defer s.mu.Unlock(); 
 func (s *Session) Destroy() { s.mu.Lock(); defer s.mu.Unlock(); s.destroy = true }
 
 // ErrStoreFull is returned by MemoryStore.Save when the store holds MaxSessions
-// live sessions and the id is new. The middleware then sends no cookie, so the
+// live sessions and the id is new. Sessions that hold only a CSRF token or a
+// login in progress do not count: one of them, at random, gives way, so that a
+// flood of visitors who ask for a token does not keep others from logging in.
+// Otherwise the middleware then sends no cookie, so the
 // visitor simply gets no session until older ones expire; the response is
 // the handler's, and a line is logged at most once a minute. Existing
 // sessions keep working (a Renew during that time loses its session).
@@ -534,7 +636,7 @@ const (
 // MemoryStore is an in-process Store, suitable for development, tests and a
 // single small instance. Expired sessions are swept in the background of Save
 // (no goroutine) and the number of live sessions is capped, so a flood of
-// one-time visitors cannot grow memory without bound. Use a shared store such as
+// one-time visitors cannot grow memory without bound (see ErrStoreFull). Use a shared store such as
 // cache.NewSessionStore (Redis) when you run more than one instance.
 type MemoryStore struct {
 	mu        sync.Mutex
@@ -544,10 +646,45 @@ type MemoryStore struct {
 	max       int
 	lastSweep time.Time
 	deleted   int // entries deleted since the map was last rebuilt
+
+	// spare are the sessions that hold nothing of the application's: a CSRF
+	// token, or a login in progress. They give way when the store is full.
+	spare map[string]struct{}
+}
+
+// isSpare reports whether a session holds only what the framework keeps in it.
+// A login has a key of the application's too, the one given to Login.
+func isSpare(data map[string]any) bool {
+	for k := range data {
+		if !strings.HasPrefix(k, internalPrefix) {
+			return false
+		}
+	}
+	return len(data) > 0
+}
+
+// put stores a session. The caller holds s.mu.
+func (s *MemoryStore) put(id string, e entry, spare bool) {
+	s.m[id] = e
+	if spare {
+		s.spare[id] = struct{}{}
+	} else {
+		delete(s.spare, id)
+	}
+}
+
+// drop removes a session. The caller holds s.mu.
+func (s *MemoryStore) drop(id string) {
+	if _, ok := s.m[id]; ok {
+		delete(s.m, id)
+		delete(s.spare, id)
+		s.deleted++
+	}
 }
 
 // entry keeps a session encoded as JSON, as a shared store such as Redis
-// does: values come back as encoding/json decodes them (numbers as float64),
+// does: values come back as encoding/json decodes them (numbers as float64,
+// whole ones over 2^53 as int64),
 // a value JSON cannot encode is refused when saving, and every Load returns
 // fresh maps and slices, so two requests of one session never share one.
 type entry struct {
@@ -557,7 +694,7 @@ type entry struct {
 
 // NewMemoryStore creates a MemoryStore capped at DefaultMaxSessions live sessions.
 func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{m: map[string]entry{}, notes: map[string]entry{}, now: time.Now, max: DefaultMaxSessions}
+	return &MemoryStore{m: map[string]entry{}, notes: map[string]entry{}, spare: map[string]struct{}{}, now: time.Now, max: DefaultMaxSessions}
 }
 
 // WithClock replaces the clock the store uses to expire sessions. It is
@@ -611,8 +748,7 @@ func (s *MemoryStore) sweep(now time.Time) {
 	}
 	for id, e := range s.m {
 		if !e.expires.After(now) {
-			delete(s.m, id)
-			s.deleted++
+			s.drop(id)
 		}
 	}
 	s.lastSweep = now
@@ -622,6 +758,11 @@ func (s *MemoryStore) sweep(now time.Time) {
 			fresh[id] = e
 		}
 		s.m, s.deleted = fresh, 0
+		spare := make(map[string]struct{}, len(s.spare))
+		for id := range s.spare {
+			spare[id] = struct{}{}
+		}
+		s.spare = spare
 	}
 }
 
@@ -636,8 +777,7 @@ func (s *MemoryStore) Load(_ context.Context, id string) (map[string]any, bool, 
 	e, ok := s.m[id]
 	if !ok || !e.expires.After(s.now()) {
 		if ok {
-			delete(s.m, id)
-			s.deleted++
+			s.drop(id)
 		}
 		return nil, false, nil
 	}
@@ -649,8 +789,8 @@ func (e entry) load(now time.Time) (map[string]any, bool, error) {
 	if !e.expires.After(now) {
 		return nil, false, nil
 	}
-	var data map[string]any
-	if err := json.Unmarshal(e.data, &data); err != nil {
+	data, err := exactjson.Object(e.data)
+	if err != nil {
 		return nil, false, nil // cannot happen: Save stored what Marshal wrote
 	}
 	return data, true, nil
@@ -677,9 +817,15 @@ func (s *MemoryStore) Save(_ context.Context, id string, d map[string]any, ttl t
 		s.sweep(now)
 	}
 	if !exists && len(s.m) >= s.max {
-		return ErrStoreFull
+		for id := range s.spare { // some session: a map has no order
+			s.drop(id)
+			break
+		}
+		if len(s.m) >= s.max {
+			return ErrStoreFull
+		}
 	}
-	s.m[id] = entry{data: raw, expires: now.Add(ttl)}
+	s.put(id, entry{data: raw, expires: now.Add(ttl)}, isSpare(d))
 	return nil
 }
 
@@ -695,7 +841,7 @@ func (s *MemoryStore) Update(_ context.Context, id string, d map[string]any, ttl
 	if e, ok := s.m[id]; !ok || !e.expires.After(now) {
 		return false, nil
 	}
-	s.m[id] = entry{data: raw, expires: now.Add(ttl)}
+	s.put(id, entry{data: raw, expires: now.Add(ttl)}, isSpare(d))
 	return true, nil
 }
 
@@ -703,9 +849,6 @@ func (s *MemoryStore) Update(_ context.Context, id string, d map[string]any, ttl
 func (s *MemoryStore) Delete(_ context.Context, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.m[id]; ok {
-		delete(s.m, id)
-		s.deleted++
-	}
+	s.drop(id)
 	return nil
 }

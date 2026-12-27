@@ -7,10 +7,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/naufalraism/aemeath"
 	"github.com/naufalraism/aemeath/session"
 )
 
@@ -65,6 +68,49 @@ func Run(t *testing.T, newStore func(t *testing.T) Store) {
 		}
 		if _, err := u.Update(ctx, "a", map[string]any{"ch": make(chan int)}, time.Hour); err == nil {
 			t.Fatal("Update stored a value JSON cannot encode")
+		}
+	})
+
+	// A float64 holds whole numbers up to 2^53. The id of a user over that came
+	// back as the id of another user.
+	t.Run("large whole numbers", func(t *testing.T) {
+		s := newStore(t)
+		app := aemeath.New()
+		app.Use(session.Middleware(session.Config{Store: s.Store, Insecure: true}))
+		const id = 1234567890123456789
+		app.Handle("POST", "/login", func(c *aemeath.Ctx) error {
+			return session.From(c).Login(c.Context(), "user_id", int64(id))
+		})
+		// A second save, on top of what was read, keeps it too.
+		app.Handle("POST", "/set", func(c *aemeath.Ctx) error { session.From(c).Set("x", 1); return nil })
+		app.Handle("GET", "/me", func(c *aemeath.Ctx) error {
+			return c.JSON(200, []int{session.From(c).Int("user_id"), session.From(c).Int("x")})
+		})
+		cookie := ""
+		for _, step := range []struct{ method, path, want string }{
+			{"POST", "/login", ""}, {"GET", "/me", "[1234567890123456789,0]\n"}, {"POST", "/set", ""}, {"GET", "/me", "[1234567890123456789,1]\n"},
+		} {
+			r := httptest.NewRequest(step.method, step.path, nil)
+			r.Header.Set("Cookie", cookie)
+			w := httptest.NewRecorder()
+			app.ServeHTTP(w, r)
+			if c := w.Header().Get("Set-Cookie"); c != "" {
+				cookie, _, _ = strings.Cut(c, ";")
+			}
+			if w.Code != 200 || w.Body.String() != step.want {
+				t.Fatalf("%s %s: %d %q, want %q", step.method, step.path, w.Code, w.Body, step.want)
+			}
+		}
+		// LogoutUser knows the user by the same id.
+		if err := session.LogoutUser(ctx, s.Store, "user_id", int64(id)); err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest("GET", "/me", nil)
+		r.Header.Set("Cookie", cookie)
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, r)
+		if w.Body.String() != "[0,0]\n" {
+			t.Errorf("after LogoutUser: %q", w.Body)
 		}
 	})
 

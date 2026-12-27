@@ -287,13 +287,34 @@ func (a *App) Handle(method, path string, h HandlerFunc, opts ...RouteOption) {
 	h = plainOptions(method, path, h, opts)
 	var once sync.Once
 	var wrapped HandlerFunc
-	a.mux.HandleFunc(method+" "+path, func(w http.ResponseWriter, r *http.Request) {
+	a.mux.Handle(method+" "+path, routeHandler(func(w http.ResponseWriter, r *http.Request) {
 		once.Do(func() { wrapped = a.wrap(h) })
-		c := newCtx(w, r, a)
-		if err := wrapped(c); err != nil {
-			a.writeError(c, err)
-		}
-	})
+		a.respond(newCtx(w, r, a), wrapped)
+	}))
+}
+
+// routeHandler is the handler of a route, as opposed to one the mux made
+// itself: its redirects.
+type routeHandler func(http.ResponseWriter, *http.Request)
+
+func (h routeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) { h(w, r) }
+
+// respond runs the handler of one request and answers its error.
+func (a *App) respond(c *Ctx, h HandlerFunc) {
+	defer c.removeUploads(c.R)
+	if err := h(c); err != nil {
+		a.writeError(c, err)
+	}
+}
+
+// removeUploads deletes the temporary files of a multipart form that was
+// parsed on a copy of the request. net/http does that for the request it
+// made, orig; RealIP, Timeout, jwt and tracing put a copy in c.R, and a form
+// parsed on the copy is unknown to it: the files stayed on the disk for good.
+func (c *Ctx) removeUploads(orig *http.Request) {
+	if f := c.R.MultipartForm; f != nil && c.R != orig {
+		_ = f.RemoveAll()
+	}
 }
 
 // plainOptions applies the options of a plain route to its handler.
@@ -368,19 +389,27 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	star := r.RequestURI == "*"
 	var allow string
 	var known bool
+	var redirect http.Handler
 	if !star {
 		h, pattern := a.mux.Handler(r)
-		if pattern != "" {
+		if _, ok := h.(routeHandler); ok {
 			a.mux.ServeHTTP(w, r)
 			return
+		}
+		if pattern != "" {
+			// The mux redirects //x and /a/../x to /x, and /x to a route
+			// /x/. That is an answer of the app's too.
+			redirect = h
 		}
 
 		// Nothing matched. Let the standard mux tell us whether this is a
 		// 404 (unknown path) or a 405 (known path, wrong method).
-		probe := &probeWriter{header: http.Header{}, code: http.StatusNotFound}
-		h.ServeHTTP(probe, r)
-		allow = probe.header.Get("Allow")
-		known = probe.code == http.StatusMethodNotAllowed
+		if redirect == nil {
+			probe := &probeWriter{header: http.Header{}, code: http.StatusNotFound}
+			h.ServeHTTP(probe, r)
+			allow = probe.header.Get("Allow")
+			known = probe.code == http.StatusMethodNotAllowed
+		}
 	}
 
 	// Unmatched requests still pass through the global middlewares, so they
@@ -393,6 +422,9 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case star:
 			return BadRequest("request target * is not supported")
+		case redirect != nil:
+			redirect.ServeHTTP(c.W, c.R)
+			return nil
 		case r.Method == http.MethodOptions && known:
 			// Plain OPTIONS on a known path (CORS preflights are answered by the CORS middleware).
 			c.W.WriteHeader(http.StatusNoContent)
@@ -403,9 +435,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return NotFound("route not found")
 		}
 	})
-	if err := wrapped(c); err != nil {
-		a.writeError(c, err)
-	}
+	a.respond(c, wrapped)
 }
 
 // DefaultMaxHeaderBytes is the header limit NewServer sets (64 KiB): plenty

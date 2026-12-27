@@ -1,6 +1,7 @@
 package jwt
 
 import (
+	"crypto/rsa"
 	"errors"
 	"fmt"
 	"strings"
@@ -24,7 +25,7 @@ type IssueOptions struct {
 // alg is "HS256", "HS384" or "HS512" (key is a []byte secret), "RS256", "RS384",
 // "RS512", "PS256", "PS384" or "PS512" (key is a *rsa.PrivateKey), "ES256",
 // "ES384" or "ES512" (key is a *ecdsa.PrivateKey), or "EdDSA" (key is an
-// ed25519.PrivateKey). "exp" is always set: a token that never expires is not offered.
+// ed25519.PrivateKey). An RSA key needs at least 2048 bits. "exp" is always set: a token that never expires is not offered.
 //
 // "exp" and "iat" in Claims are replaced. "sub", "iss" and "aud" in Claims
 // are replaced by Subject, Issuer and Audience when those are set, and kept
@@ -43,6 +44,9 @@ func Issue(alg string, key any, o IssueOptions) (string, error) {
 	}
 	if secret, ok := key.([]byte); ok && strings.HasPrefix(alg, "HS") && len(secret) < MinSecretBytes {
 		return "", fmt.Errorf("jwt: the HMAC secret is %d bytes; it must be at least %d", len(secret), MinSecretBytes)
+	}
+	if k, ok := key.(*rsa.PrivateKey); ok && k.N.BitLen() < minRSABits {
+		return "", fmt.Errorf("jwt: the RSA key has %d bits; it must have at least %d", k.N.BitLen(), minRSABits)
 	}
 	now := time.Now()
 	claims := gojwt.MapClaims{}
