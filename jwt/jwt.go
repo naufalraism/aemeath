@@ -167,7 +167,17 @@ func newParser(cfg Config) (*gojwt.Parser, func(context.Context) gojwt.Keyfunc, 
 		opts = append(opts, gojwt.WithLeeway(cfg.Leeway))
 	}
 	parser := gojwt.NewParser(opts...)
-	return parser, keyFunc, set
+	return parser, func(ctx context.Context) gojwt.Keyfunc {
+		key := keyFunc(ctx)
+		return func(t *gojwt.Token) (any, error) {
+			// "crit" names header parameters a verifier must understand or
+			// refuse the token (RFC 7515, section 4.1.11). None are supported.
+			if _, ok := t.Header["crit"]; ok {
+				return nil, errors.New("jwt: the token has critical header parameters, which are not supported")
+			}
+			return key(t)
+		}
+	}, set
 }
 
 // Middleware verifies Bearer tokens. It panics at startup when the key
