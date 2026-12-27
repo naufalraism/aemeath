@@ -140,6 +140,8 @@ A managed Redis (Upstash, Redis Cloud and the like) gives you a URL; `rediss://`
 
 Values are stored as JSON. Numbers come back as `float64` or, over 2^53, `int64`; `s.Int("n")` handles that. A Redis outage returns an error (HTTP 500) instead of silently logging everyone out.
 
+Set Redis's `maxmemory-policy` to `noeviction` (the default) for sessions. With a policy that throws keys away when the memory is full, visitors are logged out at random, and the note that keeps a user logged out everywhere can be thrown away before a session it ended, which then works again.
+
 ## CSRF
 
 Cookies are sent by the browser even when a hostile page triggers the request. `csrf.Middleware` blocks that.
