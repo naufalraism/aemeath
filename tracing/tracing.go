@@ -50,7 +50,7 @@ type Config struct {
 	QueueSize     int           // max buffered spans (default 2048)
 	BatchSize     int           // spans per export request (default 256)
 	FlushInterval time.Duration // default 5s
-	HTTPClient    *http.Client  // sends the exports; default: a client with a 5s timeout
+	HTTPClient    *http.Client  // sends the exports; default: a client with a 5s timeout. Redirects are not followed, unless it has a CheckRedirect
 	// IgnoreIncomingSampling makes the sampling decision here even when the
 	// request carries a traceparent: the trace still continues (same trace
 	// ID, the caller as parent), but its "sampled" flag is ignored. Set it on
@@ -143,6 +143,14 @@ func New(cfg Config) *Tracer {
 	}
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{Timeout: 5 * time.Second}
+	}
+	if cfg.HTTPClient.CheckRedirect == nil {
+		// net/http sends Headers, the API key of a hosted backend among them,
+		// along to whatever host a redirect names. A collector does not
+		// redirect; when one does, the export fails and the log says so.
+		c := *cfg.HTTPClient
+		c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		cfg.HTTPClient = &c
 	}
 	// The exporter goroutine starts with the first span to export, so a
 	// Tracer that is created but never used, or has no Endpoint, costs nothing.
