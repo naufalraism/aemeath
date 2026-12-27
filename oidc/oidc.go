@@ -10,8 +10,8 @@
 //	app.Handle("GET", "/auth/callback", func(c *aemeath.Ctx) error {
 //		id, err := p.Complete(c)
 //		if err != nil { return err }
-//		s := session.From(c)
-//		s.Set("sub", id.Issuer+"|"+id.Subject)
+//		err = session.From(c).Login(c.Context(), "sub", id.Issuer+"|"+id.Subject)
+//		if err != nil { return err }
 //		return c.Redirect(302, "/")
 //	})
 //
@@ -244,8 +244,9 @@ func (p *Provider) failed(c *aemeath.Ctx, reason string, cause error) error {
 // (constant time), exchanges the code with the PKCE verifier, verifies the ID
 // token (signature through the provider's JWKS, issuer, audience, expiry and
 // the nonce) and returns the Identity. The login can only be completed once.
-// On success it renews the session id (see session.Session.Renew), so the app
-// only sets who logged in.
+// On success it renews the session id (see session.Session.Renew). Store who
+// logged in with session.Session.Login, not Set: LogoutOthers and LogoutUser
+// know the user from it, and what another user left in the session goes.
 func (p *Provider) Complete(c *aemeath.Ctx) (*Identity, error) {
 	s, err := sessionOf(c)
 	if err != nil {

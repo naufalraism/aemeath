@@ -224,6 +224,8 @@ What it enforces:
 - JWKS keys are cached, refreshed after a key rotation, and refreshes are rate limited, so a flood of tokens with random `kid` values cannot make your server hammer the provider. If the provider is down, cached keys keep working. The URL must be `https`.
 - RSA keys under 2048 bits are rejected.
 
+**Set `Audience` when the keys sign for more than your API.** Some providers use one set of keys for every customer: without `Audience` (or an `Issuer` of your own), a token that somebody got for their own project is a login in your app.
+
 Read the verified claims with `jwt.Claims(c)` and `jwt.UserID(c)`. Create tokens with `jwt.Issue("RS256", privateKey, jwt.IssueOptions{Subject: "42", TTL: 15 * time.Minute, KeyID: "2026-01"})`; `kid` lets verifiers pick the right key after a rotation.
 
 To check a token outside the middleware (the first message of a WebSocket, a token in a query string for a download link, a worker), build a verifier from the same configuration:

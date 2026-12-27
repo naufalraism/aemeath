@@ -37,6 +37,8 @@ A `json`-tagged field on a `GET` or `DELETE` route is never bound, because those
 
 A plain handler registered with `app.Handle` has no input struct; it reads a path parameter with `c.Param("id")` and everything else from `c.R`.
 
+> **A path parameter can hold a slash.** `{name}` matches one segment of the URL as it was sent, and its value is decoded: `GET /files/..%2F..%2Fetc%2Fpasswd` gives `../../etc/passwd`. Never join a parameter to a folder. Open files with `os.OpenInRoot(dir, name)`, which refuses to leave the folder, serve them with `app.Static`, or accept only names you expect: `path:"name" validate:"pattern=^[a-z0-9-]+$"`.
+
 ## Changing some fields (PATCH)
 
 A `PATCH` has three cases for a field: not sent (leave it alone), `null` (clear it) and a value. The first two both leave a pointer `nil`, so ask `c.Sent` whether the field was in the body:

@@ -270,8 +270,9 @@ func (p *Plugin) failed(c *aemeath.Ctx, reason string, cause error) error {
 // (constant time) against the one Begin stored, exchanges the code (with the
 // PKCE verifier) and fetches UserInfoURL. A login can be
 // completed once: the stored state is removed whatever happens. On success it
-// renews the session id (see session.Session.Renew), so the app only sets
-// who logged in.
+// renews the session id (see session.Session.Renew). Store who logged in with
+// session.Session.Login, not Set: LogoutOthers and LogoutUser know the user
+// from it, and what another user left in the session goes.
 func (p *Plugin) Complete(c *aemeath.Ctx) (*Login, error) {
 	s, err := sessionOf(c)
 	if err != nil {

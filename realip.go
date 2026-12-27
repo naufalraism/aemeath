@@ -13,6 +13,10 @@ import (
 // it when the app cannot be reached directly from the internet, or anyone
 // could send X-Forwarded-For.
 //
+// A client that is itself in one of these ranges, such as a colleague on the
+// office network or a VPN, looks like one more proxy, so it can still name any
+// address. When such clients matter, list the addresses of your proxies.
+//
 // Each call returns a new slice, so changing it affects only your copy.
 func PrivateNetworks() []string {
 	return []string{
