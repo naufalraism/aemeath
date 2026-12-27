@@ -513,6 +513,10 @@ func (s *Session) renew(ctx context.Context) error {
 // It also remembers whose session this is, for LogoutOthers and LogoutUser.
 // That costs one more Load per request of a logged-in visitor.
 //
+// What the visitor stored before logging in, such as a cart, is kept. When
+// the session was logged in as another user, it is dropped: that user's role
+// must not go to the next one. A key set earlier in the same request stays.
+//
 // After Destroy in the same request it starts from nothing: the old session
 // is deleted with everything in it, and the new one holds this login.
 func (s *Session) Login(ctx context.Context, key string, value any) error {
@@ -524,7 +528,7 @@ func (s *Session) Login(ctx context.Context, key string, value any) error {
 	if err != nil {
 		return err
 	}
-	if err := s.startLogin(ctx); err != nil {
+	if err := s.startLogin(ctx, key, note); err != nil {
 		return err
 	}
 	s.Set(key, value)
@@ -535,7 +539,7 @@ func (s *Session) Login(ctx context.Context, key string, value any) error {
 
 // startLogin gives the session the new id of a login, and drops what it held
 // when that is not the visitor's any more.
-func (s *Session) startLogin(ctx context.Context) error {
+func (s *Session) startLogin(ctx context.Context, key, note string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	alive, err := s.alive(ctx)
@@ -545,10 +549,25 @@ func (s *Session) startLogin(ctx context.Context) error {
 	switch {
 	case s.destroy: // without this the login was thrown away with the old session
 		s.destroy, s.data, s.changes = false, map[string]any{}, nil
-	case !alive:
+	case !alive, s.isOther(key, note):
 		s.keepOwnChanges()
 	}
 	return s.renew(ctx)
+}
+
+// isOther reports whether the session was logged in as somebody else than
+// the user of note, whose id Login is about to store under key. The caller
+// holds s.mu.
+func (s *Session) isOther(key, note string) bool {
+	if was, _ := s.data[loginUser].(string); was != "" {
+		return was != note
+	}
+	// Logged in with Set alone.
+	if v, ok := s.data[key]; ok {
+		was, err := noteID(key, v)
+		return err != nil || was != note
+	}
+	return false
 }
 
 // keepOwnChanges drops what the session held before this request. The caller
