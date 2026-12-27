@@ -108,6 +108,12 @@ func (s *Session) record(key string, c change) {
 
 const stateKey = "aemeath.session"
 
+// cookieKey is the session key that holds the name of the cookie the session
+// was made for. Two apps that share a store, such as a shop and its back
+// office, each have their own cookie: without this, a customer's id sent in
+// the cookie of the back office was a login there.
+const cookieKey = internalPrefix + "cookie"
+
 // internalPrefix marks session keys owned by the framework (csrf, oidc).
 const internalPrefix = "aemeath."
 
@@ -175,6 +181,9 @@ func Middleware(cfg Config) aemeath.Middleware {
 				data, ok, err := cfg.Store.Load(c.Context(), ck.Value)
 				if err != nil {
 					return err
+				}
+				if made, _ := data[cookieKey].(string); made != "" && made != cfg.CookieName {
+					ok = false // made for another app's cookie; "" is a session from before v0.32.0
 				}
 				if ok {
 					ended, err := loggedOut(c.Context(), cfg.Store, data)
@@ -343,6 +352,7 @@ func (s *Session) commit(c *aemeath.Ctx) error {
 		}
 		return nil // not stored: ended meanwhile (logout, Renew, expiry)
 	}
+	s.data[cookieKey] = s.cfg.CookieName
 	if err := s.cfg.Store.Save(ctx, s.id, s.data, ttl); err != nil {
 		if errors.Is(err, ErrStoreFull) {
 			// A capacity limit, not a failure: the visitor gets no session

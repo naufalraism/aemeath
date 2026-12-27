@@ -63,6 +63,7 @@ If saving fails for another reason (Redis is down), the request is answered `500
 Safety properties, each covered by a test:
 
 - An id the server did not issue is **never adopted**.
+- A session belongs to the cookie it was made for: when two apps share one store, give each its own `CookieName`, and a session of the shop is no session in the back office.
 - Over HTTPS the cookie is named **`__Host-aemeath_session`**. A browser accepts a `__Host-` cookie only from the site itself, over HTTPS, with `Path=/` and no `Domain`, so a sibling subdomain or a plain-http page cannot plant a real session id in a visitor's browser (session fixation). With `Insecure`, a `Domain` or another `Path` the cookie is named `aemeath_session`; a `CookieName` you set is kept, and one with a `__Host-` or `__Secure-` prefix that browsers would refuse panics at startup.
 - **`s.Login(ctx, key, value)`** issues a new id, deletes the old one and sets the value: use it where a login succeeds, never `Set` alone, so an id planted before the login does not share the logged-in session. A cart from before the login is kept; when the session was logged in as **another** user, everything of that user is dropped, so the next person at that browser does not inherit a role. `oidc` and `oauth2` `Complete` renew the id themselves. Call `Renew` whenever the user's privilege changes otherwise (becoming admin), and `LogoutOthers` when the password changes.
 - A cookie is only sent when the session was touched, so anonymous visitors get none.
