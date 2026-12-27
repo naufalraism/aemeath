@@ -29,6 +29,7 @@ type fakeOpts struct {
 	loginOnly   bool   // offer AUTH LOGIN only
 	cramOnly    bool   // offer AUTH CRAM-MD5 only
 	hangUp      bool   // close the connection right after taking the message
+	mute        bool   // never answer QUIT
 	listen      string // address to listen on (default 127.0.0.1)
 }
 
@@ -163,6 +164,8 @@ func (f *fakeServer) serve(conn net.Conn, o fakeOpts, cert tls.Certificate) {
 			if o.hangUp {
 				return
 			}
+		case upper == "QUIT" && o.mute:
+			// the client gives up and closes the connection
 		case upper == "QUIT":
 			say("221 bye")
 			return

@@ -120,6 +120,7 @@ func (p *Plugin) deliver(ctx context.Context, msg *message) error {
 	if err != nil {
 		return err
 	}
+	raw := conn                                                 // below TLS
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() }) // unblocks any read or write
 	defer stop()
 	defer func() { _ = conn.Close() }()
@@ -188,9 +189,16 @@ func (p *Plugin) deliver(ctx context.Context, msg *message) error {
 	// The server has taken the message. Some close the connection right away,
 	// and a failed goodbye reported as a failed Send made a job send the
 	// same email again on each retry.
+	// Nor is the answer to it worth waiting for: a slow one held the caller
+	// until the timeout.
+	_ = raw.SetDeadline(time.Now().Add(goodbyeTimeout))
 	_ = c.Quit()
 	return nil
 }
+
+// goodbyeTimeout is how long the server may take to answer QUIT, once it has
+// the message.
+const goodbyeTimeout = time.Second
 
 // isLoopback reports whether host is this machine, where plain TCP crosses no
 // network.
