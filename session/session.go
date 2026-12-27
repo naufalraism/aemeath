@@ -607,7 +607,10 @@ func (s *Session) ExpireIn(d time.Duration) { s.mu.Lock(); defer s.mu.Unlock(); 
 func (s *Session) Destroy() { s.mu.Lock(); defer s.mu.Unlock(); s.destroy = true }
 
 // ErrStoreFull is returned by MemoryStore.Save when the store holds MaxSessions
-// live sessions and the id is new. The middleware then sends no cookie, so the
+// live sessions and the id is new. Sessions that hold only a CSRF token or a
+// login in progress do not count: one of them, at random, gives way, so that a
+// flood of visitors who ask for a token does not keep others from logging in.
+// Otherwise the middleware then sends no cookie, so the
 // visitor simply gets no session until older ones expire; the response is
 // the handler's, and a line is logged at most once a minute. Existing
 // sessions keep working (a Renew during that time loses its session).
@@ -623,7 +626,7 @@ const (
 // MemoryStore is an in-process Store, suitable for development, tests and a
 // single small instance. Expired sessions are swept in the background of Save
 // (no goroutine) and the number of live sessions is capped, so a flood of
-// one-time visitors cannot grow memory without bound. Use a shared store such as
+// one-time visitors cannot grow memory without bound (see ErrStoreFull). Use a shared store such as
 // cache.NewSessionStore (Redis) when you run more than one instance.
 type MemoryStore struct {
 	mu        sync.Mutex
@@ -633,6 +636,40 @@ type MemoryStore struct {
 	max       int
 	lastSweep time.Time
 	deleted   int // entries deleted since the map was last rebuilt
+
+	// spare are the sessions that hold nothing of the application's: a CSRF
+	// token, or a login in progress. They give way when the store is full.
+	spare map[string]struct{}
+}
+
+// isSpare reports whether a session holds only what the framework keeps in it.
+// A login has a key of the application's too, the one given to Login.
+func isSpare(data map[string]any) bool {
+	for k := range data {
+		if !strings.HasPrefix(k, internalPrefix) {
+			return false
+		}
+	}
+	return len(data) > 0
+}
+
+// put stores a session. The caller holds s.mu.
+func (s *MemoryStore) put(id string, e entry, spare bool) {
+	s.m[id] = e
+	if spare {
+		s.spare[id] = struct{}{}
+	} else {
+		delete(s.spare, id)
+	}
+}
+
+// drop removes a session. The caller holds s.mu.
+func (s *MemoryStore) drop(id string) {
+	if _, ok := s.m[id]; ok {
+		delete(s.m, id)
+		delete(s.spare, id)
+		s.deleted++
+	}
 }
 
 // entry keeps a session encoded as JSON, as a shared store such as Redis
@@ -647,7 +684,7 @@ type entry struct {
 
 // NewMemoryStore creates a MemoryStore capped at DefaultMaxSessions live sessions.
 func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{m: map[string]entry{}, notes: map[string]entry{}, now: time.Now, max: DefaultMaxSessions}
+	return &MemoryStore{m: map[string]entry{}, notes: map[string]entry{}, spare: map[string]struct{}{}, now: time.Now, max: DefaultMaxSessions}
 }
 
 // WithClock replaces the clock the store uses to expire sessions. It is
@@ -701,8 +738,7 @@ func (s *MemoryStore) sweep(now time.Time) {
 	}
 	for id, e := range s.m {
 		if !e.expires.After(now) {
-			delete(s.m, id)
-			s.deleted++
+			s.drop(id)
 		}
 	}
 	s.lastSweep = now
@@ -712,6 +748,11 @@ func (s *MemoryStore) sweep(now time.Time) {
 			fresh[id] = e
 		}
 		s.m, s.deleted = fresh, 0
+		spare := make(map[string]struct{}, len(s.spare))
+		for id := range s.spare {
+			spare[id] = struct{}{}
+		}
+		s.spare = spare
 	}
 }
 
@@ -726,8 +767,7 @@ func (s *MemoryStore) Load(_ context.Context, id string) (map[string]any, bool, 
 	e, ok := s.m[id]
 	if !ok || !e.expires.After(s.now()) {
 		if ok {
-			delete(s.m, id)
-			s.deleted++
+			s.drop(id)
 		}
 		return nil, false, nil
 	}
@@ -767,9 +807,15 @@ func (s *MemoryStore) Save(_ context.Context, id string, d map[string]any, ttl t
 		s.sweep(now)
 	}
 	if !exists && len(s.m) >= s.max {
-		return ErrStoreFull
+		for id := range s.spare { // some session: a map has no order
+			s.drop(id)
+			break
+		}
+		if len(s.m) >= s.max {
+			return ErrStoreFull
+		}
 	}
-	s.m[id] = entry{data: raw, expires: now.Add(ttl)}
+	s.put(id, entry{data: raw, expires: now.Add(ttl)}, isSpare(d))
 	return nil
 }
 
@@ -785,7 +831,7 @@ func (s *MemoryStore) Update(_ context.Context, id string, d map[string]any, ttl
 	if e, ok := s.m[id]; !ok || !e.expires.After(now) {
 		return false, nil
 	}
-	s.m[id] = entry{data: raw, expires: now.Add(ttl)}
+	s.put(id, entry{data: raw, expires: now.Add(ttl)}, isSpare(d))
 	return true, nil
 }
 
@@ -793,9 +839,6 @@ func (s *MemoryStore) Update(_ context.Context, id string, d map[string]any, ttl
 func (s *MemoryStore) Delete(_ context.Context, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.m[id]; ok {
-		delete(s.m, id)
-		s.deleted++
-	}
+	s.drop(id)
 	return nil
 }
