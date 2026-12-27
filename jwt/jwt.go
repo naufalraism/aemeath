@@ -42,6 +42,7 @@ type Config struct {
 	// *rsa.PublicKey (RS256/384/512, PS256/384/512), an *ecdsa.PublicKey (ES256/384/512)
 	// or an ed25519.PublicKey (EdDSA). Only the algorithms that fit the key are accepted,
 	// so a token cannot be forged by "signing" it with the public key as an HMAC secret.
+	// An RSA key must have at least 2048 bits.
 	PublicKey crypto.PublicKey
 
 	// JWKSURL fetches the provider's public keys (for example
@@ -122,6 +123,9 @@ func newParser(cfg Config) (*gojwt.Parser, func(context.Context) gojwt.Keyfunc, 
 		methods = methodsForKey(cfg.PublicKey)
 		if len(methods) == 0 {
 			panic(fmt.Sprintf("aemeath/jwt: unsupported Config.PublicKey type %T", cfg.PublicKey))
+		}
+		if k, ok := cfg.PublicKey.(*rsa.PublicKey); ok && k.N.BitLen() < minRSABits {
+			panic(fmt.Sprintf("aemeath/jwt: Config.PublicKey is an RSA key of %d bits; shorter than %d can be factored, and then anyone signs tokens (openssl genrsa 2048 makes a good one)", k.N.BitLen(), minRSABits))
 		}
 		pub := cfg.PublicKey
 		keyFunc = func(context.Context) gojwt.Keyfunc { return func(*gojwt.Token) (any, error) { return pub, nil } }

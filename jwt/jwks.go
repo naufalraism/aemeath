@@ -20,7 +20,7 @@ import (
 	"github.com/naufalraism/aemeath/internal/tlsonly"
 )
 
-// minRSABits is the smallest RSA key accepted from a JWKS: shorter keys can be factored.
+// minRSABits is the smallest RSA key accepted: shorter keys can be factored.
 const minRSABits = 2048
 
 // ErrKeyNotFound means no key with the requested id is published by the JWKS endpoint.
