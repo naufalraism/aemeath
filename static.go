@@ -88,12 +88,24 @@ func (n noListingFS) Open(name string) (http.File, error) {
 func noSniff(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		sandboxXML(w.Header(), path.Ext(r.URL.Path))
 		if p := r.URL.Path; p != "" && !strings.HasSuffix(p, "/") && !knownType(path.Ext(p)) {
 			// A directory asked for without its slash only gets a redirect.
 			w.Header().Set("Content-Type", "application/octet-stream")
 		}
 		h.ServeHTTP(w, r)
 	})
+}
+
+// sandboxXML keeps scripts in an XML document from running. A browser that is
+// sent to one draws it as a page, and an element of XHTML in it may be a
+// script: an uploaded schema.xsd was a page of the site. XHTML and SVG are
+// left alone, since those may be pages of the app's own.
+func sandboxXML(h http.Header, ext string) {
+	t, _, _ := mime.ParseMediaType(mime.TypeByExtension(ext))
+	if (strings.HasSuffix(t, "/xml") || strings.HasSuffix(t, "+xml")) && t != "application/xhtml+xml" && t != "image/svg+xml" {
+		h.Add("Content-Security-Policy", "sandbox")
+	}
 }
 
 func knownType(ext string) bool { return ext != "" && mime.TypeByExtension(ext) != "" }
@@ -109,7 +121,9 @@ func httpHandler(h http.Handler) HandlerFunc {
 // disabled, dotfiles (.env, .git/...) are never served, and global middlewares (Logger, CORS, SecurityHeaders, ...) apply.
 // Every file is sent with X-Content-Type-Options: nosniff, and a file whose
 // extension has no known type is sent as application/octet-stream rather
-// than guessed from its content, so an uploaded file can never run as a page.
+// than guessed from its content. An XML file gets Content-Security-Policy:
+// sandbox, so scripts in it do not run. An upload saved with package storage
+// can therefore never run as a page.
 // For the build of a React or Vue app, use SPA.
 func (a *App) Static(prefix string, dir string) {
 	a.serveDir(prefix, noSniff(http.FileServer(noListingFS{rootDir(dir)})))

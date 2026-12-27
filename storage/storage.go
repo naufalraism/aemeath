@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"mime"
 	"os"
 	"path/filepath"
 	"strings"
@@ -129,17 +130,34 @@ func shorten(name string, max int) string {
 // look like (a PNG header followed by <script> passes accept:"image/png").
 var activeExts = map[string]bool{
 	".html": true, ".htm": true, ".xhtml": true, ".xht": true, ".shtml": true, ".mht": true, ".mhtml": true,
+	".shtm": true, ".xhtm": true,
 	".svg": true, ".svgz": true, ".xml": true, ".xsl": true, ".xslt": true,
-	".js": true, ".mjs": true, ".cjs": true, ".swf": true, ".hta": true, ".htc": true,
+	".xsd": true, ".rng": true, ".xbl": true, ".rdf": true, ".rdfs": true, ".owl": true, ".owx": true,
+	".atom": true, ".rss": true, ".mml": true, ".mathml": true, ".xul": true,
+	".js": true, ".mjs": true, ".cjs": true, ".jsm": true, ".es": true, ".swf": true, ".hta": true, ".htc": true,
 	".php": true, ".phtml": true, ".phar": true, ".pht": true, ".phps": true,
 	".php3": true, ".php4": true, ".php5": true, ".php6": true, ".php7": true, ".php8": true,
 	".asp": true, ".aspx": true, ".jsp": true, ".cgi": true,
 }
 
+// activeType reports whether a browser renders or runs files of the type t.
+// It covers the extensions activeExts does not know: which type an extension
+// has comes from this system's own list, and .xsd was application/xml there.
+func activeType(t string) bool {
+	t, _, _ = mime.ParseMediaType(t)
+	switch t {
+	case "text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml", "application/xslt+xml",
+		"application/rdf+xml", "application/mathml+xml", "application/atom+xml", "application/rss+xml",
+		"text/javascript", "application/javascript", "application/ecmascript", "text/ecmascript":
+		return true
+	}
+	return false
+}
+
 // neutralize appends ".txt" to a name with an active extension, so the file
 // is served as plain text by Static, http.FileServer, nginx and the like.
 func neutralize(name string) string {
-	if activeExts[strings.ToLower(filepath.Ext(name))] {
+	if ext := strings.ToLower(filepath.Ext(name)); activeExts[ext] || activeType(mime.TypeByExtension(ext)) {
 		return name + ".txt"
 	}
 	return name
