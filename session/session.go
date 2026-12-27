@@ -283,7 +283,10 @@ func (w *commitWriter) FlushError() error {
 		w.WriteHeader(http.StatusOK)
 	}
 	if w.failed {
-		return nil
+		// The 500 goes out now, and a stream learns that nothing it sends
+		// arrives: it went on, and its client waited for the end of it.
+		_ = http.NewResponseController(w.ResponseWriter).Flush()
+		return fmt.Errorf("session: the response was replaced by a 500: %w", w.err)
 	}
 	return http.NewResponseController(w.ResponseWriter).Flush()
 }
