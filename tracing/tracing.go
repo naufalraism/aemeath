@@ -270,7 +270,7 @@ func (t *Tracer) newSpan(name string, kind int, traceID, parentID string, sample
 		traceID = randHex(16)
 		sampled = t.cfg.SampleRatio >= 1 || randFloat() < t.cfg.SampleRatio
 	}
-	return &Span{traceID: traceID, spanID: randHex(8), parentID: parentID, name: name, start: time.Now(), attrs: map[string]string{}, sampled: sampled, kind: kind, tracer: t}
+	return &Span{traceID: traceID, spanID: randHex(8), parentID: parentID, name: strings.Clone(name), start: time.Now(), attrs: map[string]string{}, sampled: sampled, kind: kind, tracer: t}
 }
 
 // Start begins a child span of the span in ctx (or a new trace when there is none).
@@ -287,7 +287,7 @@ func (t *Tracer) Start(ctx context.Context, name string) (context.Context, *Span
 
 // SetAttr sets a string attribute. Do not put secrets or personal data in attributes.
 func (s *Span) SetAttr(k, v string) {
-	v = strings.Clone(v) // v may be a part of a long text, which the waiting span would keep
+	k, v = strings.Clone(k), strings.Clone(v) // either may be a part of a long text, which the waiting span would keep
 	s.mu.Lock()
 	s.attrs[k] = v
 	s.mu.Unlock()
