@@ -289,11 +289,26 @@ func (a *App) Handle(method, path string, h HandlerFunc, opts ...RouteOption) {
 	var wrapped HandlerFunc
 	a.mux.HandleFunc(method+" "+path, func(w http.ResponseWriter, r *http.Request) {
 		once.Do(func() { wrapped = a.wrap(h) })
-		c := newCtx(w, r, a)
-		if err := wrapped(c); err != nil {
-			a.writeError(c, err)
-		}
+		a.respond(newCtx(w, r, a), wrapped)
 	})
+}
+
+// respond runs the handler of one request and answers its error.
+func (a *App) respond(c *Ctx, h HandlerFunc) {
+	defer c.removeUploads(c.R)
+	if err := h(c); err != nil {
+		a.writeError(c, err)
+	}
+}
+
+// removeUploads deletes the temporary files of a multipart form that was
+// parsed on a copy of the request. net/http does that for the request it
+// made, orig; RealIP, Timeout, jwt and tracing put a copy in c.R, and a form
+// parsed on the copy is unknown to it: the files stayed on the disk for good.
+func (c *Ctx) removeUploads(orig *http.Request) {
+	if f := c.R.MultipartForm; f != nil && c.R != orig {
+		_ = f.RemoveAll()
+	}
 }
 
 // plainOptions applies the options of a plain route to its handler.
@@ -403,9 +418,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return NotFound("route not found")
 		}
 	})
-	if err := wrapped(c); err != nil {
-		a.writeError(c, err)
-	}
+	a.respond(c, wrapped)
 }
 
 // DefaultMaxHeaderBytes is the header limit NewServer sets (64 KiB): plenty

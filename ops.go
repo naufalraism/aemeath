@@ -125,7 +125,10 @@ func Timeout(d time.Duration) Middleware {
 			ctx, cancel := context.WithTimeout(orig.Context(), d)
 			defer cancel()
 			c.R = orig.WithContext(ctx)
-			defer func() { c.R = orig }()
+			defer func() {
+				c.removeUploads(orig) // orig does not know a form parsed on the copy
+				c.R = orig
+			}()
 
 			err := next(c)
 			if err != nil && (errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded)) {
