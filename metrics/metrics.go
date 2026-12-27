@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -190,6 +191,11 @@ func (f *family) get(vals []string) *series {
 	if ok {
 		return s
 	}
+	// Copies: a series stays for good, and a value may be a part of a long text.
+	key, vals = strings.Clone(key), slices.Clone(vals)
+	for i, v := range vals {
+		vals[i] = strings.Clone(v)
+	}
 	if len(f.series) >= maxSeries {
 		over := make([]string, len(vals))
 		for i := range over {
@@ -201,7 +207,7 @@ func (f *family) get(vals []string) *series {
 		}
 		vals = over
 	}
-	s = &series{values: append([]string(nil), vals...)}
+	s = &series{values: vals}
 	if f.typ == "histogram" {
 		s.buckets = make([]uint64, len(f.buckets))
 	}
