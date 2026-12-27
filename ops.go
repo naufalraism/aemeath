@@ -95,7 +95,7 @@ func accessLog(logger func(*Ctx) *slog.Logger) Middleware {
 					panic(r)
 				}
 				status := sw.status
-				if err != nil {
+				if err != nil && !sw.written {
 					status = statusOf(err)
 				}
 				attrs = append(attrs, "status", status)
