@@ -254,18 +254,34 @@ func (r *Runner) Every(interval time.Duration, j Job) error {
 
 func (r *Runner) worker() {
 	defer r.workersWG.Done()
+	var running *task
+	defer func() {
+		if running == nil {
+			return // the queue is closed
+		}
+		// The job called runtime.Goexit, as t.FailNow of a test helper does. It
+		// ends this goroutine whatever we do, and the worker with it: the
+		// attempt failed, and another worker takes its place.
+		r.settle(running, errGoexit)
+		r.workersWG.Add(1)
+		go r.worker()
+	}()
 	for t := range r.queue {
 		r.waiting.Add(-1)
-		r.execute(t)
+		running = t
+		err := r.runSafely(t.job)
+		running = nil
+		r.settle(t, err)
 	}
 }
 
-// execute runs one attempt of a job. A failed attempt with retries left is
+var errGoexit = errors.New("the job called runtime.Goexit")
+
+// settle records how an attempt ended. A failed one with retries left is
 // scheduled again after its backoff without keeping the worker: the worker
 // takes the next job meanwhile.
-func (r *Runner) execute(t *task) {
+func (r *Runner) settle(t *task, err error) {
 	name := fmt.Sprintf("%T", t.job)
-	err := r.runSafely(t.job)
 	if err == nil {
 		r.succeeded.Add(1)
 		t.finish()
