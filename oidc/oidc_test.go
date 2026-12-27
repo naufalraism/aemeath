@@ -109,8 +109,13 @@ func (f *fakeIdP) app(t *testing.T) (*aemeath.App, *oidc.Provider) {
 
 // login drives Begin, "visits" the provider, and returns the callback request parts.
 func (f *fakeIdP) login(t *testing.T, app *aemeath.App) (cookie *http.Cookie, state string) {
+	return f.loginAt(t, app, "/login")
+}
+
+// loginAt is login with another route that calls Begin.
+func (f *fakeIdP) loginAt(t *testing.T, app *aemeath.App, path string) (cookie *http.Cookie, state string) {
 	w := httptest.NewRecorder()
-	app.ServeHTTP(w, httptest.NewRequest("GET", "/login", nil))
+	app.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 	if w.Code != 302 {
 		t.Fatalf("begin: %d %s", w.Code, w.Body)
 	}

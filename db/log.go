@@ -21,7 +21,8 @@ const slowStatement = 200 * time.Millisecond
 // statements, as records of the app's logger (slog.Default() until the plugin
 // is registered). A missing row is a normal 404 and is not logged. The SQL is
 // logged with placeholders and without its values, which hold e-mail
-// addresses, password hashes and tokens.
+// addresses, password hashes and tokens; so is the text of the error (see
+// withoutValues).
 type sqlLog struct {
 	level logger.LogLevel
 	app   *atomic.Pointer[aemeath.App] // set by Apply; shared by the copies LogMode makes
@@ -82,7 +83,7 @@ func (l *sqlLog) Trace(ctx context.Context, begin time.Time, statement func() (s
 		attrs = append(attrs, "rows", rows)
 	}
 	if err != nil {
-		attrs = append(attrs, "error", err)
+		attrs = append(attrs, "error", withoutValues(err.Error(), sql))
 	}
 	l.log().Log(ctx, level, msg, append(attrs, "source", utils.FileWithLineNum())...)
 }

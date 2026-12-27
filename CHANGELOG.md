@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here.
 
+## [0.34.0] - 2026-12-27
+
+The sixth audit attacked what v0.32.0 and v0.33.0 changed. **Upgrade if your app uses sessions with `session.NewMemoryStore`.**
+
+### Security
+
+- **A long Cookie header no longer fills the memory through `session.NewMemoryStore`.** The store kept the whole header with the session id, up to 64 KiB for every session: 2,000 sessions held 125 MiB. Nobody had to log in when the app saves something for every visitor. v0.28.0 had the hole already.
+- **`Session.Int` reads a number that does not fit as 0**, as documented. An id over 2^64, as a provider may send it, read as the largest int, so two users with such ids were the same user.
+- **`tracing`: waiting spans hold only the text they send.** A long `traceparent` header of a future version was kept whole: 2,000 requests held 126 MiB while the collector was slow. The same went for an attribute cut from a long text.
+- **The SQL log leaves values out of the error too.** MySQL and PostgreSQL put a value they refuse into the text (`Incorrect integer value: 'ana@example.com'`); it is written as `***` now, and the names of columns and tables stay.
+
+### Fixed
+
+- **`oidc` and `oauth2`: a login succeeds when the session of the login in progress is gone** by the time the provider answers, for example because a full store gave its place away. The visitor got a 401. Nothing of the ended session comes back.
+- **`metrics`: a series does not hold the long text its label value was cut from.**
+
+### Docs
+
+- An error your handler returns is logged as a 500 with its whole text, which can hold a value the database refused ([Databases](docs/guide/database.md)).
+- The CLI pages describe CLI v0.17.0, which starts new projects on v0.34.0.
+
 ## [0.33.0] - 2026-12-27
 
 The fifth audit, second half: the database, background jobs, email, metrics and tracing.

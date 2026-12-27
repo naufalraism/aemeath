@@ -233,7 +233,9 @@ func parseTraceparent(h string) (traceID, parentID string, sampled, ok bool) {
 		return "", "", false, false
 	}
 	flags, _ := strconv.ParseUint(p[3], 16, 8)
-	return p[1], p[2], flags&1 == 1, true
+	// Copies: a later version may have more after the flags, and a waiting span
+	// would keep the whole header.
+	return strings.Clone(p[1]), strings.Clone(p[2]), flags&1 == 1, true
 }
 
 // Traceparent formats the header for an outgoing request.
@@ -284,7 +286,12 @@ func (t *Tracer) Start(ctx context.Context, name string) (context.Context, *Span
 }
 
 // SetAttr sets a string attribute. Do not put secrets or personal data in attributes.
-func (s *Span) SetAttr(k, v string) { s.mu.Lock(); s.attrs[k] = v; s.mu.Unlock() }
+func (s *Span) SetAttr(k, v string) {
+	v = strings.Clone(v) // v may be a part of a long text, which the waiting span would keep
+	s.mu.Lock()
+	s.attrs[k] = v
+	s.mu.Unlock()
+}
 
 // SetError marks the span as failed.
 func (s *Span) SetError() { s.mu.Lock(); s.failed = true; s.mu.Unlock() }
@@ -355,9 +362,7 @@ const maxClientAttr = 1024
 // requests kept 160 MiB while the collector was slow.
 func clip(s string) string {
 	if len(s) <= maxClientAttr {
-		// A copy: s is a part of the request line, and would keep all of it,
-		// a long query string included.
-		return strings.Clone(s)
+		return s
 	}
 	n := maxClientAttr
 	for n > 0 && !utf8.RuneStart(s[n]) {

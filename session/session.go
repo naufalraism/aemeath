@@ -22,6 +22,7 @@ import (
 
 	"github.com/naufalraism/aemeath"
 	"github.com/naufalraism/aemeath/internal/exactjson"
+	"github.com/naufalraism/aemeath/internal/freshlogin"
 )
 
 // Store persists session data by id.
@@ -178,7 +179,10 @@ func Middleware(cfg Config) aemeath.Middleware {
 			}
 			s := &Session{cfg: cfg, data: map[string]any{}, full: full}
 			if ck, err := c.R.Cookie(cfg.CookieName); err == nil && validID(ck.Value) {
-				data, ok, err := cfg.Store.Load(c.Context(), ck.Value)
+				// A copy: the value is a part of the Cookie header, and a store
+				// that keeps it would keep all of the header.
+				id := strings.Clone(ck.Value)
+				data, ok, err := cfg.Store.Load(c.Context(), id)
 				if err != nil {
 					return err
 				}
@@ -192,11 +196,11 @@ func Middleware(cfg Config) aemeath.Middleware {
 					}
 					if ended {
 						// Logged out from another device: the visitor starts afresh.
-						if err := cfg.Store.Delete(c.Context(), ck.Value); err != nil {
+						if err := cfg.Store.Delete(c.Context(), id); err != nil {
 							return err
 						}
 					} else {
-						s.id, s.data, s.loaded = ck.Value, data, true
+						s.id, s.data, s.loaded = id, data, true
 					}
 				}
 			}
@@ -446,8 +450,11 @@ func (s *Session) Int(key string) int {
 			return 0
 		}
 		return int(u)
-	case json.Number: // a store of your own that decodes with UseNumber
-		i, _ := strconv.Atoi(n.String())
+	case json.Number: // over 64 bits, or from a store of your own that decodes with UseNumber
+		i, err := strconv.Atoi(n.String())
+		if err != nil {
+			return 0 // Atoi gives the largest int for a number that does not fit
+		}
 		return i
 	case float64:
 		// float64(math.MaxInt) rounds up to 2^63, which does not fit.
@@ -480,7 +487,10 @@ func (s *Session) Renew(ctx context.Context) error {
 	if ok, err := s.alive(ctx); err != nil {
 		return err
 	} else if !ok {
-		return ErrEnded
+		if !freshlogin.Is(ctx) {
+			return ErrEnded
+		}
+		s.keepOwnChanges() // the login of oidc or oauth2: it starts from nothing
 	}
 	return s.renew(ctx)
 }
