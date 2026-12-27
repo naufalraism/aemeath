@@ -45,7 +45,7 @@ func TestExportFailuresUseTheAppLogger(t *testing.T) {
 
 	t.Run("plugin: the app's logger", func(t *testing.T) {
 		var logs lockedBuf
-		tr := tracing.New(tracing.Config{ServiceName: "svc", Endpoint: "http://127.0.0.1:1/v1/traces"})
+		tr := tracing.New(tracing.Config{ServiceName: "svc", Endpoint: "http://127.0.0.1:1/logger-test"})
 		app := aemeath.New()
 		app.SetLogger(slog.New(slog.NewJSONHandler(&logs, nil)))
 		if err := app.RegisterPlugin(tr); err != nil {
@@ -58,13 +58,13 @@ func TestExportFailuresUseTheAppLogger(t *testing.T) {
 	})
 	t.Run("Config.Logger", func(t *testing.T) {
 		var logs lockedBuf
-		tr := tracing.New(tracing.Config{ServiceName: "svc", Endpoint: "http://127.0.0.1:1/v1/traces", Logger: slog.New(slog.NewJSONHandler(&logs, nil))})
+		tr := tracing.New(tracing.Config{ServiceName: "svc", Endpoint: "http://127.0.0.1:1/logger-test", Logger: slog.New(slog.NewJSONHandler(&logs, nil))})
 		exportOnce(tr)
 		if !strings.Contains(logs.String(), "aemeath/tracing") {
 			t.Errorf("Config.Logger got %q", logs.String())
 		}
 	})
-	if strings.Contains(std.String(), "aemeath/tracing") {
+	if strings.Contains(std.String(), "logger-test") { // a tracer of another test may write there
 		t.Errorf("the standard log got: %q", std.String())
 	}
 }

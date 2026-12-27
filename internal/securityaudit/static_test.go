@@ -35,7 +35,7 @@ func TestStatic_TraversalAndHiddenFiles(t *testing.T) {
 
 // http.Dir follows symbolic links. Only a problem if someone can create one
 // inside the served directory (an extracted zip, a shared volume).
-func TestStatic_FollowsSymlinks(t *testing.T) {
+func TestStatic_LinksStayInside(t *testing.T) {
 	root := t.TempDir()
 	pub := filepath.Join(root, "public")
 	_ = os.MkdirAll(pub, 0o755)
@@ -47,8 +47,7 @@ func TestStatic_FollowsSymlinks(t *testing.T) {
 	app.Static("/s", pub)
 	w := httptest.NewRecorder()
 	app.ServeHTTP(w, httptest.NewRequest("GET", "/s/link.txt", nil))
-	t.Logf("/s/link.txt (symlink to a file outside the folder) -> %d %q", w.Code, w.Body.String())
-	if strings.Contains(w.Body.String(), "TOPSECRET") {
-		t.Log("NOTE: symlinks inside the served folder are followed outside it")
+	if w.Code != 404 || strings.Contains(w.Body.String(), "TOPSECRET") {
+		t.Errorf("a link to a file outside the folder: %d %q, want 404", w.Code, w.Body.String())
 	}
 }
