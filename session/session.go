@@ -470,6 +470,9 @@ func (s *Session) Int(key string) int {
 func (s *Session) Delete(key string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if _, ok := s.data[key]; !ok && !s.loaded {
+		return // nothing to delete: do not store a session for that
+	}
 	delete(s.data, key)
 	s.record(key, change{deleted: true})
 	s.dirty = true
