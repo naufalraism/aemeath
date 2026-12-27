@@ -2,6 +2,43 @@
 
 All notable changes to this project are documented here.
 
+## [0.32.0] - 2026-12-27
+
+The fifth audit attacked sessions, tokens, logins and the core of the server. **Upgrade if your app takes uploads or uses sessions.**
+
+### Security
+
+- **Uploads could fill the disk.** Behind `RealIP`, `Timeout`, `jwt` or `tracing`, the temporary file of a form that `csrf` or a plain handler read was never deleted, also when the request was refused. Nobody had to log in for that. They are deleted with the request now.
+- **A stolen session could survive a logout.** A request that was still running when its session ended could carry the login on with `Renew` or `LogoutOthers`, and in the second case log the owner out instead. Both return `session.ErrEnded` (a `401`) then.
+- **Logging in as another user kept the first user's session data**, such as `role: admin`. `session.Login` drops it now. What a visitor stored before logging in, such as a cart, is still kept.
+- **Ids over 2^53 (Snowflake ids, random 64-bit ids) changed on the way**, so one user could be read as another: in sessions (`s.Int`), JWT claims and `sub`, and the user info of `oauth2`. They come back exact, as an `int64`.
+- **An uploaded `.xsd` or `.rng` ran scripts as a page of the site**, where the system calls them XML and the upload folder is served. `storage` appends `.txt` to every type a browser draws, and `Static` and `Ctx.File` send XML with `Content-Security-Policy: sandbox`.
+- **100,000 requests for a CSRF token stopped every login for a day** with `MemoryStore`. When it is full, a session that holds only a token or a login in progress gives way.
+- **The client secret could travel in the clear**: `oauth2` took `http` URLs, and `oauth2`, `oidc` and the JWKS of `jwt` followed a redirect from `https` to `http`.
+- **RSA keys under 2048 bits are refused everywhere**, as the documentation said. `jwt.Config.PublicKey` and `jwt.Issue` took them.
+- **A session belongs to its cookie.** Two apps that share a store took each other's sessions.
+- **A JWT with a `crit` header is refused**, as RFC 7515 asks.
+- **`RateLimiter`**: the clients of one IPv6 `/48` together get 100 times the limit. Its owner had 65,536 addresses to spread requests over.
+
+### Fixed
+
+- **Keys of a JWKS that share a `kid`, or have none, all work.** Only the last one did.
+- **The redirects of the router** (`//x` to `/x`, `/x` to `/x/`) pass the middlewares: they are logged, limited and carry the security headers.
+
+### Upgrading
+
+- **`session.Renew` and `LogoutOthers` can return `session.ErrEnded`.** Return it from the handler as it is.
+- **If the app panics at startup**, a login provider has an `http://` URL (only `localhost` may), or a public RSA key is too short. The message says which.
+- **Whole numbers over 2^53 in sessions, claims and user info are `int64`**, not `float64`. Smaller ones are `float64` as before. A `session.Store` of your own should decode with `json.Decoder.UseNumber`.
+- **`storage.Save` appends `.txt` to more names**: `.xsd`, `.rng`, `.rdf`, `.owl`, `.atom`, `.rss`, `.mml`, `.xul` and a few more.
+- **An XML file from `Static` cannot run scripts.** Pages in XHTML and SVG are not touched.
+
+### Docs
+
+- A path parameter can hold `../` when the URL has `%2F`, and what to use instead of joining it to a folder ([Routing](docs/guide/routing.md)).
+- When a JWT needs `Audience`, and who can still choose an address behind `RealIP(PrivateNetworks()...)`.
+- The CLI pages describe CLI v0.15.0, which starts new projects on v0.32.0.
+
 ## [0.31.0] - 2026-12-26
 
 A fourth audit compared the server with the generated files on thousands of random types. **Read "A zero is a value" first**: it is a hole in the validation of the server.
