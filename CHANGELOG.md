@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented here.
 
+## [0.35.0] - 2026-12-27
+
+The whole code was read again, line by line, before 1.0. **Upgrade if the input of a route can contain itself**, such as a comment with replies or a menu with submenus.
+
+### Security
+
+- **A deeply nested body no longer fills the memory.** For an input type that contains itself, validation wrote out the name of every field on the way down: 8 requests of 71 KiB made the server take 2.8 GB. Earlier versions do this too.
+- **A long key is not repeated in every error.** For an input with a map, one request of 1 MB was answered with 95 MB. The name of a field in an error has 1024 bytes at most now; the middle of a longer one is `...`.
+- **`tracing`: the names of spans and attributes do not hold the long text they were cut from.** v0.34.0 did this for the values only.
+- **A stream (`Ctx.SSE`) keeps `Connection: close`** for a request with a `Transfer-Encoding`, as every other answer does. It said `keep-alive`, which a proxy that reads such requests differently could be tricked with.
+
+### Fixed
+
+- **`jwt`: a login provider that hangs no longer holds up requests** whose key is in the cache. Once the cache was 15 minutes old, they waited up to 10 seconds, over and over. Now the first one waits a second at most, and the others not at all until the provider answers.
+- **`/readyz`: every check has 5 seconds of its own**, as documented, and they run at the same time. They shared the 5 seconds, so a slow dependency made the healthy ones "failed" too.
+- **`SetMaxBodyBytes(math.MaxInt64)` reads the body.** Every JSON body was taken for an empty one.
+- **A shutdown hook that panics does not stop the others**, among them the one that closes the database. It is logged with its stack.
+- **A handler that returns a nil `*HTTPError` as its error gets a `500`** and a line in the log. The client got no answer.
+- **`Session.Delete` of a key a new visitor does not have makes no session.** The callback of `oidc` and `oauth2` did that for every request without a login in progress.
+- **The access log has the status that was sent** when a handler fails after it has answered.
+
+### Docs
+
+- `OnError` decides how an error looks, not its status in the access log, metrics and traces.
+- The CLI pages describe CLI v0.18.0, which starts new projects on v0.35.0.
+
 ## [0.34.0] - 2026-12-27
 
 The sixth audit attacked what v0.32.0 and v0.33.0 changed. **Upgrade if your app uses sessions with `session.NewMemoryStore`.**

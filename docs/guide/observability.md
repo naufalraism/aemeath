@@ -20,6 +20,8 @@ The cause of a `500` is logged **once**, with `request_id`, `method` and `path`,
 
 `AsHTTPError` logs nothing, so middleware and `OnError` handlers may call it freely.
 
+`OnError` decides how an error looks to the client. The access log, metrics and traces take the status from the error before that, so an error that `OnError` answers with a 404 is a 500 there. Give it its status where it is returned: `return aemeath.NotFound("no such order")`.
+
 In a handler, `c.Logger()` is the app's logger with the request's method, path and request id already attached:
 
 ```go

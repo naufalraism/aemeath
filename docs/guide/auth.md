@@ -223,7 +223,7 @@ What it enforces:
 
 - Only algorithms that fit the key are accepted. A token cannot be "signed" with an RSA public key used as an HMAC secret (algorithm confusion), and `alg: none` is rejected.
 - `exp` is required unless you set `AllowNoExpiry`. `Issuer`, `Audience` and `Leeway` are checked when set.
-- JWKS keys are cached, refreshed after a key rotation, and refreshes are rate limited, so a flood of tokens with random `kid` values cannot make your server hammer the provider. If the provider is down, cached keys keep working. The URL must be `https`.
+- JWKS keys are cached, refreshed after a key rotation, and refreshes are rate limited, so a flood of tokens with random `kid` values cannot make your server hammer the provider. If the provider is down or does not answer, cached keys keep working. The URL must be `https`.
 - RSA keys under 2048 bits are rejected.
 
 **Set `Audience` when the keys sign for more than your API.** Some providers use one set of keys for every customer: without `Audience` (or an `Issuer` of your own), a token that somebody got for their own project is a login in your app.
