@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"regexp"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -152,6 +153,18 @@ type namedCheck struct {
 	fn   HealthCheck
 }
 
+// run runs the check, with a limit of 5 seconds. A panic counts as a failure.
+func (ch namedCheck) run(ctx context.Context) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("panic: %v\n%s", r, debug.Stack())
+		}
+	}()
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return ch.fn(ctx)
+}
+
 // AddReadyCheck registers a dependency check reported by GET /readyz
 // (see EnableHealth), for example a database ping.
 func (a *App) AddReadyCheck(name string, fn HealthCheck) {
@@ -180,7 +193,8 @@ func (a *App) AddReadyCheck(name string, fn HealthCheck) {
 //
 //	GET /healthz   liveness: 200 as long as the process can answer
 //	GET /readyz    readiness: 200 when every check from AddReadyCheck passes
-//	               (each runs with a 5 second limit), otherwise 503; also 503
+//	               (they run at the same time, each with a 5 second limit),
+//	               otherwise 503; also 503
 //	               once a stop signal arrived (see SetShutdownDelay)
 //
 // The checks' error details are logged, not sent to the client.
@@ -196,12 +210,18 @@ func (a *App) EnableHealth() {
 		checks := append([]namedCheck(nil), a.readyChecks...)
 		a.readyMu.Unlock()
 
-		ctx, cancel := context.WithTimeout(c.Context(), 5*time.Second)
-		defer cancel()
+		// At the same time, each with its own 5 seconds: a slow dependency
+		// must not make the others look broken, nor add up with them.
+		errs := make([]error, len(checks))
+		var wg sync.WaitGroup
+		for i, ch := range checks {
+			wg.Go(func() { errs[i] = ch.run(c.Context()) })
+		}
+		wg.Wait()
 		results := make(map[string]string, len(checks))
 		status, code := "ok", http.StatusOK
-		for _, ch := range checks {
-			if err := ch.fn(ctx); err != nil {
+		for i, ch := range checks {
+			if err := errs[i]; err != nil {
 				c.Logger().Error("aemeath: readiness check failed", "check", ch.name, "error", err)
 				results[ch.name] = "failed"
 				status, code = "unavailable", http.StatusServiceUnavailable
