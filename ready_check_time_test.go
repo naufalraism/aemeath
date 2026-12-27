@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ func TestAReadyCheckDoesNotTakeTheTimeOfTheOthers(t *testing.T) {
 	app.EnableHealth()
 	app.AddReadyCheck("slow", func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() })
 	app.AddReadyCheck("panics", func(context.Context) error { panic("boom") })
+	app.AddReadyCheck("leaves", func(context.Context) error { runtime.Goexit(); return nil })
 	app.AddReadyCheck("healthy", func(ctx context.Context) error {
 		select {
 		case <-time.After(20 * time.Millisecond):
@@ -30,7 +32,7 @@ func TestAReadyCheckDoesNotTakeTheTimeOfTheOthers(t *testing.T) {
 	w := httptest.NewRecorder()
 	start := time.Now()
 	app.ServeHTTP(w, httptest.NewRequest("GET", "/readyz", nil))
-	if want := `{"checks":{"healthy":"ok","panics":"failed","slow":"failed"},"status":"unavailable"}`; strings.TrimSpace(w.Body.String()) != want || w.Code != 503 {
+	if want := `{"checks":{"healthy":"ok","leaves":"failed","panics":"failed","slow":"failed"},"status":"unavailable"}`; strings.TrimSpace(w.Body.String()) != want || w.Code != 503 {
 		t.Errorf("%d %s, want 503 %s", w.Code, w.Body, want)
 	}
 	if took := time.Since(start); took > 8*time.Second {

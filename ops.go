@@ -152,6 +152,9 @@ type namedCheck struct {
 	fn   HealthCheck
 }
 
+// errCheckLeft is the result of a check that never returned.
+var errCheckLeft = errors.New("the check ended its goroutine without a result")
+
 // run runs the check, with a limit of 5 seconds. A panic counts as a failure.
 func (ch namedCheck) run(ctx context.Context) (err error) {
 	defer func() {
@@ -214,6 +217,7 @@ func (a *App) EnableHealth() {
 		errs := make([]error, len(checks))
 		var wg sync.WaitGroup
 		for i, ch := range checks {
+			errs[i] = errCheckLeft // until it returns: runtime.Goexit ends it without
 			wg.Go(func() { errs[i] = ch.run(c.Context()) })
 		}
 		wg.Wait()
