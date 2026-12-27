@@ -389,7 +389,11 @@ func bind(c *Ctx, in any, info *inputInfo) (err error) {
 	var body []byte // the JSON body as sent, to tell "" from a missing key
 	if bodyMethod(c.R.Method) && c.R.Body != nil {
 		limit := c.app.bodyBytes()
-		read, err := io.ReadAll(io.LimitReader(c.R.Body, limit+1))
+		most := limit
+		if most < math.MaxInt64 {
+			most++ // to see that there is more than the limit
+		}
+		read, err := io.ReadAll(io.LimitReader(c.R.Body, most))
 		if err != nil {
 			var mbe *http.MaxBytesError
 			if errors.As(err, &mbe) {
