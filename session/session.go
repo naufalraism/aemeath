@@ -22,6 +22,7 @@ import (
 
 	"github.com/naufalraism/aemeath"
 	"github.com/naufalraism/aemeath/internal/exactjson"
+	"github.com/naufalraism/aemeath/internal/freshlogin"
 )
 
 // Store persists session data by id.
@@ -486,7 +487,10 @@ func (s *Session) Renew(ctx context.Context) error {
 	if ok, err := s.alive(ctx); err != nil {
 		return err
 	} else if !ok {
-		return ErrEnded
+		if !freshlogin.Is(ctx) {
+			return ErrEnded
+		}
+		s.keepOwnChanges() // the login of oidc or oauth2: it starts from nothing
 	}
 	return s.renew(ctx)
 }

@@ -39,6 +39,7 @@ import (
 	xoauth2 "golang.org/x/oauth2"
 
 	"github.com/naufalraism/aemeath"
+	"github.com/naufalraism/aemeath/internal/freshlogin"
 	"github.com/naufalraism/aemeath/internal/tlsonly"
 	"github.com/naufalraism/aemeath/jwt"
 	"github.com/naufalraism/aemeath/session"
@@ -306,7 +307,7 @@ func (p *Provider) Complete(c *aemeath.Ctx) (*Identity, error) {
 	}
 	// A successful login gets a new session id, so an id planted in the
 	// browser before the login cannot share it (session fixation).
-	if err := s.Renew(c.Context()); err != nil {
+	if err := s.Renew(freshlogin.With(c.Context())); err != nil {
 		return nil, err
 	}
 	return id, nil

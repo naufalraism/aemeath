@@ -42,6 +42,7 @@ import (
 
 	"github.com/naufalraism/aemeath"
 	"github.com/naufalraism/aemeath/internal/exactjson"
+	"github.com/naufalraism/aemeath/internal/freshlogin"
 	"github.com/naufalraism/aemeath/internal/tlsonly"
 	"github.com/naufalraism/aemeath/session"
 )
@@ -325,7 +326,7 @@ func (p *Plugin) Complete(c *aemeath.Ctx) (*Login, error) {
 	}
 	// A successful login gets a new session id, so an id planted in the
 	// browser before the login cannot share it (session fixation).
-	if err := s.Renew(c.Context()); err != nil {
+	if err := s.Renew(freshlogin.With(c.Context())); err != nil {
 		return nil, err
 	}
 	return login, nil
