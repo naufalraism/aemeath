@@ -357,16 +357,21 @@ func (w *gzipWriter) out(b []byte) (int, error) {
 }
 
 // Flush implements http.Flusher; a streaming response is never held back.
-func (w *gzipWriter) Flush() {
+func (w *gzipWriter) Flush() { _ = w.FlushError() }
+
+// FlushError is Flush that says when it failed (see statusWriter.FlushError).
+func (w *gzipWriter) FlushError() error {
 	if !w.decided {
-		_ = w.decide(true)
+		if err := w.decide(true); err != nil {
+			return err
+		}
 	}
 	if w.compress {
-		_ = w.gz.Flush()
+		if err := w.gz.Flush(); err != nil {
+			return err
+		}
 	}
-	if f, ok := w.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
+	return http.NewResponseController(w.ResponseWriter).Flush()
 }
 
 // Unwrap lets http.ResponseController reach the underlying writer (deadlines).

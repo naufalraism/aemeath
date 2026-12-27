@@ -41,13 +41,16 @@ func (w *statusWriter) Unwrap() http.ResponseWriter {
 }
 
 // Flush implements http.Flusher so streaming responses (e.g. SSE) keep working.
-func (w *statusWriter) Flush() {
-	if f, ok := w.ResponseWriter.(http.Flusher); ok {
-		if !w.written {
-			w.WriteHeader(http.StatusOK)
-		}
-		f.Flush()
+func (w *statusWriter) Flush() { _ = w.FlushError() }
+
+// FlushError is Flush that says when it failed. ResponseController follows
+// Unwrap: a wrapper below this one that has no Flush of its own used to keep
+// every event of a stream back, without an error.
+func (w *statusWriter) FlushError() error {
+	if !w.written {
+		w.WriteHeader(http.StatusOK)
 	}
+	return http.NewResponseController(w.ResponseWriter).Flush()
 }
 
 // Hijack implements http.Hijacker so WebSocket upgrades can take over the connection.

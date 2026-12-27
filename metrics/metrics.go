@@ -359,10 +359,9 @@ func (w *statusCapture) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 func (w *statusCapture) Unwrap() http.ResponseWriter { return w.ResponseWriter }
-func (w *statusCapture) Flush() {
-	if f, ok := w.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
+func (w *statusCapture) Flush()                      { _ = w.FlushError() }
+func (w *statusCapture) FlushError() error {
+	return http.NewResponseController(w.ResponseWriter).Flush()
 }
 
 // Handler serves the metrics in the Prometheus text format. It exposes route
