@@ -450,7 +450,7 @@ func (s *Session) Int(key string) int {
 			return 0
 		}
 		return int(u)
-	case json.Number: // a store of your own that decodes with UseNumber
+	case json.Number: // over 64 bits, or from a store of your own that decodes with UseNumber
 		i, err := strconv.Atoi(n.String())
 		if err != nil {
 			return 0 // Atoi gives the largest int for a number that does not fit
