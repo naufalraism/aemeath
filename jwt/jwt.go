@@ -10,6 +10,7 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rsa"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	gojwt "github.com/golang-jwt/jwt/v5"
 
 	"github.com/naufalraism/aemeath"
+	"github.com/naufalraism/aemeath/internal/exactjson"
 )
 
 // verified is what Middleware stores in the request context for Claims and
@@ -147,7 +149,7 @@ func newParser(cfg Config) (*gojwt.Parser, func(context.Context) gojwt.Keyfunc, 
 		}
 	}
 
-	opts := []gojwt.ParserOption{gojwt.WithValidMethods(methods)}
+	opts := []gojwt.ParserOption{gojwt.WithValidMethods(methods), gojwt.WithJSONNumber()}
 	if !cfg.AllowNoExpiry {
 		opts = append(opts, gojwt.WithExpirationRequired())
 	}
@@ -182,28 +184,26 @@ func Middleware(cfg Config) aemeath.Middleware {
 				return unauthorized(c, "missing token or invalid Authorization format")
 			}
 
-			token, err := parser.Parse(tokenString, keyFunc(c.Context()))
+			claims, err := parse(parser, tokenString, keyFunc(c.Context()))
 			if set != nil {
 				if cause := set.takeFailure(); cause != nil {
 					c.Logger().Error("aemeath/jwt: the signing keys could not be fetched, so tokens may be refused", "error", cause)
 				}
 			}
-			if err != nil || !token.Valid {
+			if err != nil {
 				return unauthorized(c, "invalid or expired token")
 			}
 
 			c.MarkAuthenticated()
-			if claims, ok := token.Claims.(gojwt.MapClaims); ok {
-				c.R = c.R.WithContext(context.WithValue(c.R.Context(), verifiedKey{}, verified{map[string]any(claims)}))
-			}
+			c.R = c.R.WithContext(context.WithValue(c.R.Context(), verifiedKey{}, verified{claims}))
 			return next(c)
 		}
 	}
 }
 
 // Claims returns the verified token claims of the current request. The map
-// is the decoded JSON payload: strings, float64 numbers, bools, []any and
-// map[string]any.
+// is the decoded JSON payload: strings, float64 numbers (int64 for whole
+// ones over 2^53), bools, []any and map[string]any.
 func Claims(c *aemeath.Ctx) (map[string]any, bool) {
 	v, ok := c.Context().Value(verifiedKey{}).(verified)
 	return v.claims, ok
@@ -218,6 +218,8 @@ func UserID(c *aemeath.Ctx) string {
 		return v
 	case float64:
 		return strconv.FormatFloat(v, 'f', -1, 64)
+	case int64, uint64, json.Number: // over 2^53
+		return fmt.Sprint(v)
 	}
 	return ""
 }
@@ -245,13 +247,18 @@ func (v *Verifier) Verify(token string) (map[string]any, error) {
 // VerifyContext is Verify for a request: with a JWKS, the key lookup stops
 // waiting when ctx ends.
 func (v *Verifier) VerifyContext(ctx context.Context, token string) (map[string]any, error) {
-	t, err := v.parser.Parse(token, v.keyFunc(ctx))
-	if err != nil || !t.Valid {
-		if err == nil {
-			err = errors.New("invalid token")
-		}
+	return parse(v.parser, token, v.keyFunc(ctx))
+}
+
+// parse checks a token and returns its claims.
+func parse(p *gojwt.Parser, token string, key gojwt.Keyfunc) (map[string]any, error) {
+	t, err := p.Parse(token, key)
+	if err != nil {
 		return nil, err
 	}
-	claims, _ := t.Claims.(gojwt.MapClaims)
-	return map[string]any(claims), nil
+	claims, ok := t.Claims.(gojwt.MapClaims)
+	if !t.Valid || !ok {
+		return nil, errors.New("invalid token")
+	}
+	return claims, exactjson.Numbers(claims)
 }

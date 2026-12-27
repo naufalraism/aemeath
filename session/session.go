@@ -15,14 +15,21 @@ import (
 	"math"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/naufalraism/aemeath"
+	"github.com/naufalraism/aemeath/internal/exactjson"
 )
 
 // Store persists session data by id.
+//
+// A store that keeps the data as JSON should decode it with
+// json.Decoder.UseNumber: a float64 changes whole numbers over 2^53, so a user
+// id that large would be read as another user's. The stores of this module
+// return an int64 for those.
 type Store interface {
 	Load(ctx context.Context, id string) (map[string]any, bool, error)
 	Save(ctx context.Context, id string, data map[string]any, ttl time.Duration) error
@@ -408,9 +415,10 @@ func (s *Session) String(key string) string { v, _ := s.Get(key); str, _ := v.(s
 
 // Int returns an integer value as an int, or 0 when the key is missing or
 // does not hold a whole number that fits. Every store gives numbers back as
-// float64 on later requests (they are kept as JSON), so prefer Int to a type
-// assertion such as s.Get("n").(int), which only works in the request that
-// set the value. It accepts every Go integer type and a whole float64.
+// float64 on later requests (they are kept as JSON), and those over 2^53 as
+// int64, so prefer Int to a type assertion such as s.Get("n").(int), which
+// only works in the request that set the value. It accepts every Go integer
+// type, a whole float64 and a json.Number.
 func (s *Session) Int(key string) int {
 	v, _ := s.Get(key)
 	switch n := v.(type) {
@@ -428,6 +436,9 @@ func (s *Session) Int(key string) int {
 			return 0
 		}
 		return int(u)
+	case json.Number: // a store of your own that decodes with UseNumber
+		i, _ := strconv.Atoi(n.String())
+		return i
 	case float64:
 		// float64(math.MaxInt) rounds up to 2^63, which does not fit.
 		if n != math.Trunc(n) || n < math.MinInt || n >= math.MaxInt {
@@ -625,7 +636,8 @@ type MemoryStore struct {
 }
 
 // entry keeps a session encoded as JSON, as a shared store such as Redis
-// does: values come back as encoding/json decodes them (numbers as float64),
+// does: values come back as encoding/json decodes them (numbers as float64,
+// whole ones over 2^53 as int64),
 // a value JSON cannot encode is refused when saving, and every Load returns
 // fresh maps and slices, so two requests of one session never share one.
 type entry struct {
@@ -727,8 +739,8 @@ func (e entry) load(now time.Time) (map[string]any, bool, error) {
 	if !e.expires.After(now) {
 		return nil, false, nil
 	}
-	var data map[string]any
-	if err := json.Unmarshal(e.data, &data); err != nil {
+	data, err := exactjson.Object(e.data)
+	if err != nil {
 		return nil, false, nil // cannot happen: Save stored what Marshal wrote
 	}
 	return data, true, nil

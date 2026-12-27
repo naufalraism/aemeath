@@ -51,7 +51,7 @@ What a handler can do with `s := session.From(c)`:
 
 `MemoryStore` sweeps expired sessions by itself and keeps at most 100,000 live sessions (`WithMaxSessions(n)` changes it). When it is full, new visitors get no session until older ones expire: they receive the handler's response without a session cookie (not an error, so clients do not repeat work that was already done), and one line a minute is logged. Existing sessions keep working; a `Renew` in that time loses its session. It lives in one process and is lost on restart, so use the Redis store when you run more than one instance.
 
-Every store keeps values as JSON, `MemoryStore` included, so what works on your laptop works on Redis: on the next request a number comes back as `float64`, a struct as `map[string]any`, a slice as `[]any`. Read numbers with `s.Int("user_id")` (it takes any integer type and a whole `float64`) rather than `s.Get("user_id").(int)`, which only works in the request that set the value. A value JSON cannot encode (a channel, a function) is refused when the session is saved, with every store.
+Every store keeps values as JSON, `MemoryStore` included, so what works on your laptop works on Redis: on the next request a number comes back as `float64` (a whole number over 2^53, such as a Snowflake id, as an `int64`, so that no digit changes), a struct as `map[string]any`, a slice as `[]any`. Read numbers with `s.Int("user_id")` (it takes any integer type and a whole `float64`) rather than `s.Get("user_id").(int)`, which only works in the request that set the value. A value JSON cannot encode (a channel, a function) is refused when the session is saved, with every store.
 
 The session is saved when the response starts, because its cookie goes out with the headers. In a streamed response (server-sent events, a large download written in pieces) set what you need **before** the first write: a value set afterwards is not saved, and nothing reports it.
 
@@ -137,7 +137,7 @@ app.Use(session.Middleware(session.Config{Store: cache.NewSessionStore(cachePlug
 
 A managed Redis (Upstash, Redis Cloud and the like) gives you a URL; `rediss://` means TLS, which these services require: `cache.New(cache.Config{URL: os.Getenv("REDIS_URL")})`. A malformed URL stops the server at startup.
 
-Values are stored as JSON. Numbers come back as `float64`; `s.Int("n")` handles that. A Redis outage returns an error (HTTP 500) instead of silently logging everyone out.
+Values are stored as JSON. Numbers come back as `float64` or, over 2^53, `int64`; `s.Int("n")` handles that. A Redis outage returns an error (HTTP 500) instead of silently logging everyone out.
 
 ## CSRF
 

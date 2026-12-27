@@ -6,13 +6,15 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/naufalraism/aemeath/internal/exactjson"
 )
 
 // SessionStore keeps sessions in Redis, so they survive restarts and are shared
 // by every instance of your application. It implements session.Store.
 //
-// Values are stored as JSON, so numbers read back as float64; session.Int
-// handles that. Store only JSON-friendly values (strings, numbers, bools, maps, slices).
+// Values are stored as JSON, so numbers read back as float64 (whole ones
+// over 2^53 as int64); session.Int handles that. Store only JSON-friendly values (strings, numbers, bools, maps, slices).
 type SessionStore struct {
 	client *redis.Client
 	prefix string
@@ -35,8 +37,8 @@ func (s *SessionStore) Load(ctx context.Context, id string) (map[string]any, boo
 	if err != nil {
 		return nil, false, err
 	}
-	var data map[string]any
-	if err := json.Unmarshal(raw, &data); err != nil {
+	data, err := exactjson.Object(raw)
+	if err != nil {
 		return nil, false, nil // a corrupt entry counts as no session
 	}
 	return data, true, nil

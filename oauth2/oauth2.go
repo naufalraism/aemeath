@@ -31,7 +31,6 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -42,6 +41,7 @@ import (
 	xoauth2 "golang.org/x/oauth2"
 
 	"github.com/naufalraism/aemeath"
+	"github.com/naufalraism/aemeath/internal/exactjson"
 	"github.com/naufalraism/aemeath/session"
 )
 
@@ -149,8 +149,8 @@ func (p *Plugin) UserInfo(ctx context.Context, token *xoauth2.Token) (map[string
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("aemeath/oauth2: provider returned status %d", resp.StatusCode)
 	}
-	var info map[string]any
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&info); err != nil {
+	info, err := exactjson.Read(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
 		return nil, fmt.Errorf("aemeath/oauth2: failed to decode user info: %w", err)
 	}
 	return info, nil
@@ -226,7 +226,8 @@ type Login struct {
 	Token *xoauth2.Token
 	// User is the provider's answer at UserInfoURL. Identify a user by the
 	// provider's stable id (GitHub: "id"), not by e-mail address or login
-	// name, which can change hands.
+	// name, which can change hands. Numbers are float64, whole ones over
+	// 2^53 int64.
 	User map[string]any
 }
 
