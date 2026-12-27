@@ -1,6 +1,7 @@
 package aemeath
 
 import (
+	"math"
 	"net"
 	"net/netip"
 	"strconv"
@@ -84,7 +85,7 @@ func (rl *rateLimiter) allowFull(key string, now time.Time) (ok bool, retry time
 	if _, tracked := rl.visitors[key]; !tracked && len(rl.visitors) >= rl.maxClients {
 		firstFull = !rl.warned
 		rl.warned = true
-		ok, retry = rl.count(&rl.overflow, rl.limit*100, now)
+		ok, retry = rl.count(&rl.overflow, hundredfold(rl.limit), now)
 		return ok, retry, firstFull
 	}
 	ok, retry = rl.count(rl.visitor(key), rl.limit, now)
@@ -107,7 +108,7 @@ func (rl *rateLimiter) networkOpen(key string, now time.Time) (ok bool, retry ti
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 	v, tracked := rl.visitors[key]
-	if !tracked || v.count < rl.limit*networkClients {
+	if !tracked || v.count < hundredfold(rl.limit) {
 		return true, 0
 	}
 	retry = rl.window - now.Sub(v.windowStart)
@@ -121,9 +122,14 @@ func (rl *rateLimiter) countNetwork(key string, now time.Time) {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 	if _, tracked := rl.visitors[key]; tracked || len(rl.visitors) < rl.maxClients {
-		rl.count(rl.visitor(key), rl.limit*networkClients, now)
+		rl.count(rl.visitor(key), hundredfold(rl.limit), now)
 	}
 }
+
+// hundredfold is what an IPv6 /48, or all the clients in the overflow bucket,
+// may send together. A limit of math.MaxInt ("no limit") stays one: times 100
+// it was negative, and refused the second request of every IPv6 client.
+func hundredfold(limit int) int { return min(limit, math.MaxInt/networkClients) * networkClients }
 
 // networkClients is how many clients' worth of requests an IPv6 /48 may send.
 const networkClients = 100
