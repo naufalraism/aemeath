@@ -46,6 +46,7 @@ func TestRulesNoValueCanSatisfyAreRefused(t *testing.T) {
 		{reflect.TypeFor[int](), "oneof=1 20,min=10"},
 		{reflect.TypeFor[string](), "oneof=a bbb,min=3"},
 		{reflect.TypeFor[float64](), "gt=1.5,lt=1.6"},
+		{reflect.TypeFor[int64](), "gt=9007199254740992,max=9007199254740993"}, // one number, which float64 cannot tell from the bound
 	} {
 		typ := reflect.StructOf([]reflect.StructField{{Name: "F", Type: tc.typ, Tag: reflect.StructTag(`json:"f" validate:"` + tc.tag + `"`)}})
 		if msg := panicMessage(func() { parseRules(typ, typ.Field(0)) }); msg != "" {

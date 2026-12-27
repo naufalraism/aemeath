@@ -449,6 +449,9 @@ func unsatisfiable(rules []rule, class kindClass) string {
 	loOpen, hiOpen := false, false
 	var oneof *rule
 	for i, r := range rules {
+		if r.needsExact() {
+			return "" // beyond 2^53 two different bounds look equal here
+		}
 		switch r.name {
 		case "min", "gte":
 			if r.num > lo { // equal: gt, if it was that, is the stricter one
