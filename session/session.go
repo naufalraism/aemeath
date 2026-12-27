@@ -178,7 +178,10 @@ func Middleware(cfg Config) aemeath.Middleware {
 			}
 			s := &Session{cfg: cfg, data: map[string]any{}, full: full}
 			if ck, err := c.R.Cookie(cfg.CookieName); err == nil && validID(ck.Value) {
-				data, ok, err := cfg.Store.Load(c.Context(), ck.Value)
+				// A copy: the value is a part of the Cookie header, and a store
+				// that keeps it would keep all of the header.
+				id := strings.Clone(ck.Value)
+				data, ok, err := cfg.Store.Load(c.Context(), id)
 				if err != nil {
 					return err
 				}
@@ -192,11 +195,11 @@ func Middleware(cfg Config) aemeath.Middleware {
 					}
 					if ended {
 						// Logged out from another device: the visitor starts afresh.
-						if err := cfg.Store.Delete(c.Context(), ck.Value); err != nil {
+						if err := cfg.Store.Delete(c.Context(), id); err != nil {
 							return err
 						}
 					} else {
-						s.id, s.data, s.loaded = ck.Value, data, true
+						s.id, s.data, s.loaded = id, data, true
 					}
 				}
 			}
