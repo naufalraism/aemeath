@@ -15,7 +15,20 @@ type HTTPError struct {
 }
 
 // Error implements the built-in error interface.
-func (e *HTTPError) Error() string { return e.Message }
+func (e *HTTPError) Error() string {
+	if e == nil {
+		return "a nil *HTTPError was returned as an error; return a plain nil when there is none"
+	}
+	return e.Message
+}
+
+// asHTTP finds the *HTTPError in err. A nil one in it is a mistake of the
+// handler (var e *HTTPError; return e), and none.
+func asHTTP(err error) (*HTTPError, bool) {
+	var he *HTTPError
+	ok := errors.As(err, &he) && he != nil
+	return he, ok
+}
 
 // NewError creates an HTTPError with the given status code and message.
 func NewError(code int, msg string) *HTTPError { return &HTTPError{Code: code, Message: msg} }
@@ -67,8 +80,7 @@ const StatusClientClosedRequest = 499
 // toHTTPError converts an arbitrary error into an HTTPError. Unknown errors
 // become a generic 500 so internal details are never leaked to clients.
 func toHTTPError(err error) *HTTPError {
-	var he *HTTPError
-	if errors.As(err, &he) {
+	if he, ok := asHTTP(err); ok {
 		return he
 	}
 	if errors.Is(err, context.Canceled) {
@@ -85,9 +97,9 @@ func toHTTPError(err error) *HTTPError {
 // sees (not an *HTTPError, a client that left, or a body over its limit):
 // the error responder logs those.
 func unexpected(err error) bool {
-	var he *HTTPError
+	_, known := asHTTP(err)
 	var mbe *http.MaxBytesError
-	return !errors.As(err, &he) && !errors.Is(err, context.Canceled) && !errors.As(err, &mbe)
+	return !known && !errors.Is(err, context.Canceled) && !errors.As(err, &mbe)
 }
 
 // AsHTTPError converts any error into an *HTTPError: an *HTTPError is returned
@@ -100,9 +112,9 @@ func AsHTTPError(err error) *HTTPError { return toHTTPError(err) }
 
 // statusOf is the status an error will produce, without logging anything.
 func statusOf(err error) int {
-	var he *HTTPError
+	he, known := asHTTP(err)
 	switch {
-	case errors.As(err, &he):
+	case known:
 		return he.Code
 	case errors.Is(err, context.Canceled):
 		return StatusClientClosedRequest

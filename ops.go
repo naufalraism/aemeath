@@ -133,8 +133,7 @@ func Timeout(d time.Duration) Middleware {
 
 			err := next(c)
 			if err != nil && (errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded)) {
-				var he *HTTPError
-				if !errors.As(err, &he) {
+				if _, known := asHTTP(err); !known {
 					return NewError(http.StatusGatewayTimeout, "request timed out")
 				}
 			}
