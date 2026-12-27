@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -47,7 +48,8 @@ type Func func(ctx context.Context) error
 func (f Func) Run(ctx context.Context) error { return f(ctx) }
 
 var (
-	// ErrQueueFull is returned by Enqueue when the queue has no room left.
+	// ErrQueueFull is returned by Enqueue when the queue has no room left. A
+	// job that waits for its next attempt takes room too.
 	ErrQueueFull = errors.New("jobs: the queue is full")
 	// ErrClosed is returned after Shutdown.
 	ErrClosed = errors.New("jobs: the runner is shut down")
@@ -68,7 +70,8 @@ type Option func(*Runner)
 // WithWorkers sets how many jobs run at the same time (default 4).
 func WithWorkers(n int) Option { return func(r *Runner) { r.workers = n } }
 
-// WithQueueSize sets how many jobs can wait (default 256).
+// WithQueueSize sets how many jobs can wait, for a worker or for their next
+// attempt (default 256).
 func WithQueueSize(n int) Option { return func(r *Runner) { r.queueSize = n } }
 
 // WithRetries sets how many extra attempts a failing job gets (default 2, so 3 attempts in total).
@@ -145,6 +148,10 @@ type Runner struct {
 	tickersWG    sync.WaitGroup
 	retryWG      sync.WaitGroup // jobs waiting for their next attempt
 
+	// waiting counts the jobs that hold room: those in queue, and those that
+	// wait for their next attempt.
+	waiting atomic.Int64
+
 	enqueued, succeeded, failed, retried atomic.Int64
 }
 
@@ -160,7 +167,9 @@ func New(opts ...Option) *Runner {
 	if r.logger == nil {
 		r.logger = slog.Default()
 	}
-	r.queue = make(chan *task, r.queueSize)
+	// Every worker may still send back a job that failed while the queue is
+	// full: with room for those, a retry never blocks.
+	r.queue = make(chan *task, r.queueSize+r.workers)
 	r.stopCh = make(chan struct{})
 	r.baseCtx, r.cancel = context.WithCancel(context.Background())
 	return r
@@ -191,13 +200,18 @@ func (r *Runner) enqueue(t *task) error {
 	if r.closed {
 		return ErrClosed
 	}
-	select {
-	case r.queue <- t:
-		r.enqueued.Add(1)
-		return nil
-	default:
-		return ErrQueueFull
+	for {
+		n := r.waiting.Load()
+		if n >= int64(r.queueSize) {
+			return ErrQueueFull
+		}
+		if r.waiting.CompareAndSwap(n, n+1) {
+			break
+		}
 	}
+	r.enqueued.Add(1)
+	r.queue <- t // has room: see waiting
+	return nil
 }
 
 // Every enqueues j once per interval, starting one interval from now. If the
@@ -240,17 +254,34 @@ func (r *Runner) Every(interval time.Duration, j Job) error {
 
 func (r *Runner) worker() {
 	defer r.workersWG.Done()
+	var running *task
+	defer func() {
+		if running == nil {
+			return // the queue is closed
+		}
+		// The job called runtime.Goexit, as t.FailNow of a test helper does. It
+		// ends this goroutine whatever we do, and the worker with it: the
+		// attempt failed, and another worker takes its place.
+		r.settle(running, errGoexit)
+		r.workersWG.Add(1)
+		go r.worker()
+	}()
 	for t := range r.queue {
-		r.execute(t)
+		r.waiting.Add(-1)
+		running = t
+		err := r.runSafely(t.job)
+		running = nil
+		r.settle(t, err)
 	}
 }
 
-// execute runs one attempt of a job. A failed attempt with retries left is
+var errGoexit = errors.New("the job called runtime.Goexit")
+
+// settle records how an attempt ended. A failed one with retries left is
 // scheduled again after its backoff without keeping the worker: the worker
 // takes the next job meanwhile.
-func (r *Runner) execute(t *task) {
+func (r *Runner) settle(t *task, err error) {
 	name := fmt.Sprintf("%T", t.job)
-	err := r.runSafely(t.job)
 	if err == nil {
 		r.succeeded.Add(1)
 		t.finish()
@@ -258,16 +289,20 @@ func (r *Runner) execute(t *task) {
 	}
 	if t.attempt >= r.retries+1 {
 		r.failed.Add(1)
-		r.logger.Error("job failed", "job", name, "attempts", t.attempt, "error", err)
+		r.logger.Error("job failed", failure(name, err, "attempts", t.attempt)...)
 		t.finish()
 		return
 	}
 	drop := func() {
+		r.waiting.Add(-1)
 		r.failed.Add(1)
-		r.logger.Error("job dropped at shutdown while waiting to retry", "job", name, "attempts", t.attempt, "error", err)
+		r.logger.Error("job dropped at shutdown while waiting to retry", failure(name, err, "attempts", t.attempt)...)
 		t.finish()
 	}
 	delay := r.backoff(t.attempt)
+	// Without this, jobs that keep failing, such as emails while the mail
+	// server is down, piled up outside the limit of the queue.
+	r.waiting.Add(1)
 
 	r.mu.RLock()
 	if r.closed { // Shutdown has begun: it no longer waits for new retries
@@ -277,7 +312,7 @@ func (r *Runner) execute(t *task) {
 	}
 	r.retryWG.Add(1)
 	r.mu.RUnlock()
-	r.logger.Warn("job failed, will retry", "job", name, "attempt", t.attempt, "retry_in", delay, "error", err)
+	r.logger.Warn("job failed, will retry", failure(name, err, "attempt", t.attempt, "retry_in", delay)...)
 
 	go func() {
 		defer r.retryWG.Done()
@@ -309,12 +344,31 @@ func (r *Runner) timeoutFor(j Job) time.Duration {
 	return r.jobTimeout
 }
 
+// panicError is the error of an attempt that panicked. Its stack, which says
+// where, goes into the log.
+type panicError struct {
+	value any
+	stack []byte
+}
+
+func (e *panicError) Error() string { return fmt.Sprintf("panic: %v", e.value) }
+
+// failure returns the log attributes of a failed attempt.
+func failure(name string, err error, more ...any) []any {
+	attrs := append([]any{"job", name}, more...)
+	attrs = append(attrs, "error", err)
+	if p := (*panicError)(nil); errors.As(err, &p) {
+		attrs = append(attrs, "stack", string(p.stack))
+	}
+	return attrs
+}
+
 // runSafely turns a panic into an error so one bad job cannot kill a worker,
 // and applies the attempt's time limit.
 func (r *Runner) runSafely(j Job) (err error) {
 	defer func() {
 		if p := recover(); p != nil {
-			err = fmt.Errorf("panic: %v", p)
+			err = &panicError{p, debug.Stack()}
 		}
 	}()
 	ctx := r.baseCtx

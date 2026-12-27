@@ -14,6 +14,14 @@ MySQL needs version 8.0 or later and MariaDB 10.11 or later: those are the oldes
 
 SQLite allows one writer at a time. `sqlite.Open` makes every transaction take the write lock when it starts, waiting up to 5 seconds for it, so two requests that read and then write in a transaction queue instead of one failing with `database is locked`. For a transaction that only reads, pass `&sql.TxOptions{ReadOnly: true}` as the second argument of `Transaction`, and it does not queue. Inside a transaction, use only its `tx`: a write through `db.From(c)` would wait for the transaction it is part of. To choose the lock yourself, put it in the file name: `app.db?_txlock=deferred`.
 
+**SQLite does not check foreign keys** unless you ask: a note of a user that does not exist is stored, which PostgreSQL and MySQL refuse. Turn the check on in the file name:
+
+```go
+plugin, err := sqlite.Open("app.db?_pragma=foreign_keys(1)")
+```
+
+It is off by default because it can delete rows. SQLite changes a table by making a new one and dropping the old, and with the check on, dropping `users` deletes the rows that point to it with `OnDelete:CASCADE`: `Migrator().DropColumn(&User{}, "name")` emptied the notes of every user. Make such changes with the database opened **without** `foreign_keys(1)`, and keep a copy of the file.
+
 ```go
 import (
 	"github.com/naufalraism/aemeath/db"
@@ -46,7 +54,11 @@ Use `sslmode=require` (or stricter) for PostgreSQL and `tls=true` for MySQL when
 - **Connection pool** of 25 open and 5 idle connections, recycled every 30 minutes. Change it with `db.WithPool(maxOpen, maxIdle, maxLifetime)`.
 - **Real error types.** GORM runs with `TranslateError`, so a duplicate key is `gorm.ErrDuplicatedKey` on every database. `db.Translate(err, "user")` turns the common ones into HTTP errors: not found becomes 404, a duplicate becomes 409, and anything else is passed through (and logged as a 500 by the server).
 - **MySQL times** are scanned into `time.Time` (`parseTime` is forced on).
-- **A log of failed and slow statements** (over 200 ms) on stderr, a missing row excepted. The SQL is written with its placeholders (`$1`, `?`) and **without the values**, so e-mail addresses, password hashes and tokens stay out of the log. `db.WithConfig` keeps this log unless the configuration you pass sets its own `Logger`.
+- **A log of failed and slow statements** (over 200 ms) in the app's own log, with the place in your code, a missing row excepted. The SQL is written with its placeholders (`$1`, `?`) and **without the values**, so e-mail addresses, password hashes and tokens stay out of the log. `db.WithConfig` keeps this log unless the configuration you pass sets its own `Logger`.
+
+> **Never pass text from a request as GORM's condition.** `First(&user, c.Param("id"))` takes a text as SQL: a visitor who sends `name='admin'` as the id gets that user. A number is safe (`ID uint` with `path:"id"`, as the generated code has it), and so is a placeholder: `First(&user, "id = ?", id)`. The same goes for `Order`, `Select` and `Where` with text you put together yourself.
+
+> **`Save` can bring a deleted row back.** When the row is gone, GORM inserts it again. To change a row that must still be there, use `Model(&User{}).Where("id = ?", id).Updates(...)` and look at `RowsAffected`, or read the row afterwards.
 
 ```go
 aemeath.POST(app, "/users", func(c *aemeath.Ctx, in CreateUser) (User, error) {

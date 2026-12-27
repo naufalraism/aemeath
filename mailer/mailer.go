@@ -120,6 +120,7 @@ func (p *Plugin) deliver(ctx context.Context, msg *message) error {
 	if err != nil {
 		return err
 	}
+	raw := conn                                                 // below TLS
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() }) // unblocks any read or write
 	defer stop()
 	defer func() { _ = conn.Close() }()
@@ -188,9 +189,16 @@ func (p *Plugin) deliver(ctx context.Context, msg *message) error {
 	// The server has taken the message. Some close the connection right away,
 	// and a failed goodbye reported as a failed Send made a job send the
 	// same email again on each retry.
+	// Nor is the answer to it worth waiting for: a slow one held the caller
+	// until the timeout.
+	_ = raw.SetDeadline(time.Now().Add(goodbyeTimeout))
 	_ = c.Quit()
 	return nil
 }
+
+// goodbyeTimeout is how long the server may take to answer QUIT, once it has
+// the message.
+const goodbyeTimeout = time.Second
 
 // isLoopback reports whether host is this machine, where plain TCP crosses no
 // network.
@@ -211,7 +219,8 @@ type message struct {
 
 // newMessage builds an HTML email for one recipient. from and to are parsed
 // as RFC 5322 addresses ("Name <user@example.com>" or a bare address), so a
-// line break in them is an error rather than a new header. The subject and
+// line break in them is an error rather than a new header; so is an address
+// that needs quotes (see needsQuotes). The subject and
 // display names are encoded (RFC 2047) when they hold anything but printable
 // ASCII, which also keeps a line break in the subject from starting a
 // header. The body is quoted-printable, so no line exceeds SMTP's limit.
@@ -223,6 +232,11 @@ func newMessage(from, to, subject, html string, now time.Time) (*message, error)
 	r, err := mail.ParseAddress(to)
 	if err != nil {
 		return nil, fmt.Errorf("recipient %q is not one email address: %w", to, err)
+	}
+	for _, a := range []string{f.Address, r.Address} {
+		if needsQuotes(a) {
+			return nil, fmt.Errorf("the address %q needs quotes, which are not supported", a)
+		}
 	}
 	id := make([]byte, 16)
 	if _, err := rand.Read(id); err != nil {
@@ -252,6 +266,16 @@ func newMessage(from, to, subject, html string, now time.Time) (*message, error)
 		return nil, err
 	}
 	return &message{from: f.Address, to: r.Address, data: b.Bytes()}, nil
+}
+
+// needsQuotes reports whether the part of an address before the @ holds
+// characters that are only allowed in quotes, such as a space, > or a second
+// @. ParseAddress takes the quotes off, and SMTP reads the rest for itself:
+// "ann@evil.example> "@company.example went to ann@evil.example, though the
+// address ends in the domain an app may have checked. Real mailboxes do not
+// have such names.
+func needsQuotes(address string) bool {
+	return strings.HasPrefix((&mail.Address{Address: address}).String(), `<"`)
 }
 
 // encodeSubject encodes a subject for its header line. Non-ASCII text

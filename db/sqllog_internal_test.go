@@ -12,7 +12,8 @@ import (
 // log keeps the SQL with placeholders instead ($1, ?), and the values stay
 // out.
 func TestTheSQLLogLeavesValuesOut(t *testing.T) {
-	f, ok := defaultLogger().(gorm.ParamsFilter)
+	var l any = newSQLLog()
+	f, ok := l.(gorm.ParamsFilter)
 	if !ok {
 		t.Fatal("the default logger does not filter parameters, so GORM writes the values into the SQL it logs")
 	}

@@ -30,6 +30,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/naufalraism/aemeath"
 )
@@ -49,7 +50,7 @@ type Config struct {
 	QueueSize     int           // max buffered spans (default 2048)
 	BatchSize     int           // spans per export request (default 256)
 	FlushInterval time.Duration // default 5s
-	HTTPClient    *http.Client  // sends the exports; default: a client with a 5s timeout
+	HTTPClient    *http.Client  // sends the exports; default: a client with a 5s timeout. Redirects are not followed, unless it has a CheckRedirect
 	// IgnoreIncomingSampling makes the sampling decision here even when the
 	// request carries a traceparent: the trace still continues (same trace
 	// ID, the caller as parent), but its "sampled" flag is ignored. Set it on
@@ -142,6 +143,14 @@ func New(cfg Config) *Tracer {
 	}
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{Timeout: 5 * time.Second}
+	}
+	if cfg.HTTPClient.CheckRedirect == nil {
+		// net/http sends Headers, the API key of a hosted backend among them,
+		// along to whatever host a redirect names. A collector does not
+		// redirect; when one does, the export fails and the log says so.
+		c := *cfg.HTTPClient
+		c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		cfg.HTTPClient = &c
 	}
 	// The exporter goroutine starts with the first span to export, so a
 	// Tracer that is created but never used, or has no Endpoint, costs nothing.
@@ -338,6 +347,25 @@ func standardMethod(m string) bool {
 	return false
 }
 
+// maxClientAttr is the most bytes of a value the client chose that a span keeps.
+const maxClientAttr = 1024
+
+// clip shortens a value the client chose. Up to QueueSize spans wait in
+// memory, and a path may be as long as the server's header limit: 3,000
+// requests kept 160 MiB while the collector was slow.
+func clip(s string) string {
+	if len(s) <= maxClientAttr {
+		// A copy: s is a part of the request line, and would keep all of it,
+		// a long query string included.
+		return strings.Clone(s)
+	}
+	n := maxClientAttr
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + "..." // a new string, which does not hold on to s
+}
+
 // finishRequestSpan names the request span after its route and ends it.
 func finishRequestSpan(c *aemeath.Ctx, span *Span, status int, panicked bool) {
 	route := c.R.Pattern
@@ -350,7 +378,7 @@ func finishRequestSpan(c *aemeath.Ctx, span *Span, status int, panicked bool) {
 		// would make a new span name per request. OpenTelemetry's
 		// convention: "_OTHER", the method itself in method_original.
 		method = "_OTHER"
-		span.SetAttr("http.request.method_original", c.R.Method)
+		span.SetAttr("http.request.method_original", clip(c.R.Method))
 	}
 	if route == "" {
 		span.setName(method + " unmatched")
@@ -358,8 +386,8 @@ func finishRequestSpan(c *aemeath.Ctx, span *Span, status int, panicked bool) {
 		span.setName(method + " " + route)
 		span.SetAttr("http.route", route)
 	}
-	span.SetAttr("http.request.method", method)
-	span.SetAttr("url.path", c.R.URL.Path) // never the query string
+	span.SetAttr("http.request.method", clip(method))
+	span.SetAttr("url.path", clip(c.R.URL.Path)) // never the query string
 	span.SetAttr("http.response.status_code", strconv.Itoa(status))
 	if status >= 500 || panicked {
 		span.SetError()

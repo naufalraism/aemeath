@@ -24,6 +24,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/naufalraism/aemeath"
 )
@@ -183,7 +184,8 @@ func (f *family) get(vals []string) *series {
 	if len(vals) != len(f.labels) {
 		panic(fmt.Sprintf("metrics: %s expects %d label values, got %d", f.name, len(f.labels), len(vals)))
 	}
-	key := strings.Join(vals, "\xff")
+	vals = validUTF8(vals)
+	key := strings.Join(vals, "\xff") // a byte that valid UTF-8 never has
 	s, ok := f.series[key]
 	if ok {
 		return s
@@ -206,6 +208,22 @@ func (f *family) get(vals []string) *series {
 	f.series[key] = s
 	f.order = append(f.order, key)
 	return s
+}
+
+// validUTF8 replaces what is not UTF-8 in label values. One such value, from a
+// header or a form for example, made Prometheus refuse the whole page. The
+// caller's slice stays as it is.
+func validUTF8(vals []string) []string {
+	for i, v := range vals {
+		if !utf8.ValidString(v) {
+			out := append([]string(nil), vals...)
+			for j := i; j < len(out); j++ {
+				out[j] = strings.ToValidUTF8(out[j], "\uFFFD")
+			}
+			return out
+		}
+	}
+	return vals
 }
 
 // Inc adds 1.
