@@ -1,12 +1,13 @@
 package sqlite_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -162,18 +163,15 @@ func TestSQLiteSharedSuite(t *testing.T) {
 
 // A missing row is an ordinary 404 and must not fill the log with red GORM errors.
 func TestMissingRowsAreNotLoggedByGORM(t *testing.T) {
-	f, err := os.CreateTemp(t.TempDir(), "stderr")
-	if err != nil {
-		t.Fatal(err)
-	}
-	old := os.Stderr
-	os.Stderr = f // the default logger writes where stderr pointed when the plugin was created
+	var logged bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	defer slog.SetDefault(old)
 	p, err := sqlite.Open(filepath.Join(t.TempDir(), "log.db"), db.WithModels(&Task{}))
-	os.Stderr = old
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = p.Close(); _ = f.Close() })
+	t.Cleanup(func() { _ = p.Close() })
 
 	var task Task
 	if err := p.DB.First(&task, 12345).Error; !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -181,12 +179,11 @@ func TestMissingRowsAreNotLoggedByGORM(t *testing.T) {
 	}
 	// A real SQL error must still be logged: the logger is quiet, not disabled.
 	_ = p.DB.Exec("SELECT * FROM no_such_table").Error
-	logged, _ := os.ReadFile(f.Name())
-	if strings.Contains(string(logged), "record not found") {
-		t.Fatalf("a missing row was logged:\n%s", logged)
+	if strings.Contains(logged.String(), "record not found") {
+		t.Fatalf("a missing row was logged:\n%s", &logged)
 	}
-	if !strings.Contains(string(logged), "no_such_table") {
-		t.Fatalf("real errors must still be logged, got:\n%s", logged)
+	if !strings.Contains(logged.String(), "no_such_table") {
+		t.Fatalf("real errors must still be logged, got:\n%s", &logged)
 	}
 }
 

@@ -16,9 +16,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"log/slog"
-	"os"
 	"sync"
 	"time"
 
@@ -31,6 +29,8 @@ import (
 // Plugin holds the database connection.
 type Plugin struct {
 	DB *gorm.DB
+
+	log *sqlLog // nil when the app set a Logger of its own
 }
 
 type options struct {
@@ -81,9 +81,11 @@ func New(d gorm.Dialector, opts ...Option) (*Plugin, error) {
 	if cfg == nil {
 		cfg = &gorm.Config{TranslateError: true}
 	}
+	var sqlLogger *sqlLog
 	if cfg.Logger == nil {
+		sqlLogger = newSQLLog()
 		c := *cfg // a copy: the app's configuration stays as it was
-		c.Logger = defaultLogger()
+		c.Logger = sqlLogger
 		cfg = &c
 	}
 	if aemeath.GeneratingTypeScript() {
@@ -102,7 +104,7 @@ func New(d gorm.Dialector, opts ...Option) (*Plugin, error) {
 		sqlDB.SetMaxIdleConns(o.pool.maxIdle)
 		sqlDB.SetConnMaxLifetime(o.pool.maxLifetime)
 	}
-	p := &Plugin{DB: g}
+	p := &Plugin{DB: g, log: sqlLogger}
 	if len(o.models) > 0 {
 		if err := g.AutoMigrate(o.models...); err != nil {
 			_ = p.Close()
@@ -113,19 +115,6 @@ func New(d gorm.Dialector, opts ...Option) (*Plugin, error) {
 }
 
 var tsModeNotice sync.Once
-
-// defaultLogger is GORM's logger unless the app sets one: failed and slow
-// (over 200 ms) statements, to stderr. A missing row is a normal 404 and is
-// not logged. The SQL is logged with placeholders and without its values,
-// which hold e-mail addresses, password hashes and tokens.
-func defaultLogger() logger.Interface {
-	return logger.New(log.New(os.Stderr, "\r\n", log.LstdFlags), logger.Config{
-		SlowThreshold:             200 * time.Millisecond,
-		LogLevel:                  logger.Warn,
-		IgnoreRecordNotFoundError: true,
-		ParameterizedQueries:      true,
-	})
-}
 
 // typeScriptMode keeps the dialector but switches GORM to dry-run mode: it
 // builds statements and never executes them, so AutoMigrate and queries made
@@ -169,9 +158,14 @@ func (p *Plugin) Close() error {
 }
 
 // Apply provides the *gorm.DB to handlers, adds a "database" readiness check
-// (see App.EnableHealth) and closes the connection when the server shuts down.
+// (see App.EnableHealth), logs failed and slow statements through the app's
+// logger (see App.SetLogger) and closes the connection when the server shuts
+// down.
 func (p *Plugin) Apply(app *aemeath.App) error {
 	aemeath.Provide(app, p.DB)
+	if p.log != nil {
+		p.log.app.Store(app)
+	}
 	app.AddReadyCheck("database", func(ctx context.Context) error {
 		sqlDB, err := p.DB.DB()
 		if err != nil {

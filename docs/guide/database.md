@@ -54,7 +54,7 @@ Use `sslmode=require` (or stricter) for PostgreSQL and `tls=true` for MySQL when
 - **Connection pool** of 25 open and 5 idle connections, recycled every 30 minutes. Change it with `db.WithPool(maxOpen, maxIdle, maxLifetime)`.
 - **Real error types.** GORM runs with `TranslateError`, so a duplicate key is `gorm.ErrDuplicatedKey` on every database. `db.Translate(err, "user")` turns the common ones into HTTP errors: not found becomes 404, a duplicate becomes 409, and anything else is passed through (and logged as a 500 by the server).
 - **MySQL times** are scanned into `time.Time` (`parseTime` is forced on).
-- **A log of failed and slow statements** (over 200 ms) on stderr, a missing row excepted. The SQL is written with its placeholders (`$1`, `?`) and **without the values**, so e-mail addresses, password hashes and tokens stay out of the log. `db.WithConfig` keeps this log unless the configuration you pass sets its own `Logger`.
+- **A log of failed and slow statements** (over 200 ms) in the app's own log, with the place in your code, a missing row excepted. The SQL is written with its placeholders (`$1`, `?`) and **without the values**, so e-mail addresses, password hashes and tokens stay out of the log. `db.WithConfig` keeps this log unless the configuration you pass sets its own `Logger`.
 
 > **Never pass text from a request as GORM's condition.** `First(&user, c.Param("id"))` takes a text as SQL: a visitor who sends `name='admin'` as the id gets that user. A number is safe (`ID uint` with `path:"id"`, as the generated code has it), and so is a placeholder: `First(&user, "id = ?", id)`. The same goes for `Order`, `Select` and `Where` with text you put together yourself.
 
