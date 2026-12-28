@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/naufalraism/aemeath/internal/errheaders"
 )
 
 // Ctx wraps the request and response together with per-request values that
@@ -188,6 +190,7 @@ func writeJSON(c *Ctx, w http.ResponseWriter, code int, v any) {
 	}()
 	if err := encodeJSON(buf, v); err != nil {
 		c.Logger().Error("aemeath: encoding the JSON response failed", "error", err)
+		errheaders.Drop(w.Header(), http.StatusInternalServerError)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)
 		_, _ = io.WriteString(w, `{"error":"internal server error"}`+"\n")

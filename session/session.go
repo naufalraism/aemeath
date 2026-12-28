@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/naufalraism/aemeath"
+	"github.com/naufalraism/aemeath/internal/errheaders"
 	"github.com/naufalraism/aemeath/internal/exactjson"
 	"github.com/naufalraism/aemeath/internal/freshlogin"
 )
@@ -268,8 +269,7 @@ func (w *commitWriter) WriteHeader(code int) {
 	if err := w.finish(); err != nil {
 		w.failed = true
 		h := w.Header()
-		h.Del("Content-Length")
-		h.Del("Content-Encoding")
+		errheaders.Drop(h, http.StatusInternalServerError)
 		h.Set("Content-Type", "application/json")
 		w.ResponseWriter.WriteHeader(http.StatusInternalServerError)
 		_ = json.NewEncoder(w.ResponseWriter).Encode(map[string]string{"error": "internal server error"})
