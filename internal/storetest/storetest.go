@@ -71,6 +71,46 @@ func Run(t *testing.T, newStore func(t *testing.T) Store) {
 		}
 	})
 
+	// Modify is what the middleware saves with when the store has it: like
+	// Update it must not bring back a session that has ended.
+	t.Run("modify", func(t *testing.T) {
+		s := newStore(t)
+		m, ok := s.Store.(session.Modifier)
+		if !ok {
+			t.Fatalf("%T does not implement session.Modifier", s.Store)
+		}
+		set := func(d map[string]any) { d["x"] = "new"; delete(d, "user") }
+		if stored, err := m.Modify(ctx, "gone", set, time.Hour); err != nil || stored {
+			t.Fatalf("Modify(missing) = %v, %v; want false, nil", stored, err)
+		}
+		if _, ok, _ := s.Load(ctx, "gone"); ok {
+			t.Fatal("Modify(missing) stored the session")
+		}
+		if err := s.Save(ctx, "a", map[string]any{"user": "ann", "k": "v"}, time.Hour); err != nil {
+			t.Fatal(err)
+		}
+		if stored, err := m.Modify(ctx, "a", set, 2*time.Hour); err != nil || !stored {
+			t.Fatalf("Modify(existing) = %v, %v; want true, nil", stored, err)
+		}
+		want := map[string]any{"k": "v", "x": "new"}
+		if stored, err := m.Modify(ctx, "a", func(d map[string]any) { d["ch"] = make(chan int) }, time.Hour); err == nil || stored {
+			t.Fatalf("Modify stored a value JSON cannot encode: %v, %v", stored, err)
+		}
+		s.Advance(90 * time.Minute) // past the old TTL, within the new one
+		got, ok, err := s.Load(ctx, "a")
+		if err != nil || !ok {
+			t.Fatalf("Load after Modify = %v, %v", ok, err)
+		}
+		sameJSON(t, got, want)
+		s.Advance(time.Hour) // now past the new TTL too
+		if stored, err := m.Modify(ctx, "a", set, time.Hour); err != nil || stored {
+			t.Fatalf("Modify(expired) = %v, %v; want false, nil", stored, err)
+		}
+		if _, ok, _ := s.Load(ctx, "a"); ok {
+			t.Fatal("Modify brought an expired session back")
+		}
+	})
+
 	// A float64 holds whole numbers up to 2^53. The id of a user over that came
 	// back as the id of another user.
 	t.Run("large whole numbers", func(t *testing.T) {

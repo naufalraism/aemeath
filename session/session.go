@@ -49,6 +49,20 @@ type Updater interface {
 	Update(ctx context.Context, id string, data map[string]any, ttl time.Duration) (bool, error)
 }
 
+// Modifier is an optional Store method, stronger than Updater: when the store
+// has it, the changes of a request go into the stored session in one step, so
+// requests of one session that finish together never undo each other's
+// changes. Without it a key that one request deletes (a role, a login) can
+// come back with the save of another that read the session just before.
+// MemoryStore and cache.SessionStore implement it.
+type Modifier interface {
+	// Modify calls change with the data stored under id and stores the
+	// result, only if id is still stored, and with nothing of others in
+	// between. It reports whether it stored anything. It may call change
+	// more than once, each time with fresh data.
+	Modify(ctx context.Context, id string, change func(data map[string]any), ttl time.Duration) (bool, error)
+}
+
 // Config configures Middleware.
 type Config struct {
 	Store Store
@@ -316,6 +330,24 @@ func (s *Session) commit(c *aemeath.Ctx) error {
 	if !s.dirty && (!s.loaded || !s.cfg.Sliding) {
 		return nil
 	}
+	ttl := s.cfg.TTL
+	if s.ttl > 0 {
+		ttl = s.ttl
+	}
+	if m, ok := s.cfg.Store.(Modifier); ok && s.loaded && !s.renewed {
+		stored, err := m.Modify(ctx, s.id, func(data map[string]any) {
+			s.applyChanges(data)
+			s.data = data
+		}, ttl)
+		if err != nil {
+			c.Logger().Error("aemeath/session: saving the session failed", "error", err)
+			return err
+		}
+		if stored {
+			http.SetCookie(c.W, s.cookie(s.id, int(ttl.Seconds())))
+		}
+		return nil // not stored: ended meanwhile (logout, Renew, expiry)
+	}
 	if s.loaded && !s.renewed {
 		// Save on top of what is stored now, not of what this request loaded:
 		// another request may have changed other keys meanwhile, or ended the
@@ -332,21 +364,11 @@ func (s *Session) commit(c *aemeath.Ctx) error {
 		for k, v := range current {
 			merged[k] = v
 		}
-		for k, c := range s.changes {
-			if c.deleted {
-				delete(merged, k)
-			} else {
-				merged[k] = c.value
-			}
-		}
+		s.applyChanges(merged)
 		s.data = merged
 	}
 	if s.id == "" {
 		s.id = newID()
-	}
-	ttl := s.cfg.TTL
-	if s.ttl > 0 {
-		ttl = s.ttl
 	}
 	if u, ok := s.cfg.Store.(Updater); ok && s.loaded && !s.renewed {
 		stored, err := u.Update(ctx, s.id, s.data, ttl)
@@ -374,6 +396,18 @@ func (s *Session) commit(c *aemeath.Ctx) error {
 	}
 	http.SetCookie(c.W, s.cookie(s.id, int(ttl.Seconds())))
 	return nil
+}
+
+// applyChanges applies what this request set and deleted to data. The caller
+// holds s.mu.
+func (s *Session) applyChanges(data map[string]any) {
+	for k, c := range s.changes {
+		if c.deleted {
+			delete(data, k)
+		} else {
+			data[k] = c.value
+		}
+	}
 }
 
 // fullLog counts the visitors refused a session by a full store, so that a
@@ -510,8 +544,8 @@ func (s *Session) Renew(ctx context.Context) error {
 // way, and with LogoutOthers threw the owner out instead.
 var ErrEnded error = aemeath.Unauthorized("the session has ended; log in again")
 
-// alive reports whether the session this request loaded still is one. The
-// caller holds s.mu.
+// alive reports whether the session this request loaded still is one, and
+// brings s.data up to date with the store. The caller holds s.mu.
 func (s *Session) alive(ctx context.Context) (bool, error) {
 	if !s.loaded || s.renewed {
 		return true, nil // made by this request
@@ -521,6 +555,12 @@ func (s *Session) alive(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	ended, err := loggedOut(ctx, s.cfg.Store, data)
+	if err == nil && !ended {
+		// What another request changed since this one loaded the session goes
+		// along to the new id: a role taken away meanwhile must not come back.
+		s.applyChanges(data)
+		s.data = data
+	}
 	return !ended, err
 }
 
@@ -856,6 +896,28 @@ func (s *MemoryStore) Update(_ context.Context, id string, d map[string]any, ttl
 	now := s.now()
 	if e, ok := s.m[id]; !ok || !e.expires.After(now) {
 		return false, nil
+	}
+	s.put(id, entry{data: raw, expires: now.Add(ttl)}, isSpare(d))
+	return true, nil
+}
+
+// Modify implements Modifier.
+func (s *MemoryStore) Modify(_ context.Context, id string, change func(data map[string]any), ttl time.Duration) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	e, ok := s.m[id]
+	if !ok {
+		return false, nil
+	}
+	d, ok, err := e.load(now)
+	if err != nil || !ok {
+		return false, err
+	}
+	change(d)
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return false, fmt.Errorf("session: a value cannot be stored: %w", err)
 	}
 	s.put(id, entry{data: raw, expires: now.Add(ttl)}, isSpare(d))
 	return true, nil

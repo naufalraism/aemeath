@@ -18,6 +18,7 @@ so that what you put in front of it has less to do.
 | Idle keep-alive connections | `IdleTimeout` 60 s | the connection is closed |
 | Huge or numerous headers | 64 KiB (`DefaultMaxHeaderBytes`) | `431` |
 | Huge JSON body on a typed route | 1 MiB (`SetMaxBodyBytes`) | `413` before the handler runs |
+| Small JSON body that grows in memory (`[{},{},...]` for a list of large structs) | only a few such bodies are decoded at the same time | the others wait their turn; none is refused |
 | Huge body on any route | 32 MiB (`SetMaxRequestBytes`) | `413`, also when the handler reads `c.R.Body` itself |
 | Huge multipart form | 32 MiB (`SetMaxMultipartBytes`), at most 1,000 parts | `413` or `400` |
 | Deep nesting, huge numbers, broken JSON | — | `400`, no 500s |
