@@ -120,6 +120,18 @@ func planFor(t reflect.Type) *typePlan {
 	return buildPlan(planKey{t, false})
 }
 
+// planForItems is planFor for the structs in a list or a map, or nil when it
+// holds none.
+func planForItems(t reflect.Type) *typePlan {
+	nt := nestedStruct(t)
+	if nt == nil {
+		return nil
+	}
+	planMu.Lock()
+	defer planMu.Unlock()
+	return buildPlan(planKey{nt, true})
+}
+
 func buildPlan(key planKey) *typePlan {
 	t := key.t
 	if p, ok := plans[key]; ok {

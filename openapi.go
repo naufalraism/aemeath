@@ -261,6 +261,12 @@ func (s routeSpec) operation(sb *schemaBuilder) map[string]any {
 				}
 			}
 		}
+	} else if bodyMethod(s.method) { // a list, a map or one value
+		hasBody = true
+		op["requestBody"] = map[string]any{
+			"required": typeNeedsValue(t),
+			"content":  jsonContent(sb.schemaOf(t, true)),
+		}
 	}
 	// Path params present in the pattern but not declared in the input struct.
 	for _, m := range pathParamRe.FindAllStringSubmatch(s.path, -1) {

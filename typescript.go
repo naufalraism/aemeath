@@ -334,6 +334,9 @@ func (g *tsGen) scanInput(t reflect.Type, method string) {
 		t = t.Elem()
 	}
 	if t.Kind() != reflect.Struct {
+		if bodyMethod(method) {
+			g.scanType(t, true)
+		}
 		return
 	}
 	json := bodyMethod(method) && len(formFields(t)) == 0 // one body: a form or JSON
@@ -755,6 +758,10 @@ func (g *tsGen) operation(s routeSpec, name string) tsOp {
 	}
 	if len(bodyP) > 0 {
 		segs = append(segs, "body"+optMark(!bodyReq)+": { "+strings.Join(bodyP, "; ")+" }")
+		needInput = needInput || bodyReq
+	} else if wholeBody(s) { // a list, a map or one value
+		bodyReq = typeNeedsValue(t)
+		segs = append(segs, "body"+optMark(!bodyReq)+": "+g.typeRef(t, 1, true))
 		needInput = needInput || bodyReq
 	}
 	sig, arg := "", "{}"
