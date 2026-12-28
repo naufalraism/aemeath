@@ -262,12 +262,12 @@ type CreateProductIn struct {
 
 // ProductByIDIn selects one Product through the {id} path parameter.
 type ProductByIDIn struct {
-	ID uint `path:"id"`
+	ID int64 `path:"id"`
 }
 
 // UpdateProductIn is the request of PUT /products/{id}.
 type UpdateProductIn struct {
-	ID   uint   `path:"id"`
+	ID   int64  `path:"id"`
 	Name string `json:"name" validate:"required,min=1,max=100"`
 }
 
