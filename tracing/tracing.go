@@ -425,6 +425,7 @@ func (w *statusCapture) Write(b []byte) (int, error) {
 func (w *statusCapture) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 func (w *statusCapture) Flush()                      { _ = w.FlushError() }
 func (w *statusCapture) FlushError() error {
+	w.wrote = true // a flush sends the headers, with 200
 	return http.NewResponseController(w.ResponseWriter).Flush()
 }
 
