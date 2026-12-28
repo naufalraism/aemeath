@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"reflect"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -192,6 +193,7 @@ func (a *App) writeError(c *Ctx, err error) {
 	if unexpected(err) {
 		c.Logger().Error("aemeath: internal error", "error", err)
 	}
+	dropBodyHeaders(c.W.Header(), statusOf(err))
 	if a.errHandler != nil {
 		a.errHandler(c, err)
 		return
@@ -204,6 +206,23 @@ func (a *App) writeError(c *Ctx, err error) {
 		he = NewError(http.StatusInternalServerError, "internal server error")
 	}
 	writeJSON(c, c.W, he.Code, he)
+}
+
+// dropBodyHeaders removes the headers a handler set for the body it did not
+// get to send. With its Content-Length the error was cut off, with its
+// Content-Encoding it could not be read, and with its Cache-Control a CDN kept
+// a 500 for as long as the picture that was meant. On a 4xx Cache-Control
+// stays: a 404 may be cached on purpose.
+func dropBodyHeaders(h http.Header, status int) {
+	if status < 400 {
+		return // a 304 has the ETag of the answer it stands for
+	}
+	for _, name := range []string{"Content-Length", "Content-Encoding", "Content-Range", "ETag", "Last-Modified"} {
+		h.Del(name)
+	}
+	if status >= 500 && !strings.Contains(strings.ToLower(h.Get("Cache-Control")), "no-store") {
+		h.Del("Cache-Control")
+	}
 }
 
 // finalStatus reports whether code can end a response: 200 to 999.
