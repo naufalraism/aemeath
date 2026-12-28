@@ -28,6 +28,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/naufalraism/aemeath"
+	"github.com/naufalraism/aemeath/internal/flush"
 )
 
 // DefaultBuckets returns the histogram buckets (seconds) New uses for request
@@ -361,6 +362,9 @@ func (w *statusCapture) Write(b []byte) (int, error) {
 func (w *statusCapture) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 func (w *statusCapture) Flush()                      { _ = w.FlushError() }
 func (w *statusCapture) FlushError() error {
+	if !flush.Supported(w.ResponseWriter) {
+		return http.ErrNotSupported
+	}
 	w.wrote = true // a flush sends the headers, with 200
 	return http.NewResponseController(w.ResponseWriter).Flush()
 }

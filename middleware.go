@@ -7,6 +7,8 @@ import (
 	"net"
 	"net/http"
 	"runtime/debug"
+
+	"github.com/naufalraism/aemeath/internal/flush"
 )
 
 type statusWriter struct {
@@ -47,6 +49,9 @@ func (w *statusWriter) Flush() { _ = w.FlushError() }
 // Unwrap: a wrapper below this one that has no Flush of its own used to keep
 // every event of a stream back, without an error.
 func (w *statusWriter) FlushError() error {
+	if !flush.Supported(w.ResponseWriter) {
+		return http.ErrNotSupported
+	}
 	if !w.written {
 		w.WriteHeader(http.StatusOK)
 	}

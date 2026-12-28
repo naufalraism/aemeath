@@ -23,6 +23,7 @@ import (
 	"github.com/naufalraism/aemeath"
 	"github.com/naufalraism/aemeath/internal/errheaders"
 	"github.com/naufalraism/aemeath/internal/exactjson"
+	"github.com/naufalraism/aemeath/internal/flush"
 	"github.com/naufalraism/aemeath/internal/freshlogin"
 )
 
@@ -293,6 +294,9 @@ func (w *commitWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 func (w *commitWriter) Flush() { _ = w.FlushError() }
 
 func (w *commitWriter) FlushError() error {
+	if !flush.Supported(w.ResponseWriter) {
+		return http.ErrNotSupported
+	}
 	if !w.started {
 		w.WriteHeader(http.StatusOK)
 	}

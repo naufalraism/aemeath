@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/naufalraism/aemeath/internal/flush"
 )
 
 // ---------------------------------------------------------------- request id
@@ -365,6 +367,9 @@ func (w *gzipWriter) Flush() { _ = w.FlushError() }
 
 // FlushError is Flush that says when it failed (see statusWriter.FlushError).
 func (w *gzipWriter) FlushError() error {
+	if !flush.Supported(w.ResponseWriter) {
+		return http.ErrNotSupported
+	}
 	if !w.decided {
 		if err := w.decide(true); err != nil {
 			return err

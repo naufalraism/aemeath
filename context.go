@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/naufalraism/aemeath/internal/errheaders"
+	"github.com/naufalraism/aemeath/internal/flush"
 )
 
 // Ctx wraps the request and response together with per-request values that
@@ -72,13 +74,17 @@ func (t *responseTracker) ReadFrom(r io.Reader) (int64, error) {
 func (t *responseTracker) Flush() { _ = t.FlushError() }
 
 func (t *responseTracker) FlushError() error {
+	if !flush.Supported(t.ResponseWriter) {
+		return http.ErrNotSupported
+	}
 	t.started = true
 	return http.NewResponseController(t.ResponseWriter).Flush()
 }
 
 func (t *responseTracker) Hijack() (net.Conn, *bufio.ReadWriter, error) {
-	t.started = true
-	return http.NewResponseController(t.ResponseWriter).Hijack()
+	conn, rw, err := http.NewResponseController(t.ResponseWriter).Hijack()
+	t.started = t.started || !errors.Is(err, http.ErrNotSupported) // HTTP/2: nothing was sent
+	return conn, rw, err
 }
 
 func (t *responseTracker) Unwrap() http.ResponseWriter { return t.ResponseWriter }
@@ -273,6 +279,9 @@ func (c *Ctx) SSE() (*SSE, error) {
 		}
 	}()
 	rc := http.NewResponseController(c.W)
+	if !flush.Supported(c.W) { // before anything is sent, so the client gets the error
+		return nil, fmt.Errorf("aemeath: streaming is not supported by this ResponseWriter: %w", http.ErrNotSupported)
+	}
 	_ = rc.SetWriteDeadline(time.Time{})
 	h := c.W.Header()
 	h.Set("Content-Type", "text/event-stream")
