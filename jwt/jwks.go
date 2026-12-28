@@ -234,7 +234,14 @@ type jwkJSON struct {
 }
 
 // download fetches and parses the key set. It does not touch j.
-func (j *JWKS) download(ctx context.Context) (map[string][]jwk, error) {
+func (j *JWKS) download(ctx context.Context) (_ map[string][]jwk, err error) {
+	// It runs on a goroutine of its own, where a panic, such as one in the
+	// app's http.RoundTripper, ends the whole server.
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("jwt: fetching the JWKS panicked: %v", p)
+		}
+	}()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, j.url, nil)
 	if err != nil {
 		return nil, err

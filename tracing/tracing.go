@@ -22,9 +22,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -598,6 +600,14 @@ func sortStrings(s []string) {
 }
 
 func (t *Tracer) export(spans []*Span) {
+	// On this goroutine a panic, such as one in the app's http.RoundTripper,
+	// ends the whole server.
+	defer func() {
+		if p := recover(); p != nil {
+			t.log().Error("aemeath/tracing: the export panicked", "spans", len(spans), "panic", fmt.Sprint(p), "stack", string(debug.Stack()))
+			t.dropped.Add(uint64(len(spans)))
+		}
+	}()
 	body, err := t.payload(spans)
 	if err != nil {
 		t.log().Error("aemeath/tracing: encoding spans failed", "spans", len(spans), "error", err)
