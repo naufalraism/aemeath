@@ -26,7 +26,7 @@ func checkTagSyntax(owner reflect.Type, f reflect.StructField) {
 // badTagKey follows the parsing of reflect.StructTag.Lookup and returns the
 // first key Aemeath reads that Lookup would miss, with the reason.
 func badTagKey(tag reflect.StructTag) (key, why string) {
-	s := string(tag)
+	s, last := string(tag), "" // last: the value before s
 	for s != "" {
 		i := 0
 		for i < len(s) && s[i] == ' ' {
@@ -41,6 +41,13 @@ func badTagKey(tag reflect.StructTag) (key, why string) {
 			i++
 		}
 		if i == 0 || i+1 >= len(s) || s[i] != ':' || s[i+1] != '"' {
+			// json:"name validate:"required": the quote that opens the rules
+			// closed the value before them.
+			for _, k := range frameworkTagKeys {
+				if strings.HasSuffix(last, " "+k+`:"`) {
+					return k, "the quote before it is not closed"
+				}
+			}
 			return firstKeyIn(s, "bad syntax")
 		}
 		name := s[:i]
@@ -56,6 +63,7 @@ func badTagKey(tag reflect.StructTag) (key, why string) {
 			return firstKeyIn(name+":"+s, "unterminated quoted value")
 		}
 		quoted := s[:i+1]
+		last = quoted
 		s = s[i+1:]
 		if !isFrameworkKey(name) {
 			continue
