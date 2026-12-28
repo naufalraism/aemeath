@@ -242,22 +242,22 @@ func (c *Counter) Add(v float64, labels ...string) {
 		return
 	}
 	c.f.mu.Lock()
+	defer c.f.mu.Unlock() // get panics on a wrong number of labels
 	c.f.get(labels).val += v
-	c.f.mu.Unlock()
 }
 
 // Set sets the value.
 func (g *Gauge) Set(v float64, labels ...string) {
 	g.f.mu.Lock()
+	defer g.f.mu.Unlock()
 	g.f.get(labels).val = v
-	g.f.mu.Unlock()
 }
 
 // Add adds v (may be negative).
 func (g *Gauge) Add(v float64, labels ...string) {
 	g.f.mu.Lock()
+	defer g.f.mu.Unlock()
 	g.f.get(labels).val += v
-	g.f.mu.Unlock()
 }
 
 // Observe records one value.
@@ -266,6 +266,7 @@ func (h *Histogram) Observe(v float64, labels ...string) {
 		return
 	}
 	h.f.mu.Lock()
+	defer h.f.mu.Unlock()
 	s := h.f.get(labels)
 	s.sum += v
 	s.count++
@@ -274,7 +275,6 @@ func (h *Histogram) Observe(v float64, labels ...string) {
 			s.buckets[i]++
 		}
 	}
-	h.f.mu.Unlock()
 }
 
 // Middleware records the HTTP metrics. Put it first so it sees every request.

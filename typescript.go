@@ -153,14 +153,17 @@ func (a *App) enableClient(r Router) {
 			cached      string
 			cachedCount = -1
 		)
-		r.Handle("GET", path, func(c *Ctx) error {
+		file := func() string {
 			mu.Lock()
+			defer mu.Unlock()
 			if cachedCount != len(a.specs) {
 				cached = gen()
 				cachedCount = len(a.specs)
 			}
-			out := cached
-			mu.Unlock()
+			return cached
+		}
+		r.Handle("GET", path, func(c *Ctx) error {
+			out := file()
 			c.W.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			_, err := io.WriteString(c.W, out)
 			return err
