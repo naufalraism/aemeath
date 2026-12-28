@@ -111,10 +111,8 @@ func (g *Group) Handle(method, path string, h HandlerFunc, opts ...RouteOption) 
 	if newRouteConfig(g.opts).secure {
 		h = requireAuth(h) // inside the group's middlewares: one of them may log in
 	}
-	var once sync.Once
-	var wrapped HandlerFunc
+	wrapped := sync.OnceValue(func() HandlerFunc { return g.wrap(h) })
 	g.app.Handle(method, g.fullPath(path), func(c *Ctx) error {
-		once.Do(func() { wrapped = g.wrap(h) })
-		return wrapped(c)
+		return wrapped()(c)
 	})
 }

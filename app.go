@@ -305,11 +305,9 @@ func (a *App) wrap(h HandlerFunc) HandlerFunc {
 func (a *App) Handle(method, path string, h HandlerFunc, opts ...RouteOption) {
 	checkMethod(method, path)
 	h = plainOptions(method, path, h, opts)
-	var once sync.Once
-	var wrapped HandlerFunc
+	wrapped := sync.OnceValue(func() HandlerFunc { return a.wrap(h) })
 	a.mux.Handle(method+" "+path, routeHandler(func(w http.ResponseWriter, r *http.Request) {
-		once.Do(func() { wrapped = a.wrap(h) })
-		a.respond(newCtx(w, r, a), wrapped)
+		a.respond(newCtx(w, r, a), wrapped())
 	}))
 }
 
