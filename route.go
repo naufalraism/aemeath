@@ -92,6 +92,8 @@ type inputInfo struct {
 
 	sentOnce sync.Once
 	wantSent bool
+
+	growth growth // see decodedSize
 }
 
 // needsSent reports whether validation needs to know which keys the JSON body
@@ -114,7 +116,7 @@ func (i *inputInfo) needsSent() bool {
 // warning is logged.
 func prepareInput(t reflect.Type, method, path string, logger *slog.Logger) *inputInfo {
 	checkJSONNames(t, map[reflect.Type]bool{})
-	info := &inputInfo{typ: t, plan: planFor(t)}
+	info := &inputInfo{typ: t, plan: planFor(t), growth: growthOf(t)}
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
@@ -412,6 +414,17 @@ func bind(c *Ctx, in any, info *inputInfo) (err error) {
 			// with a Blob that has no type), while application/json needs one.
 			if !isJSONContentType(c.R.Header.Get("Content-Type")) {
 				return UnsupportedMediaType("Content-Type must be application/json")
+			}
+			grows := info.growth
+			if info.needsSent() { // may be decoded into an any as well
+				grows = growth{max(grows.element, anySize), max(grows.field, anySize)}
+			}
+			if size := decodedSize(body, grows); size > 0 {
+				giveBack, err := heavyBodies.take(c.Context(), size)
+				if err != nil {
+					return err
+				}
+				defer giveBack() // after the validation: it decodes the body once more
 			}
 			if err := json.Unmarshal(body, in); err != nil {
 				return BadRequest("invalid JSON body")
