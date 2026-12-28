@@ -1,0 +1,2540 @@
+{
+ "components": {
+  "schemas": {
+   "Error": {
+    "properties": {
+     "error": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error"
+    ],
+    "type": "object"
+   },
+   "EveryBody": {
+    "properties": {
+     "-": {
+      "type": "string"
+     },
+     "Colors": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "Hidden": {
+      "type": "string"
+     },
+     "ID": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "Lang": {
+      "type": "string"
+     },
+     "Page": {
+      "description": "which page",
+      "format": "int64",
+      "type": "integer"
+     },
+     "Sid": {
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "any": {},
+     "arr": {
+      "items": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "type": "array"
+     },
+     "b": {
+      "type": "boolean"
+     },
+     "base_id": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "bp": {
+      "nullable": true,
+      "type": "boolean"
+     },
+     "bs": {
+      "pattern": "^(true|false)$",
+      "type": "string"
+     },
+     "bytes": {
+      "format": "byte",
+      "type": "string"
+     },
+     "bytes_r": {
+      "format": "byte",
+      "type": "string"
+     },
+     "color": {
+      "type": "string"
+     },
+     "color_p": {
+      "nullable": true,
+      "type": "string"
+     },
+     "date": {
+      "type": "string"
+     },
+     "email": {
+      "type": "string"
+     },
+     "empty": {
+      "properties": {},
+      "type": "object"
+     },
+     "enum": {
+      "type": "string"
+     },
+     "enum_n": {
+      "example": 2,
+      "format": "int64",
+      "type": "integer"
+     },
+     "enum_p": {
+      "format": "int64",
+      "nullable": true,
+      "type": "integer"
+     },
+     "enum_r": {
+      "type": "string"
+     },
+     "extra": {
+      "type": "string"
+     },
+     "f32": {
+      "maximum": 3.4028235677973366e+38,
+      "minimum": -3.4028235677973366e+38,
+      "type": "number"
+     },
+     "f64": {
+      "type": "number"
+     },
+     "fs": {
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][-+]?\\d+)?$",
+      "type": "string"
+     },
+     "i16": {
+      "maximum": 32767,
+      "minimum": -32768,
+      "type": "integer"
+     },
+     "i32": {
+      "format": "int32",
+      "maximum": 2147483647,
+      "minimum": -2147483648,
+      "type": "integer"
+     },
+     "i64": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "i8": {
+      "maximum": 127,
+      "minimum": -128,
+      "type": "integer"
+     },
+     "inline": {
+      "properties": {
+       "A": {
+        "format": "int64",
+        "type": "integer"
+       },
+       "B": {
+        "format": "int64",
+        "type": "integer"
+       }
+      },
+      "required": [
+       "A",
+       "B"
+      ],
+      "type": "object"
+     },
+     "inline_l": {
+      "items": {
+       "properties": {
+        "C": {
+         "nullable": true,
+         "type": "string"
+        }
+       },
+       "required": [
+        "C"
+       ],
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "ip": {
+      "type": "string"
+     },
+     "is": {
+      "pattern": "^-?\\d+$",
+      "type": "string"
+     },
+     "list": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "list_len": {
+      "items": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "type": "array"
+     },
+     "list_min": {
+      "items": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "type": "array"
+     },
+     "list_p": {
+      "items": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "nullable": true,
+      "type": "array"
+     },
+     "map": {
+      "additionalProperties": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "type": "object"
+     },
+     "map_color": {
+      "additionalProperties": {
+       "type": "boolean"
+      },
+      "type": "object"
+     },
+     "map_int": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "map_len": {
+      "additionalProperties": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "type": "object"
+     },
+     "nested": {
+      "items": {
+       "additionalProperties": {
+        "items": {
+         "format": "int64",
+         "nullable": true,
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "num": {
+      "type": "number"
+     },
+     "odd-name": {
+      "type": "string"
+     },
+     "own": {},
+     "own_p": {},
+     "page2": {
+      "$ref": "#/components/schemas/EveryGenericEveryTree"
+     },
+     "page3": {
+      "$ref": "#/components/schemas/EveryGenericString"
+     },
+     "pat": {
+      "type": "string"
+     },
+     "pat_i": {
+      "type": "string"
+     },
+     "raw": {},
+     "s": {
+      "description": "a */ text",
+      "example": "abc",
+      "type": "string"
+     },
+     "sp": {
+      "nullable": true,
+      "type": "string"
+     },
+     "spo": {
+      "nullable": true,
+      "type": "string"
+     },
+     "time": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "time_p": {
+      "format": "date-time",
+      "nullable": true,
+      "type": "string"
+     },
+     "tree": {
+      "$ref": "#/components/schemas/EveryTree"
+     },
+     "tree_p": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EveryTree"
+       },
+       {
+        "enum": [
+         null
+        ],
+        "nullable": true,
+        "type": "object"
+       }
+      ]
+     },
+     "u16": {
+      "maximum": 65535,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "u32": {
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "u64": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "u8": {
+      "maximum": 255,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "url": {
+      "type": "string"
+     },
+     "us": {
+      "nullable": true,
+      "pattern": "^\\d+$",
+      "type": "string"
+     },
+     "uuid": {
+      "type": "string"
+     },
+     "zero": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "zero_t": {
+      "format": "date-time",
+      "type": "string"
+     }
+    },
+    "required": [
+     "base_id",
+     "Hidden",
+     "ID",
+     "Page",
+     "Tags",
+     "Colors",
+     "Lang",
+     "Sid",
+     "s",
+     "sp",
+     "email",
+     "url",
+     "uuid",
+     "date",
+     "pat",
+     "pat_i",
+     "enum",
+     "enum_r",
+     "enum_n",
+     "enum_p",
+     "i8",
+     "i16",
+     "i32",
+     "i64",
+     "u8",
+     "u16",
+     "u32",
+     "u64",
+     "f32",
+     "f64",
+     "is",
+     "us",
+     "fs",
+     "bs",
+     "b",
+     "bp",
+     "bytes",
+     "bytes_r",
+     "arr",
+     "list",
+     "list_min",
+     "list_len",
+     "list_p",
+     "nested",
+     "map",
+     "map_len",
+     "map_int",
+     "map_color",
+     "any",
+     "raw",
+     "num",
+     "own",
+     "color",
+     "color_p",
+     "time",
+     "time_p",
+     "ip",
+     "tree",
+     "tree_p",
+     "page2",
+     "page3",
+     "inline",
+     "inline_l",
+     "empty",
+     "odd-name",
+     "-"
+    ],
+    "type": "object"
+   },
+   "EveryGenericEveryTree": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/EveryTree"
+      },
+      "type": "array"
+     },
+     "total": {
+      "format": "int64",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total"
+    ],
+    "type": "object"
+   },
+   "EveryGenericEveryTreeInput": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/EveryTreeInput"
+      },
+      "nullable": true,
+      "type": "array"
+     },
+     "total": {
+      "format": "int64",
+      "nullable": true,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "EveryGenericString": {
+    "properties": {
+     "items": {
+      "items": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "type": "array"
+     },
+     "total": {
+      "format": "int64",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total"
+    ],
+    "type": "object"
+   },
+   "EveryGenericStringInput": {
+    "properties": {
+     "items": {
+      "items": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "nullable": true,
+      "type": "array"
+     },
+     "total": {
+      "format": "int64",
+      "nullable": true,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "EveryTree": {
+    "properties": {
+     "kids": {
+      "items": {
+       "$ref": "#/components/schemas/EveryTree"
+      },
+      "type": "array"
+     },
+     "name": {
+      "type": "string"
+     },
+     "up": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EveryTree"
+       },
+       {
+        "enum": [
+         null
+        ],
+        "nullable": true,
+        "type": "object"
+       }
+      ]
+     }
+    },
+    "required": [
+     "name",
+     "kids"
+    ],
+    "type": "object"
+   },
+   "EveryTreeInput": {
+    "properties": {
+     "kids": {
+      "items": {
+       "$ref": "#/components/schemas/EveryTreeInput"
+      },
+      "nullable": true,
+      "type": "array"
+     },
+     "name": {
+      "nullable": true,
+      "type": "string"
+     },
+     "up": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EveryTreeInput"
+       },
+       {
+        "enum": [
+         null
+        ],
+        "nullable": true,
+        "type": "object"
+       }
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "FieldError": {
+    "properties": {
+     "field": {
+      "description": "Name of the invalid field, e.g. address.city or items[0].name",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "param": {
+      "description": "The rule's value, e.g. 50 for max=50; absent for rules without one",
+      "type": "string"
+     },
+     "rule": {
+      "description": "The validation rule that failed",
+      "type": "string"
+     }
+    },
+    "required": [
+     "field",
+     "rule",
+     "message"
+    ],
+    "type": "object"
+   },
+   "ValidationError": {
+    "properties": {
+     "error": {
+      "type": "string"
+     },
+     "errors": {
+      "items": {
+       "$ref": "#/components/schemas/FieldError"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "error",
+     "errors"
+    ],
+    "type": "object"
+   }
+  },
+  "securitySchemes": {
+   "bearerAuth": {
+    "bearerFormat": "JWT",
+    "scheme": "bearer",
+    "type": "http"
+   }
+  }
+ },
+ "info": {
+  "title": "Everything",
+  "version": "1"
+ },
+ "openapi": "3.0.3",
+ "paths": {
+  "/": {
+   "get": {
+    "operationId": "getRoot",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "boolean"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/9-lives": {
+   "get": {
+    "operationId": "get9Lives",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Success"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/9lives": {
+   "get": {
+    "operationId": "get9lives",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "nullable": true,
+         "type": "string"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/fields": {
+   "post": {
+    "operationId": "postFields",
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "properties": {
+         "a": {
+          "type": "string"
+         },
+         "b": {
+          "items": {
+           "format": "int64",
+           "type": "integer"
+          },
+          "type": "array"
+         },
+         "c": {
+          "minimum": 0,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "413": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Request body too large"
+     },
+     "415": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Unsupported Content-Type"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/forms/{kind}": {
+   "post": {
+    "operationId": "postFormsByKind",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "properties": {
+         "file": {
+          "description": "Maximum file size: 5MB",
+          "format": "binary",
+          "type": "string",
+          "x-accept": [
+           "image/png",
+           "application/pdf"
+          ]
+         },
+         "more": {
+          "description": "Maximum file size: 1KB",
+          "items": {
+           "format": "binary",
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "n": {
+          "format": "int64",
+          "type": "integer"
+         },
+         "ok": {
+          "type": "boolean"
+         },
+         "tags": {
+          "items": {
+           "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+         },
+         "title": {
+          "maxLength": 10,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "title",
+         "file"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "413": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Request body too large"
+     },
+     "415": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Unsupported Content-Type"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/list": {
+   "post": {
+    "operationId": "postList",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "format": "date-time",
+          "type": "string"
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "413": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Request body too large"
+     },
+     "415": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Unsupported Content-Type"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/things": {
+   "get": {
+    "operationId": "getThings",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "format": "date-time",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "on",
+      "required": false,
+      "schema": {
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EveryGenericEveryTree"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/things-": {
+   "post": {
+    "operationId": "postThings",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "format": "int64",
+         "type": "integer"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/things/{id}": {
+   "delete": {
+    "operationId": "deleteThingsById",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   },
+   "post": {
+    "operationId": "postThingsById",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Trace",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+       "description": "which page",
+       "format": "int64",
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tag",
+      "required": false,
+      "schema": {
+       "items": {
+        "type": "string"
+       },
+       "maxItems": 3,
+       "type": "array"
+      }
+     },
+     {
+      "in": "query",
+      "name": "color",
+      "required": false,
+      "schema": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Accept-Language",
+      "required": true,
+      "schema": {
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "cookie",
+      "name": "sid",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "-": {
+          "nullable": true,
+          "type": "string"
+         },
+         "Hidden": {
+          "nullable": true,
+          "type": "string"
+         },
+         "any": {},
+         "arr": {
+          "items": {
+           "format": "int64",
+           "type": "integer"
+          },
+          "nullable": true,
+          "type": "array"
+         },
+         "b": {
+          "nullable": true,
+          "type": "boolean"
+         },
+         "base_id": {
+          "format": "int64",
+          "minimum": 1,
+          "nullable": true,
+          "type": "integer"
+         },
+         "bp": {
+          "type": "boolean"
+         },
+         "bs": {
+          "nullable": true,
+          "pattern": "^(true|false)$",
+          "type": "string"
+         },
+         "bytes": {
+          "format": "byte",
+          "maxLength": 8,
+          "nullable": true,
+          "type": "string"
+         },
+         "bytes_r": {
+          "format": "byte",
+          "minLength": 4,
+          "type": "string"
+         },
+         "color": {
+          "nullable": true,
+          "type": "string"
+         },
+         "color_p": {
+          "nullable": true,
+          "type": "string"
+         },
+         "date": {
+          "format": "date",
+          "nullable": true,
+          "pattern": "^([0-9]{4}-((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8]))|([0-9]{2}(0[48]|[2468][048]|[13579][26])|([02468][048]|[13579][26])00)-02-29)$",
+          "type": "string"
+         },
+         "email": {
+          "format": "email",
+          "nullable": true,
+          "pattern": "^[^\\x00-\\x20\\x7f@\u003c\u003e()\\[\\],;:\"\\\\.]+(\\.[^\\x00-\\x20\\x7f@\u003c\u003e()\\[\\],;:\"\\\\.]+)*@[^\\x00-\\x20\\x7f@\u003c\u003e()\\[\\],;:\"\\\\.]+(\\.[^\\x00-\\x20\\x7f@\u003c\u003e()\\[\\],;:\"\\\\.]+)+$",
+          "type": "string"
+         },
+         "empty": {
+          "nullable": true,
+          "properties": {},
+          "type": "object"
+         },
+         "enum": {
+          "enum": [
+           "a",
+           "b",
+           null
+          ],
+          "nullable": true,
+          "type": "string"
+         },
+         "enum_n": {
+          "enum": [
+           1,
+           2,
+           null
+          ],
+          "example": 2,
+          "format": "int64",
+          "nullable": true,
+          "type": "integer"
+         },
+         "enum_p": {
+          "enum": [
+           1,
+           2,
+           null
+          ],
+          "format": "int64",
+          "nullable": true,
+          "type": "integer"
+         },
+         "enum_r": {
+          "enum": [
+           "a",
+           "b"
+          ],
+          "type": "string"
+         },
+         "extra": {
+          "nullable": true,
+          "type": "string"
+         },
+         "f32": {
+          "exclusiveMinimum": true,
+          "maximum": 3.4028235677973366e+38,
+          "minimum": 0.5,
+          "nullable": true,
+          "type": "number"
+         },
+         "f64": {
+          "maximum": 1.5,
+          "nullable": true,
+          "type": "number"
+         },
+         "fs": {
+          "nullable": true,
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][-+]?\\d+)?$",
+          "type": "string"
+         },
+         "i16": {
+          "maximum": 32767,
+          "minimum": -32768,
+          "nullable": true,
+          "type": "integer"
+         },
+         "i32": {
+          "format": "int32",
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "nullable": true,
+          "type": "integer"
+         },
+         "i64": {
+          "exclusiveMaximum": true,
+          "exclusiveMinimum": true,
+          "format": "int64",
+          "maximum": 10,
+          "minimum": 0,
+          "nullable": true,
+          "type": "integer"
+         },
+         "i8": {
+          "maximum": 127,
+          "minimum": -128,
+          "nullable": true,
+          "type": "integer"
+         },
+         "inline": {
+          "nullable": true,
+          "properties": {
+           "A": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+           },
+           "B": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+           }
+          },
+          "type": "object"
+         },
+         "inline_l": {
+          "items": {
+           "properties": {
+            "C": {
+             "nullable": true,
+             "type": "string"
+            }
+           },
+           "type": "object"
+          },
+          "nullable": true,
+          "type": "array"
+         },
+         "ip": {
+          "nullable": true,
+          "type": "string"
+         },
+         "is": {
+          "nullable": true,
+          "pattern": "^-?\\d+$",
+          "type": "string"
+         },
+         "list": {
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "type": "array"
+         },
+         "list_len": {
+          "items": {
+           "format": "int64",
+           "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "nullable": true,
+          "type": "array"
+         },
+         "list_min": {
+          "items": {
+           "format": "int64",
+           "type": "integer"
+          },
+          "minItems": 1,
+          "nullable": true,
+          "type": "array"
+         },
+         "list_p": {
+          "items": {
+           "format": "int64",
+           "type": "integer"
+          },
+          "nullable": true,
+          "type": "array"
+         },
+         "map": {
+          "additionalProperties": {
+           "format": "int64",
+           "type": "integer"
+          },
+          "maxProperties": 4,
+          "minProperties": 1,
+          "type": "object"
+         },
+         "map_color": {
+          "additionalProperties": {
+           "type": "boolean"
+          },
+          "nullable": true,
+          "type": "object"
+         },
+         "map_int": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "nullable": true,
+          "type": "object"
+         },
+         "map_len": {
+          "additionalProperties": {
+           "format": "int64",
+           "type": "integer"
+          },
+          "maxProperties": 2,
+          "minProperties": 2,
+          "nullable": true,
+          "type": "object"
+         },
+         "nested": {
+          "items": {
+           "additionalProperties": {
+            "items": {
+             "format": "int64",
+             "type": "integer"
+            },
+            "type": "array"
+           },
+           "type": "object"
+          },
+          "nullable": true,
+          "type": "array"
+         },
+         "num": {
+          "nullable": true,
+          "type": "number"
+         },
+         "odd-name": {
+          "nullable": true,
+          "type": "string"
+         },
+         "own": {},
+         "own_p": {},
+         "page2": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/EveryGenericEveryTreeInput"
+           },
+           {
+            "enum": [
+             null
+            ],
+            "nullable": true,
+            "type": "object"
+           }
+          ]
+         },
+         "page3": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/EveryGenericStringInput"
+           },
+           {
+            "enum": [
+             null
+            ],
+            "nullable": true,
+            "type": "object"
+           }
+          ]
+         },
+         "pat": {
+          "minLength": 1,
+          "pattern": "^[a-z]{1,3}\\d$",
+          "type": "string"
+         },
+         "pat_i": {
+          "nullable": true,
+          "type": "string"
+         },
+         "raw": {},
+         "s": {
+          "description": "a */ text",
+          "example": "abc",
+          "maxLength": 5,
+          "minLength": 2,
+          "type": "string"
+         },
+         "sp": {
+          "maxLength": 3,
+          "minLength": 3,
+          "nullable": true,
+          "type": "string"
+         },
+         "spo": {
+          "nullable": true,
+          "type": "string"
+         },
+         "time": {
+          "format": "date-time",
+          "nullable": true,
+          "type": "string"
+         },
+         "time_p": {
+          "format": "date-time",
+          "nullable": true,
+          "type": "string"
+         },
+         "tree": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/EveryTreeInput"
+           },
+           {
+            "enum": [
+             null
+            ],
+            "nullable": true,
+            "type": "object"
+           }
+          ]
+         },
+         "tree_p": {
+          "$ref": "#/components/schemas/EveryTreeInput"
+         },
+         "u16": {
+          "maximum": 65535,
+          "minimum": 0,
+          "nullable": true,
+          "type": "integer"
+         },
+         "u32": {
+          "maximum": 4294967295,
+          "minimum": 5,
+          "nullable": true,
+          "type": "integer"
+         },
+         "u64": {
+          "minimum": 0,
+          "nullable": true,
+          "type": "integer"
+         },
+         "u8": {
+          "maximum": 255,
+          "minimum": 0,
+          "nullable": true,
+          "type": "integer"
+         },
+         "url": {
+          "format": "uri",
+          "nullable": true,
+          "pattern": "^[hH][tT][tT][pP][sS]?://[^\\x00-\\x20\\x7f/?#\\\\]+([/?#][^\\x00-\\x20\\x7f]*)?$",
+          "type": "string"
+         },
+         "us": {
+          "nullable": true,
+          "pattern": "^\\d+$",
+          "type": "string"
+         },
+         "uuid": {
+          "format": "uuid",
+          "nullable": true,
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "type": "string"
+         },
+         "zero": {
+          "format": "int64",
+          "nullable": true,
+          "type": "integer"
+         },
+         "zero_t": {
+          "format": "date-time",
+          "nullable": true,
+          "type": "string"
+         }
+        },
+        "required": [
+         "s",
+         "pat",
+         "enum_r",
+         "bp",
+         "bytes_r",
+         "list",
+         "map",
+         "tree_p"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EveryBody"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Missing or invalid token"
+     },
+     "413": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Request body too large"
+     },
+     "415": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Unsupported Content-Type"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Make */ a thing",
+    "tags": [
+     "things"
+    ]
+   },
+   "put": {
+    "deprecated": true,
+    "operationId": "putThingsById",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Trace",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+       "description": "which page",
+       "format": "int64",
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tag",
+      "required": false,
+      "schema": {
+       "items": {
+        "type": "string"
+       },
+       "maxItems": 3,
+       "type": "array"
+      }
+     },
+     {
+      "in": "query",
+      "name": "color",
+      "required": false,
+      "schema": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Accept-Language",
+      "required": true,
+      "schema": {
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "cookie",
+      "name": "sid",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "-": {
+          "nullable": true,
+          "type": "string"
+         },
+         "Hidden": {
+          "nullable": true,
+          "type": "string"
+         },
+         "any": {},
+         "arr": {
+          "items": {
+           "format": "int64",
+           "type": "integer"
+          },
+          "nullable": true,
+          "type": "array"
+         },
+         "b": {
+          "nullable": true,
+          "type": "boolean"
+         },
+         "base_id": {
+          "format": "int64",
+          "minimum": 1,
+          "nullable": true,
+          "type": "integer"
+         },
+         "bp": {
+          "type": "boolean"
+         },
+         "bs": {
+          "nullable": true,
+          "pattern": "^(true|false)$",
+          "type": "string"
+         },
+         "bytes": {
+          "format": "byte",
+          "maxLength": 8,
+          "nullable": true,
+          "type": "string"
+         },
+         "bytes_r": {
+          "format": "byte",
+          "minLength": 4,
+          "type": "string"
+         },
+         "color": {
+          "nullable": true,
+          "type": "string"
+         },
+         "color_p": {
+          "nullable": true,
+          "type": "string"
+         },
+         "date": {
+          "format": "date",
+          "nullable": true,
+          "pattern": "^([0-9]{4}-((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8]))|([0-9]{2}(0[48]|[2468][048]|[13579][26])|([02468][048]|[13579][26])00)-02-29)$",
+          "type": "string"
+         },
+         "email": {
+          "format": "email",
+          "nullable": true,
+          "pattern": "^[^\\x00-\\x20\\x7f@\u003c\u003e()\\[\\],;:\"\\\\.]+(\\.[^\\x00-\\x20\\x7f@\u003c\u003e()\\[\\],;:\"\\\\.]+)*@[^\\x00-\\x20\\x7f@\u003c\u003e()\\[\\],;:\"\\\\.]+(\\.[^\\x00-\\x20\\x7f@\u003c\u003e()\\[\\],;:\"\\\\.]+)+$",
+          "type": "string"
+         },
+         "empty": {
+          "nullable": true,
+          "properties": {},
+          "type": "object"
+         },
+         "enum": {
+          "enum": [
+           "a",
+           "b",
+           null
+          ],
+          "nullable": true,
+          "type": "string"
+         },
+         "enum_n": {
+          "enum": [
+           1,
+           2,
+           null
+          ],
+          "example": 2,
+          "format": "int64",
+          "nullable": true,
+          "type": "integer"
+         },
+         "enum_p": {
+          "enum": [
+           1,
+           2,
+           null
+          ],
+          "format": "int64",
+          "nullable": true,
+          "type": "integer"
+         },
+         "enum_r": {
+          "enum": [
+           "a",
+           "b"
+          ],
+          "type": "string"
+         },
+         "extra": {
+          "nullable": true,
+          "type": "string"
+         },
+         "f32": {
+          "exclusiveMinimum": true,
+          "maximum": 3.4028235677973366e+38,
+          "minimum": 0.5,
+          "nullable": true,
+          "type": "number"
+         },
+         "f64": {
+          "maximum": 1.5,
+          "nullable": true,
+          "type": "number"
+         },
+         "fs": {
+          "nullable": true,
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][-+]?\\d+)?$",
+          "type": "string"
+         },
+         "i16": {
+          "maximum": 32767,
+          "minimum": -32768,
+          "nullable": true,
+          "type": "integer"
+         },
+         "i32": {
+          "format": "int32",
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "nullable": true,
+          "type": "integer"
+         },
+         "i64": {
+          "exclusiveMaximum": true,
+          "exclusiveMinimum": true,
+          "format": "int64",
+          "maximum": 10,
+          "minimum": 0,
+          "nullable": true,
+          "type": "integer"
+         },
+         "i8": {
+          "maximum": 127,
+          "minimum": -128,
+          "nullable": true,
+          "type": "integer"
+         },
+         "inline": {
+          "nullable": true,
+          "properties": {
+           "A": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+           },
+           "B": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+           }
+          },
+          "type": "object"
+         },
+         "inline_l": {
+          "items": {
+           "properties": {
+            "C": {
+             "nullable": true,
+             "type": "string"
+            }
+           },
+           "type": "object"
+          },
+          "nullable": true,
+          "type": "array"
+         },
+         "ip": {
+          "nullable": true,
+          "type": "string"
+         },
+         "is": {
+          "nullable": true,
+          "pattern": "^-?\\d+$",
+          "type": "string"
+         },
+         "list": {
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "type": "array"
+         },
+         "list_len": {
+          "items": {
+           "format": "int64",
+           "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "nullable": true,
+          "type": "array"
+         },
+         "list_min": {
+          "items": {
+           "format": "int64",
+           "type": "integer"
+          },
+          "minItems": 1,
+          "nullable": true,
+          "type": "array"
+         },
+         "list_p": {
+          "items": {
+           "format": "int64",
+           "type": "integer"
+          },
+          "nullable": true,
+          "type": "array"
+         },
+         "map": {
+          "additionalProperties": {
+           "format": "int64",
+           "type": "integer"
+          },
+          "maxProperties": 4,
+          "minProperties": 1,
+          "type": "object"
+         },
+         "map_color": {
+          "additionalProperties": {
+           "type": "boolean"
+          },
+          "nullable": true,
+          "type": "object"
+         },
+         "map_int": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "nullable": true,
+          "type": "object"
+         },
+         "map_len": {
+          "additionalProperties": {
+           "format": "int64",
+           "type": "integer"
+          },
+          "maxProperties": 2,
+          "minProperties": 2,
+          "nullable": true,
+          "type": "object"
+         },
+         "nested": {
+          "items": {
+           "additionalProperties": {
+            "items": {
+             "format": "int64",
+             "type": "integer"
+            },
+            "type": "array"
+           },
+           "type": "object"
+          },
+          "nullable": true,
+          "type": "array"
+         },
+         "num": {
+          "nullable": true,
+          "type": "number"
+         },
+         "odd-name": {
+          "nullable": true,
+          "type": "string"
+         },
+         "own": {},
+         "own_p": {},
+         "page2": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/EveryGenericEveryTreeInput"
+           },
+           {
+            "enum": [
+             null
+            ],
+            "nullable": true,
+            "type": "object"
+           }
+          ]
+         },
+         "page3": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/EveryGenericStringInput"
+           },
+           {
+            "enum": [
+             null
+            ],
+            "nullable": true,
+            "type": "object"
+           }
+          ]
+         },
+         "pat": {
+          "minLength": 1,
+          "pattern": "^[a-z]{1,3}\\d$",
+          "type": "string"
+         },
+         "pat_i": {
+          "nullable": true,
+          "type": "string"
+         },
+         "raw": {},
+         "s": {
+          "description": "a */ text",
+          "example": "abc",
+          "maxLength": 5,
+          "minLength": 2,
+          "type": "string"
+         },
+         "sp": {
+          "maxLength": 3,
+          "minLength": 3,
+          "nullable": true,
+          "type": "string"
+         },
+         "spo": {
+          "nullable": true,
+          "type": "string"
+         },
+         "time": {
+          "format": "date-time",
+          "nullable": true,
+          "type": "string"
+         },
+         "time_p": {
+          "format": "date-time",
+          "nullable": true,
+          "type": "string"
+         },
+         "tree": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/EveryTreeInput"
+           },
+           {
+            "enum": [
+             null
+            ],
+            "nullable": true,
+            "type": "object"
+           }
+          ]
+         },
+         "tree_p": {
+          "$ref": "#/components/schemas/EveryTreeInput"
+         },
+         "u16": {
+          "maximum": 65535,
+          "minimum": 0,
+          "nullable": true,
+          "type": "integer"
+         },
+         "u32": {
+          "maximum": 4294967295,
+          "minimum": 5,
+          "nullable": true,
+          "type": "integer"
+         },
+         "u64": {
+          "minimum": 0,
+          "nullable": true,
+          "type": "integer"
+         },
+         "u8": {
+          "maximum": 255,
+          "minimum": 0,
+          "nullable": true,
+          "type": "integer"
+         },
+         "url": {
+          "format": "uri",
+          "nullable": true,
+          "pattern": "^[hH][tT][tT][pP][sS]?://[^\\x00-\\x20\\x7f/?#\\\\]+([/?#][^\\x00-\\x20\\x7f]*)?$",
+          "type": "string"
+         },
+         "us": {
+          "nullable": true,
+          "pattern": "^\\d+$",
+          "type": "string"
+         },
+         "uuid": {
+          "format": "uuid",
+          "nullable": true,
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "type": "string"
+         },
+         "zero": {
+          "format": "int64",
+          "nullable": true,
+          "type": "integer"
+         },
+         "zero_t": {
+          "format": "date-time",
+          "nullable": true,
+          "type": "string"
+         }
+        },
+        "required": [
+         "s",
+         "pat",
+         "enum_r",
+         "bp",
+         "bytes_r",
+         "list",
+         "map",
+         "tree_p"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EveryBody"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "413": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Request body too large"
+     },
+     "415": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Unsupported Content-Type"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/things/{id}/tree": {
+   "patch": {
+    "operationId": "patchThingsByIdTree",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "kids": {
+          "items": {
+           "$ref": "#/components/schemas/EveryTreeInput"
+          },
+          "nullable": true,
+          "type": "array"
+         },
+         "name": {
+          "nullable": true,
+          "type": "string"
+         },
+         "up": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/EveryTreeInput"
+           },
+           {
+            "enum": [
+             null
+            ],
+            "nullable": true,
+            "type": "object"
+           }
+          ]
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/EveryTree"
+          },
+          {
+           "enum": [
+            null
+           ],
+           "nullable": true,
+           "type": "object"
+          }
+         ]
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "413": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Request body too large"
+     },
+     "415": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Unsupported Content-Type"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/things/{id}/{rest}": {
+   "get": {
+    "operationId": "getThingsByIdByRest",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "rest",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "If-None-Match",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  }
+ }
+}
