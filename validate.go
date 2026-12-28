@@ -621,6 +621,30 @@ func (r rule) check(v reflect.Value) string {
 	return ""
 }
 
+// isTooLong reports whether v is a text of more than 4 KiB that max or len
+// refuses. Shorter ones get every error at once.
+func isTooLong(v reflect.Value, rules []rule) bool {
+	if v.Kind() != reflect.String || v.Len() <= 4<<10 {
+		return false
+	}
+	for _, r := range rules {
+		if (r.name == "max" || r.name == "len") && float64(utf8.RuneCountInString(v.String())) > r.num {
+			return true
+		}
+	}
+	return false
+}
+
+// isPattern reports whether the rule matches a text against a regular
+// expression, which takes time with its length.
+func (r rule) isPattern() bool {
+	switch r.name {
+	case "email", "url", "uuid", "date", "pattern":
+		return true
+	}
+	return false
+}
+
 // needsExact reports whether a bound of the rule is beyond what float64
 // holds exactly.
 func (r rule) needsExact() bool {
@@ -756,7 +780,11 @@ func (p *typePlan) validate(v reflect.Value, at *fieldPath, sent any, zeros [][]
 		}
 		if !empty || sentValue != nil || sentAsZero(zeros, fp.path) {
 			if target := deref(fv); target.IsValid() {
+				tooLong := isTooLong(target, fp.rules)
 				for _, r := range fp.rules {
+					if tooLong && r.isPattern() {
+						continue // max or len refuses it; a megabyte can take seconds to match
+					}
 					if msg := r.check(target); msg != "" {
 						*errs = append(*errs, FieldError{Field: at.name(fp.name), Rule: r.name, Param: r.arg, Message: msg})
 					}
