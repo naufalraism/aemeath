@@ -185,7 +185,7 @@ func bindForm(c *Ctx, v reflect.Value, info *inputInfo) (cleanup func(), errs []
 			t = t.Elem()
 		}
 		if t.Kind() == reflect.Slice && !isBytes(t) && !isTextType(t) {
-			if fv.Kind() == reflect.Pointer {
+			for fv.Kind() == reflect.Pointer {
 				fv.Set(reflect.New(fv.Type().Elem()))
 				fv = fv.Elem()
 			}
