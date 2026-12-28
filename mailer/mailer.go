@@ -120,6 +120,7 @@ func (p *Plugin) deliver(ctx context.Context, msg *message) error {
 	if err != nil {
 		return err
 	}
+	conn = &shortAnswers{Conn: conn, left: maxAnswers}
 	raw := conn                                                // below TLS
 	stop := context.AfterFunc(ctx, func() { _ = raw.Close() }) // unblocks any read or write; not conn, which TLS replaces
 	defer stop()
@@ -194,6 +195,24 @@ func (p *Plugin) deliver(ctx context.Context, msg *message) error {
 	_ = raw.SetDeadline(time.Now().Add(goodbyeTimeout))
 	_ = c.Quit()
 	return nil
+}
+
+// maxAnswers is how much the server may say while it takes one message, the
+// TLS handshake included. net/smtp keeps an answer in memory until it ends.
+const maxAnswers = 1 << 20
+
+type shortAnswers struct {
+	net.Conn
+	left int
+}
+
+func (c *shortAnswers) Read(p []byte) (int, error) {
+	if c.left == 0 {
+		return 0, errors.New("the answers of the server are too long")
+	}
+	n, err := c.Conn.Read(p[:min(len(p), c.left)])
+	c.left -= n
+	return n, err
 }
 
 // goodbyeTimeout is how long the server may take to answer QUIT, once it has
