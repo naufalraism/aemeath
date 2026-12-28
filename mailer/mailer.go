@@ -120,8 +120,8 @@ func (p *Plugin) deliver(ctx context.Context, msg *message) error {
 	if err != nil {
 		return err
 	}
-	raw := conn                                                 // below TLS
-	stop := context.AfterFunc(ctx, func() { _ = conn.Close() }) // unblocks any read or write
+	raw := conn                                                // below TLS
+	stop := context.AfterFunc(ctx, func() { _ = raw.Close() }) // unblocks any read or write; not conn, which TLS replaces
 	defer stop()
 	defer func() { _ = conn.Close() }()
 
