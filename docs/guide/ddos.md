@@ -28,6 +28,18 @@ so that what you put in front of it has less to do.
 
 Each of these is tested in `internal/hostile` and `internal/pentest`.
 
+Put a `max` on every list a client may send. Without one the handler gets
+all of it, and the memory is in use until the handler returns.
+
+A multipart form is the most expensive request: Go keeps up to 18 MiB of
+its text fields in memory (more goes to `413` or `400`), and twice that
+while it reads them. 40 of those at once took 1.9 GB. On a small server
+without uploads, lower the limit:
+
+```go
+app.SetMaxMultipartBytes(2 << 20) // 2 MiB
+```
+
 ### Measured
 
 On one machine, against the default server:

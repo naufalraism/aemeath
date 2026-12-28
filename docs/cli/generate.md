@@ -15,6 +15,7 @@ aemeath generate docker                 # Dockerfile, docker-compose.yml, .docke
 
 - **Never overwrites.** If one of the files exists, nothing is written;
   `-f, --force` overwrites.
+- **Needs a project.** In a folder without a `go.mod` nothing is written.
 - **Edits `main.go` only safely**: at the `// aemeath:plugins` and
   `// aemeath:handlers` comments (or before `app.Listen`), only by
   inserting lines, and only when the file parses. Otherwise it leaves
@@ -38,7 +39,7 @@ Writes `handlers/<name>.go` with five routes and `handlers/<name>_test.go`:
 | Flag | Meaning |
 | :--- | :--- |
 | `--db` | keep the data in the database with GORM: writes `models/<name>.go`, registers the database plugin, creates the table at startup |
-| `--database` | with `--db`: `sqlite`, `postgres` or `mysql` (default: what `main.go` already uses, else `sqlite`) |
+| `--database` | with `--db`: `sqlite`, `postgres` or `mysql` (default: what `main.go` already uses, else `sqlite`). Another one than `main.go` opens is refused: an app has one database |
 | `--auth` | every route needs a login (`aemeath.RequireAuth()`), with a test that each one answers `401` without it |
 | `--prefix` | URL prefix, for example `/api` |
 | `--no-test` | skip the test file |
@@ -46,6 +47,10 @@ Writes `handlers/<name>.go` with five routes and `handlers/<name>_test.go`:
 
 Without `--db` the handlers keep their data in memory, so they work at
 once and are easy to replace.
+
+In a `fullstack` project, always give `--prefix /api`: while developing,
+the React app reaches only the paths that `web/vite.config.ts` forwards to
+the Go server. The command says so when you forget it.
 
 ::: warning Without `--auth` anyone can use the routes
 Whoever can reach the server can read, change and delete the data. That

@@ -2,6 +2,60 @@
 
 All notable changes to this project are documented here.
 
+## [0.37.0] - 2026-12-28
+
+Everything was attacked once more before 1.0. Upgrading from v0.36.0 needs no change in your code. **Upgrade if a route takes a list as its whole body, or if you use sessions**, above all if you keep roles or rights in them.
+
+### Security
+
+- **The `validate` rules of the items count when a whole JSON body is a list or a map.** A route with the input `[]CreateUser` or `map[string]CreateUser` accepted anything that decoded: `required`, `max` and all other rules were skipped, without a word. They answer `422` now, with names such as `[2].name`, and a rule that makes no sense stops the program at startup. **If you have such a route, check what it has stored.** A list inside a struct was always checked.
+- **`null` as an item of a list or map of pointers is checked like `{}`.** With the input field `Items []*Item`, `{"items":[null]}` passed although `Item` has required fields, and a handler that read `in.Items[0].Name` panicked. The generated client and schemas never allowed it. Numbers and texts (`[]*float64`) may still be `null`.
+- **What a request deletes from a session stays deleted.** When other requests of the same session finished in the same moment (polling, several tabs, `Sliding`), a role or a value that one of them had just taken away could come back, or a value just set could be lost. `Session.Destroy` was not affected. `MemoryStore` and the Redis store now take the changes of a request in one step, and `Renew`, `Login` and `LogoutOthers` carry over what is stored at that moment, not what the request had loaded.
+- **A small JSON body can no longer take gigabytes.** `[{},{},...]` for a list of large structs took 380 MB for 1 MB sent, before a rule such as `max=100` could refuse it. Bodies that can grow that much are now decoded a few at a time. None is refused, and others do not wait.
+- **A text that `max` or `len` refuses is no longer matched against its pattern.** With a costly pattern one request of 1 MB kept a core busy for 7 seconds. Texts up to 4 KB still get every error at once.
+- **`/openapi.json` is built once**, not for every request.
+- **`jwt` and `tracing`: a panic in your own `http.Client` no longer ends the whole server.** The signing keys are fetched, and the spans sent, on a goroutine where nothing caught it.
+- **`metrics`: a call with the wrong number of label values no longer freezes the app.** `counter.Inc()` for a metric with one label panics, which is right, but the metric stayed locked: that one request got its `500`, and every later one that used the metric, and `/metrics`, waited for good. A `Store` of your own that panics inside `Session.LogoutOthers` held its request the same way.
+- **`mailer` stops reading a server that never ends its answer.** Whoever stood between the app and the mail server before TLS began could fill the memory: 2 GB in four seconds.
+- **`jobs`: a `WithBackoff` function that panics no longer ends the whole server.** A list of waits shorter than the retries was enough. The job waits as long as without the function, and the log says so.
+- **`oauth2`: a provider that answers `null` or `{}` for the user logs nobody in.** `Complete` succeeded with an empty `Login.User`.
+- **`ws`: `IdleTimeout: 1` no longer ends the whole server.** Someone who forgets `time.Second` writes one nanosecond, and the first connection was the last.
+
+### Added
+
+- **`session.Modifier`**, an optional interface for stores of your own, which gives them the first guarantee above.
+
+### Fixed
+
+- **A stream ends when its session cannot be saved**, for example because Redis is down. The client gets the `500` at once and `SSE` returns an error; the handler went on sending into nothing, and the client waited without an answer.
+- **An error does not keep the headers of the answer that was meant.** A handler that had set `Content-Length` or `Content-Encoding` and then returned an error sent one that was cut off or could not be read, and with its `Cache-Control` a CDN kept a `500` for a year. On a `4xx` your `Cache-Control` stays. The same goes for the `500` of a session that cannot be saved, of a value that has no JSON, and of an error with an invalid status.
+- **`mailer`: cancelling a `Send` on port 465 while TLS begins is safe.** The connection was closed and replaced at the same moment, a data race.
+- **The typed Go client sends the value of a type that has `String` or `Error`.** It sent what a log prints: `time.Second` as `1s` and an enum as its name, which the server refused, and for a text such as `type Name string` another text than the one you gave. A list of pointers went out as memory addresses.
+- **A typed Go client can call a route with the output `Handled`.** A CSV or a file with status `200` came back as an error.
+- **`aetest` gives a request without a body an empty one**, as a server does. A handler that reads the body panicked in its test and worked in production.
+- **`metrics` and `tracing` record the status the client got** when a handler flushes first and fails afterwards: `200`, not `500`.
+- **An error after a flush or a hijack that the connection does not support reaches the client.** It got an empty `200`, for example from a hijack over HTTP/2, or from `c.SSE()` inside `http.TimeoutHandler`. The same goes for `Logger`, `Gzip`, `session`, `metrics` and `tracing`, which sent the status before they knew.
+- **The TypeScript client, the Zod schemas and OpenAPI know a body that is a list or a map.** They said that the route takes none, so the client could not send it.
+- **A `-` after `\w` in a pattern no longer breaks the Zod schemas.** Go reads `[\w-.]`, as in the best known pattern for e-mail addresses, `^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$`; JavaScript refuses it, and then the whole `schemas.ts` did not load. `pattern` in OpenAPI had it too. With `[[:]` (a `[` or a `:`) the generators ended in a panic.
+- **Lists and maps that hold each other** (`type A []B` and `type B map[string]A`) no longer end the program at startup with a stack overflow.
+- **A `CookieName` that no cookie can have is refused at startup**, for `session` and `csrf`. net/http left the cookie out without a word, so nobody could log in.
+- **A struct tag whose quote is not closed is refused at startup.** ``json:"name validate:"required"`` made a field that was not required, without a word. If your program stops here after the upgrade, that rule was not checked until now.
+- **A form field that is a list behind two pointers** (`**[]string`) no longer panics when it is sent.
+- **A middleware that panics while it is put together says why on every request.** Only the first one did; the log then said `nil pointer dereference`.
+- **`jobs`: `Stats().Queued` counts what `Enqueue` counts.** It could say 0 while `Enqueue` still answered that the queue is full, and it left out the jobs that wait for their next attempt.
+- **`jobs`: `WithRetries(math.MaxInt)` tries for ever.** The job was given up after its first attempt.
+- **Rules on a `float32` look at the number that was sent.** `max=0.1` refused `0.1`, and `oneof=0.1 0.2` refused everything.
+- **`c.JSON(1001, ...)` is a `500`.** HTTP has no status above 999, and net/http panics; with `Recover` the client got an empty `200`. The panic is in the log.
+- **The generated clients refuse `/` as a path value**, as they do `.` and `..`: the server takes it for the end of the address, and another route answered.
+- **OpenAPI: `max=99999999999999999999` on a text or a list** is no longer a negative `maxLength`.
+- **`RateLimiter` never sends a negative `Retry-After`**, which a window of centuries did.
+- **Bounds beyond 2^53 are not refused at startup as impossible.** `gt=9007199254740992,max=9007199254740993` has one value that passes.
+
+### Docs
+
+- The page on DDoS says how much memory a multipart form can take, and how to lower it.
+- The CLI pages describe CLI v0.20.0, which starts new projects on v0.37.0.
+
 ## [0.36.0] - 2026-12-27
 
 The core and the CLI were broken on purpose in 4,200 places, one at a time, to see which breaks no test notices. **Upgrade if you have a middleware that wraps the response writer and use `Ctx.SSE`.**
