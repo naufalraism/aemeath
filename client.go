@@ -65,6 +65,7 @@ func (c *Client) BaseURL() string { return c.baseURL }
 
 // Call sends the request described by the endpoint and decodes the response.
 // A non-2xx response is returned as *HTTPError (with Errors set for validation failures).
+// The answer of a route with the output Handled is not decoded: it may be anything.
 func (e Endpoint[In, Out]) Call(ctx context.Context, c *Client, in In) (Out, error) {
 	var out Out
 	enc, err := encodeRequest(e.Method, e.Path, in)
@@ -122,7 +123,7 @@ func (e Endpoint[In, Out]) Call(ctx context.Context, c *Client, in In) (Out, err
 		}
 		return out, he
 	}
-	if len(bytes.TrimSpace(data)) > 0 {
+	if _, own := any(out).(Handled); !own && len(bytes.TrimSpace(data)) > 0 {
 		if err := json.Unmarshal(data, &out); err != nil {
 			return out, fmt.Errorf("aemeath: failed to decode response: %w", err)
 		}
