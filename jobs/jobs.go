@@ -299,7 +299,7 @@ func (r *Runner) settle(t *task, err error) {
 		r.logger.Error("job dropped at shutdown while waiting to retry", failure(name, err, "attempts", t.attempt)...)
 		t.finish()
 	}
-	delay := r.backoff(t.attempt)
+	delay := r.delay(t.attempt)
 	// Without this, jobs that keep failing, such as emails while the mail
 	// server is down, piled up outside the limit of the queue.
 	r.waiting.Add(1)
@@ -332,6 +332,19 @@ func (r *Runner) settle(t *task, err error) {
 			drop()
 		}
 	}()
+}
+
+// delay is the wait before the retry after attempt. The function of
+// WithBackoff is the app's: one that panics, such as a list of waits shorter
+// than the retries, took the whole server down.
+func (r *Runner) delay(attempt int) (d time.Duration) {
+	defer func() {
+		if p := recover(); p != nil {
+			d = Exponential(time.Second)(attempt)
+			r.logger.Error("the WithBackoff function panicked; waiting as without it", "attempt", attempt, "panic", fmt.Sprint(p), "stack", string(debug.Stack()))
+		}
+	}()
+	return r.backoff(attempt)
 }
 
 // timeoutFor returns the time limit of one attempt of j (0: none).
