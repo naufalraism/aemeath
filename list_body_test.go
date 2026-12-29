@@ -42,7 +42,7 @@ func TestRulesInABodyThatIsAList(t *testing.T) {
 		{"/list", `[{"name":"a","lines":[{"sku":"x"}]}]`, "200"}, // n was not sent
 		{"/list", `[{"name":"a","lines":[{"sku":"x","n":1},{"sku":"x","n":1},{"sku":"x","n":1}]}]`, "422 [0].lines max"},
 		{"/list", `[null]`, "422 [0].name required"}, {"/list", `{}`, "400"},
-		{"/ptrs", `[{"name":"a"},null]`, "200"}, {"/ptrs", `[{}]`, "422 [0].name required"}, {"/ptrs", `null`, "200"}, {"/ptrs", ``, "200"},
+		{"/ptrs", `[{"name":"a"},null]`, "422 [1].name required"}, {"/ptrs", `[{}]`, "422 [0].name required"}, {"/ptrs", `null`, "200"}, {"/ptrs", ``, "200"},
 		{"/map", `{"k":{"name":"a"}}`, "200"}, {"/map", `{"b":{},"a":{}}`, "422 [a].name required, [b].name required"},
 		{"/two", `[{"name":"a"},{"name":"b"}]`, "200"}, {"/two", `[{"name":"a"}]`, "422 [1].name required"}, {"/two", ``, "422 [0].name required, [1].name required"},
 		{"/deep", `{"7":[{"sku":"x","n":1},{"n":0}]}`, "422 [7][1].sku required, [7][1].n min"},

@@ -931,6 +931,7 @@ func (p *typePlan) validateNested(v reflect.Value, at *fieldPath, sent any, errs
 	if !v.IsValid() {
 		return
 	}
+	var empty reflect.Value // see nullAsEmpty
 	switch v.Kind() {
 	case reflect.Struct:
 		p.validate(v, at, sent, nil, errs, limit, needSent)
@@ -941,7 +942,11 @@ func (p *typePlan) validateNested(v reflect.Value, at *fieldPath, sent any, errs
 			if i < len(items) {
 				item = items[i]
 			}
-			p.validateNested(v.Index(i), &fieldPath{up: at, index: i, kind: pathIndex}, item, errs, limit, needSent)
+			e := v.Index(i)
+			if v.Kind() == reflect.Slice { // an array is filled up with nil
+				e = nullAsEmpty(e, &empty)
+			}
+			p.validateNested(e, &fieldPath{up: at, index: i, kind: pathIndex}, item, errs, limit, needSent)
 			if (needSent != nil && *needSent) || errorsFull(*errs, limit) {
 				return
 			}
@@ -961,12 +966,32 @@ func (p *typePlan) validateNested(v reflect.Value, at *fieldPath, sent any, errs
 		}
 		sort.Slice(list, func(i, j int) bool { return list[i].name < list[j].name })
 		for _, e := range list {
-			p.validateNested(v.MapIndex(e.key), &fieldPath{up: at, field: e.name, kind: pathKey}, entries[e.name], errs, limit, needSent)
+			p.validateNested(nullAsEmpty(v.MapIndex(e.key), &empty), &fieldPath{up: at, field: e.name, kind: pathKey}, entries[e.name], errs, limit, needSent)
 			if (needSent != nil && *needSent) || errorsFull(*errs, limit) {
 				return
 			}
 		}
 	}
+}
+
+// nullAsEmpty is v, or an empty struct for a nil pointer to one: null as an item
+// is checked like {}, or its required fields would not be asked for. One empty
+// struct, kept in empty, serves all items of a list.
+func nullAsEmpty(v reflect.Value, empty *reflect.Value) reflect.Value {
+	if v.Kind() != reflect.Pointer || deref(v).IsValid() {
+		return v
+	}
+	if !empty.IsValid() {
+		t := v.Type()
+		for t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		}
+		if t.Kind() != reflect.Struct {
+			return v
+		}
+		*empty = reflect.New(t).Elem()
+	}
+	return *empty
 }
 
 // mapKeyName is a map key as encoding/json writes it: string kinds as they
