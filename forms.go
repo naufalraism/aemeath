@@ -111,10 +111,10 @@ func checkFormTags(t reflect.Type, f reflect.StructField) {
 func bindForm(c *Ctx, v reflect.Value, info *inputInfo) (cleanup func(), errs []FieldError, zeros [][]int, err error) {
 	ct := c.R.Header.Get("Content-Type")
 	mt, _, _ := mime.ParseMediaType(ct)
-	limit := c.app.bodyBytes()
+	limit, multipartLimit := c.BodyLimits()
 	switch mt {
 	case "multipart/form-data":
-		limit = c.app.multipartBytes()
+		limit = multipartLimit
 	case "application/x-www-form-urlencoded":
 		if info.hasFileField() {
 			return nil, nil, nil, UnsupportedMediaType("Content-Type must be multipart/form-data")

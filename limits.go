@@ -76,9 +76,14 @@ func (a *App) validationErrors() int {
 	return defaultValidationErrors
 }
 
-// BodyLimits returns the body limits of the request's app: for JSON bodies
-// and urlencoded forms, and for multipart forms. Middleware that reads a
+// BodyLimits returns the body limits of the request: for JSON bodies and
+// urlencoded forms those of the app, and for multipart forms that of the app
+// or a larger one of a MaxBodySize before this. Middleware that reads a
 // form itself (as csrf does) should apply the same limits as typed routes.
 func (c *Ctx) BodyLimits() (body, multipart int64) {
-	return c.app.bodyBytes(), c.app.multipartBytes()
+	body, multipart = c.app.bodyBytes(), c.app.multipartBytes()
+	if l, ok := c.R.Body.(*bodyLimit); ok {
+		multipart = max(multipart, l.bytes)
+	}
+	return body, multipart
 }
