@@ -188,7 +188,7 @@ func RateLimiter(limit int, window time.Duration, opts ...RateLimitOption) Middl
 				c.Logger().Warn("aemeath: RateLimiter is tracking its maximum number of clients; new clients now share one bucket (raise RateLimitMaxClients if this is normal traffic)", "max_clients", rl.maxClients)
 			}
 			if !ok {
-				secs := int((retry + time.Second - 1) / time.Second)
+				secs := int((retry-1)/time.Second) + 1 // rounded up; no sum that can overflow
 				c.W.Header().Set("Retry-After", strconv.Itoa(secs))
 				return TooManyRequests("too many requests, please try again later")
 			}
