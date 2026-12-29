@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -155,7 +156,20 @@ func formatParam(v reflect.Value) string {
 				return string(b)
 			}
 		}
-		return fmt.Sprint(v.Interface())
+	}
+	// By kind, not fmt.Sprint: that asks String and Error, so time.Second
+	// went out as "1s" and an enum as its name, which the server refuses.
+	switch v.Kind() {
+	case reflect.String:
+		return v.String()
+	case reflect.Bool:
+		return strconv.FormatBool(v.Bool())
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return strconv.FormatInt(v.Int(), 10)
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return strconv.FormatUint(v.Uint(), 10)
+	case reflect.Float32, reflect.Float64:
+		return strconv.FormatFloat(v.Float(), 'g', -1, v.Type().Bits())
 	}
 	return fmt.Sprint(v)
 }
@@ -227,7 +241,13 @@ func encodeRequest(method, pattern string, in any) (encodedRequest, error) {
 		// Repeated query keys for slices: ?tag=a&tag=b
 		if src == "query" && !nilPtr && raw.Kind() == reflect.Slice && !isBytes(raw.Type()) && !isTextType(raw.Type()) {
 			for j := 0; j < raw.Len(); j++ {
-				enc.query.Add(name, formatParam(raw.Index(j)))
+				e := raw.Index(j)
+				for e.Kind() == reflect.Pointer && !e.IsNil() {
+					e = e.Elem()
+				}
+				if e.Kind() != reflect.Pointer { // nil: nothing to send
+					enc.query.Add(name, formatParam(e))
+				}
 			}
 			continue
 		}
