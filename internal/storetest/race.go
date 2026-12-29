@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -156,4 +157,95 @@ func RunLogoutEverywhere(t *testing.T, newStore func(t *testing.T) session.Store
 	want("after LogoutUser", "the laptop", laptop, "0")
 	want("after LogoutUser", "the phone", phone, "0")
 	want("after LogoutUser", "another user", other, "2")
+}
+
+// RunChangesStay checks requests of one session that finish together: none
+// may undo what another one changed. A key that one of them deleted, such as
+// a role, came back with the save of another that did not touch it.
+func RunChangesStay(t *testing.T, newStore func(t *testing.T) session.Store) {
+	store := newStore(t)
+	app := aemeath.New()
+	app.Use(session.Middleware(session.Config{Store: store, Insecure: true, Sliding: true}))
+	app.Handle("POST", "/login", func(c *aemeath.Ctx) error {
+		session.From(c).Set("role", "admin")
+		return session.From(c).Login(c.Context(), "user_id", 7)
+	})
+	app.Handle("GET", "/poll", func(c *aemeath.Ctx) error { return c.Text(200, session.From(c).String("role")) })
+	app.Handle("POST", "/set/{key}", func(c *aemeath.Ctx) error { session.From(c).Set(c.Param("key"), "x"); return nil })
+	app.Handle("POST", "/demote", func(c *aemeath.Ctx) error { session.From(c).Delete("role"); return nil })
+	do := func(method, path string, ck *http.Cookie) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, nil)
+		if ck != nil {
+			r.AddCookie(ck)
+		}
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, r)
+		if w.Code != 200 {
+			t.Errorf("%s %s: %d %s", method, path, w.Code, w.Body)
+		}
+		return w
+	}
+	const rounds, sets = 25, 8
+	for range rounds {
+		ck := do("POST", "/login", nil).Result().Cookies()[0]
+		var wg sync.WaitGroup
+		for i := range sets {
+			wg.Go(func() { do("GET", "/poll", ck); do("GET", "/poll", ck) })
+			wg.Go(func() { do("POST", "/set/k"+strconv.Itoa(i), ck) })
+		}
+		wg.Go(func() { do("POST", "/demote", ck) })
+		wg.Wait()
+		data, ok, err := store.Load(context.Background(), ck.Value)
+		if err != nil || !ok {
+			t.Fatalf("the session is gone: %v %v", ok, err)
+		}
+		if _, there := data["role"]; there {
+			t.Fatal("the role that a request took away is back")
+		}
+		for i := range sets {
+			if key := "k" + strconv.Itoa(i); data[key] != "x" {
+				t.Fatalf("the change of %s is lost: %v", key, data)
+			}
+		}
+	}
+}
+
+// RunRenewTakesNewestData checks a Renew in a request that loaded the session
+// before another one changed it: the new session has the change.
+func RunRenewTakesNewestData(t *testing.T, newStore func(t *testing.T) session.Store) {
+	store := newStore(t)
+	loaded, demoted := make(chan struct{}), make(chan struct{})
+	app := aemeath.New()
+	app.Use(session.Middleware(session.Config{Store: store, Insecure: true}))
+	app.Handle("POST", "/login", func(c *aemeath.Ctx) error {
+		session.From(c).Set("role", "admin")
+		session.From(c).Set("user", "ann")
+		return nil
+	})
+	app.Handle("POST", "/renew", func(c *aemeath.Ctx) error {
+		close(loaded)
+		<-demoted
+		session.From(c).Set("own", "x")
+		return session.From(c).Renew(c.Context())
+	})
+	app.Handle("POST", "/demote", func(c *aemeath.Ctx) error { session.From(c).Delete("role"); return nil })
+	do := func(path string, ck *http.Cookie) *http.Cookie {
+		r := httptest.NewRequest("POST", path, nil)
+		if ck != nil {
+			r.AddCookie(ck)
+		}
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, r)
+		return w.Result().Cookies()[0]
+	}
+	ck := do("/login", nil)
+	got := make(chan *http.Cookie, 1)
+	go func() { got <- do("/renew", ck) }()
+	<-loaded
+	do("/demote", ck)
+	close(demoted)
+	data, _, _ := store.Load(context.Background(), (<-got).Value)
+	if data["role"] != nil || data["user"] != "ann" || data["own"] != "x" {
+		t.Errorf("after Renew: %v", data)
+	}
 }

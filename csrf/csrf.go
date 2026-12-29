@@ -110,6 +110,11 @@ func Middleware(cfg Config) aemeath.Middleware {
 	if cfg.FormField == "" {
 		cfg.FormField = "csrf_token"
 	}
+	if cfg.Cookie != "" {
+		if err := (&http.Cookie{Name: cfg.Cookie, Value: "x"}).Valid(); err != nil {
+			panic(fmt.Sprintf("csrf: Config.Cookie %q is not a name for a cookie: %v", cfg.Cookie, err)) // net/http leaves it out without a word
+		}
+	}
 	trusted := map[string]bool{}
 	for _, o := range cfg.TrustedOrigins {
 		trusted[o] = true

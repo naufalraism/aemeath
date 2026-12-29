@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -13,6 +14,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/naufalraism/aemeath/internal/errheaders"
+	"github.com/naufalraism/aemeath/internal/flush"
 )
 
 // Ctx wraps the request and response together with per-request values that
@@ -47,7 +51,7 @@ type responseTracker struct {
 }
 
 func (t *responseTracker) WriteHeader(code int) {
-	if code >= 200 || code == http.StatusSwitchingProtocols {
+	if finalStatus(code) || code == http.StatusSwitchingProtocols { // above 999 net/http panics: nothing is sent
 		t.started = true
 	}
 	t.ResponseWriter.WriteHeader(code)
@@ -70,13 +74,17 @@ func (t *responseTracker) ReadFrom(r io.Reader) (int64, error) {
 func (t *responseTracker) Flush() { _ = t.FlushError() }
 
 func (t *responseTracker) FlushError() error {
+	if !flush.Supported(t.ResponseWriter) {
+		return http.ErrNotSupported
+	}
 	t.started = true
 	return http.NewResponseController(t.ResponseWriter).Flush()
 }
 
 func (t *responseTracker) Hijack() (net.Conn, *bufio.ReadWriter, error) {
-	t.started = true
-	return http.NewResponseController(t.ResponseWriter).Hijack()
+	conn, rw, err := http.NewResponseController(t.ResponseWriter).Hijack()
+	t.started = t.started || !errors.Is(err, http.ErrNotSupported) // HTTP/2: nothing was sent
+	return conn, rw, err
 }
 
 func (t *responseTracker) Unwrap() http.ResponseWriter { return t.ResponseWriter }
@@ -188,6 +196,7 @@ func writeJSON(c *Ctx, w http.ResponseWriter, code int, v any) {
 	}()
 	if err := encodeJSON(buf, v); err != nil {
 		c.Logger().Error("aemeath: encoding the JSON response failed", "error", err)
+		errheaders.Drop(w.Header(), http.StatusInternalServerError)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)
 		_, _ = io.WriteString(w, `{"error":"internal server error"}`+"\n")
@@ -270,6 +279,9 @@ func (c *Ctx) SSE() (*SSE, error) {
 		}
 	}()
 	rc := http.NewResponseController(c.W)
+	if !flush.Supported(c.W) { // before anything is sent, so the client gets the error
+		return nil, fmt.Errorf("aemeath: streaming is not supported by this ResponseWriter: %w", http.ErrNotSupported)
+	}
 	_ = rc.SetWriteDeadline(time.Time{})
 	h := c.W.Header()
 	h.Set("Content-Type", "text/event-stream")

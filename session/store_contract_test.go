@@ -27,3 +27,11 @@ func TestMemoryStoreValueTypes(t *testing.T) {
 func TestMemoryStoreEndedSessionStaysEnded(t *testing.T) {
 	storetest.RunEndedSessionStaysEnded(t, func(*testing.T) session.Store { return session.NewMemoryStore() })
 }
+
+func TestMemoryStoreChangesStay(t *testing.T) {
+	storetest.RunChangesStay(t, func(*testing.T) session.Store { return session.NewMemoryStore() })
+}
+
+func TestMemoryStoreRenewTakesNewestData(t *testing.T) {
+	storetest.RunRenewTakesNewestData(t, func(*testing.T) session.Store { return session.NewMemoryStore() })
+}

@@ -12,6 +12,9 @@ aemeath dev --ts-out web/src/api --no-zod  # the same without schemas.ts
 Go file changes. A build error is printed and the last good server keeps
 running.
 
+Files that Go puts into the program with `//go:embed` (templates, SQL) are
+not watched: save a Go file after changing one.
+
 | Flag | Meaning |
 | :--- | :--- |
 | `--ts-out <dir>` | after every successful build, rewrite `client.ts`, `schemas.ts` and `hooks.ts` in `<dir>` |

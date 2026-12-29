@@ -18,6 +18,7 @@ so that what you put in front of it has less to do.
 | Idle keep-alive connections | `IdleTimeout` 60 s | the connection is closed |
 | Huge or numerous headers | 64 KiB (`DefaultMaxHeaderBytes`) | `431` |
 | Huge JSON body on a typed route | 1 MiB (`SetMaxBodyBytes`) | `413` before the handler runs |
+| Small JSON body that grows in memory (`[{},{},...]` for a list of large structs) | only a few such bodies are decoded at the same time | the others wait their turn; none is refused |
 | Huge body on any route | 32 MiB (`SetMaxRequestBytes`) | `413`, also when the handler reads `c.R.Body` itself |
 | Huge multipart form | 32 MiB (`SetMaxMultipartBytes`), at most 1,000 parts | `413` or `400` |
 | Deep nesting, huge numbers, broken JSON | — | `400`, no 500s |
@@ -26,6 +27,18 @@ so that what you put in front of it has less to do.
 | Many clients for the rate limiter | 100,000 tracked (`RateLimitMaxClients`) | new clients share one bucket; a warning is logged once |
 
 Each of these is tested in `internal/hostile` and `internal/pentest`.
+
+Put a `max` on every list a client may send. Without one the handler gets
+all of it, and the memory is in use until the handler returns.
+
+A multipart form is the most expensive request: Go keeps up to 18 MiB of
+its text fields in memory (more goes to `413` or `400`), and twice that
+while it reads them. 40 of those at once took 1.9 GB. On a small server
+without uploads, lower the limit:
+
+```go
+app.SetMaxMultipartBytes(2 << 20) // 2 MiB
+```
 
 ### Measured
 

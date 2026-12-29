@@ -28,6 +28,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/naufalraism/aemeath"
+	"github.com/naufalraism/aemeath/internal/flush"
 )
 
 // DefaultBuckets returns the histogram buckets (seconds) New uses for request
@@ -241,22 +242,22 @@ func (c *Counter) Add(v float64, labels ...string) {
 		return
 	}
 	c.f.mu.Lock()
+	defer c.f.mu.Unlock() // get panics on a wrong number of labels
 	c.f.get(labels).val += v
-	c.f.mu.Unlock()
 }
 
 // Set sets the value.
 func (g *Gauge) Set(v float64, labels ...string) {
 	g.f.mu.Lock()
+	defer g.f.mu.Unlock()
 	g.f.get(labels).val = v
-	g.f.mu.Unlock()
 }
 
 // Add adds v (may be negative).
 func (g *Gauge) Add(v float64, labels ...string) {
 	g.f.mu.Lock()
+	defer g.f.mu.Unlock()
 	g.f.get(labels).val += v
-	g.f.mu.Unlock()
 }
 
 // Observe records one value.
@@ -265,6 +266,7 @@ func (h *Histogram) Observe(v float64, labels ...string) {
 		return
 	}
 	h.f.mu.Lock()
+	defer h.f.mu.Unlock()
 	s := h.f.get(labels)
 	s.sum += v
 	s.count++
@@ -273,7 +275,6 @@ func (h *Histogram) Observe(v float64, labels ...string) {
 			s.buckets[i]++
 		}
 	}
-	h.f.mu.Unlock()
 }
 
 // Middleware records the HTTP metrics. Put it first so it sees every request.
@@ -343,7 +344,7 @@ type statusCapture struct {
 }
 
 func (w *statusCapture) WriteHeader(code int) {
-	if code < 200 && code != http.StatusSwitchingProtocols {
+	if code < 200 && code != http.StatusSwitchingProtocols || code > 999 { // above 999 net/http panics
 		w.ResponseWriter.WriteHeader(code) // 103 Early Hints: the status is still to come
 		return
 	}
@@ -361,6 +362,10 @@ func (w *statusCapture) Write(b []byte) (int, error) {
 func (w *statusCapture) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 func (w *statusCapture) Flush()                      { _ = w.FlushError() }
 func (w *statusCapture) FlushError() error {
+	if !flush.Supported(w.ResponseWriter) {
+		return http.ErrNotSupported
+	}
+	w.wrote = true // a flush sends the headers, with 200
 	return http.NewResponseController(w.ResponseWriter).Flush()
 }
 

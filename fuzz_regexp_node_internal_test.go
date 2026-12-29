@@ -22,11 +22,32 @@ var reAtoms = []string{
 
 var reQuant = []string{"", "", "", "*", "+", "?", "{2}", "{1,2}", "{,2}", "{2,}", "*?", "+?", "{0}"}
 
+var reClassItems = []string{
+	"a", "b", "Z", "0", "_", "-", "-", "[", ":", "[:", ":]", "^", "$", ".", "&&", "{", "}", "/", "😀", "é", "\n", `\-`, `\]`, `\[`, `\^`, `\\`, `\.`,
+	`\d`, `\D`, `\w`, `\W`, `\s`, `\S`, `\pL`, `\PL`, `\p{Lu}`, `\t`, `\x41`, `\101`, `\x{1F600}`,
+	"[:alpha:]", "[:punct:]", "[:space:]", "[:print:]", "[:^digit:]", "a-f", "0-9", "!-/", "+--", "😀-😂",
+}
+
+// randomClass puts the items of a character class in any order: what a "-" or
+// a "[" means depends on its neighbors.
+func randomClass(r *rand.Rand) string {
+	s := []string{"[", "[^"}[r.IntN(2)]
+	if r.IntN(6) == 0 {
+		s += "]"
+	}
+	for range 1 + r.IntN(4) {
+		s += reClassItems[r.IntN(len(reClassItems))]
+	}
+	return s + "]"
+}
+
 func randomPattern(r *rand.Rand, depth int) string {
 	var b strings.Builder
 	n := 1 + r.IntN(4)
 	for i := 0; i < n; i++ {
-		switch k := r.IntN(10); {
+		switch k := r.IntN(12); {
+		case k >= 10:
+			b.WriteString(randomClass(r))
 		case k < 7 || depth > 1:
 			b.WriteString(reAtoms[r.IntN(len(reAtoms))])
 		case k < 8:
@@ -73,7 +94,7 @@ func TestJSRegexpRandomPatterns(t *testing.T) {
 	subjects = append(subjects, "", "a{,2}", "{", "}", "]", "a.b", "1+1", "#12", "😀", "😁", "\r", "\n", "a\nb", "ſ", "K", "_", "-", "/", "A", "\x07")
 	var cases []tc
 	tried, untranslated := 0, 0
-	for len(cases) < 4000 {
+	for len(cases) < 8000 {
 		src := flagsets[r.IntN(len(flagsets))] + "^" + randomPattern(r, 0) + "$"
 		if r.IntN(3) == 0 {
 			src = strings.TrimSuffix(strings.TrimPrefix(src, "^"), "$")

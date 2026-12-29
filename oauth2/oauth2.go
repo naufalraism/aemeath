@@ -168,6 +168,9 @@ func (p *Plugin) UserInfo(ctx context.Context, token *xoauth2.Token) (map[string
 	if err != nil {
 		return nil, fmt.Errorf("aemeath/oauth2: failed to decode user info: %w", err)
 	}
+	if len(info) == 0 { // null or {}: a login of nobody
+		return nil, errors.New("aemeath/oauth2: the provider returned an empty user info")
+	}
 	return info, nil
 }
 

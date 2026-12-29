@@ -106,9 +106,7 @@ func (s *Session) LogoutOthers(ctx context.Context) error {
 	if note == "" {
 		return ErrNoLogin
 	}
-	s.mu.Lock()
-	ok, err := s.alive(ctx)
-	s.mu.Unlock()
+	ok, err := s.lockedAlive(ctx)
 	if err != nil {
 		return err
 	}
@@ -119,14 +117,25 @@ func (s *Session) LogoutOthers(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	s.mu.Lock()
-	err = s.renew(ctx) // the check of Renew would refuse the old mark
-	s.mu.Unlock()
-	if err != nil {
+	if err := s.lockedRenew(ctx); err != nil { // the check of Renew would refuse the old mark
 		return err
 	}
 	s.Set(loginMark, mark)
 	return nil
+}
+
+// lockedAlive and lockedRenew let go of the lock when the Store panics too:
+// the response of the 500 needs it.
+func (s *Session) lockedAlive(ctx context.Context) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.alive(ctx)
+}
+
+func (s *Session) lockedRenew(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.renew(ctx)
 }
 
 // LogoutUser logs a user out on every device: after a password reset by

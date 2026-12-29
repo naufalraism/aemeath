@@ -120,6 +120,18 @@ func planFor(t reflect.Type) *typePlan {
 	return buildPlan(planKey{t, false})
 }
 
+// planForItems is planFor for the structs in a list or a map, or nil when it
+// holds none.
+func planForItems(t reflect.Type) *typePlan {
+	nt := nestedStruct(t)
+	if nt == nil {
+		return nil
+	}
+	planMu.Lock()
+	defer planMu.Unlock()
+	return buildPlan(planKey{nt, true})
+}
+
 func buildPlan(key planKey) *typePlan {
 	t := key.t
 	if p, ok := plans[key]; ok {
@@ -449,6 +461,9 @@ func unsatisfiable(rules []rule, class kindClass) string {
 	loOpen, hiOpen := false, false
 	var oneof *rule
 	for i, r := range rules {
+		if r.needsExact() {
+			return "" // beyond 2^53 two different bounds look equal here
+		}
 		switch r.name {
 		case "min", "gte":
 			if r.num > lo { // equal: gt, if it was that, is the stricter one
@@ -612,10 +627,42 @@ func (r rule) check(v reflect.Value) string {
 			return r.checkInteger(new(big.Rat).SetUint64(x))
 		}
 		return r.checkNumber(float64(x))
-	case reflect.Float32, reflect.Float64:
+	case reflect.Float32:
+		// The number as it is written: 0.1 is 0.10000000149... here, which is
+		// more than max=0.1 and none of oneof=0.1 0.2.
+		x, err := strconv.ParseFloat(strconv.FormatFloat(v.Float(), 'g', -1, 32), 64)
+		if err != nil {
+			x = v.Float()
+		}
+		return r.checkNumber(x)
+	case reflect.Float64:
 		return r.checkNumber(v.Float())
 	}
 	return ""
+}
+
+// isTooLong reports whether v is a text of more than 4 KiB that max or len
+// refuses. Shorter ones get every error at once.
+func isTooLong(v reflect.Value, rules []rule) bool {
+	if v.Kind() != reflect.String || v.Len() <= 4<<10 {
+		return false
+	}
+	for _, r := range rules {
+		if (r.name == "max" || r.name == "len") && float64(utf8.RuneCountInString(v.String())) > r.num {
+			return true
+		}
+	}
+	return false
+}
+
+// isPattern reports whether the rule matches a text against a regular
+// expression, which takes time with its length.
+func (r rule) isPattern() bool {
+	switch r.name {
+	case "email", "url", "uuid", "date", "pattern":
+		return true
+	}
+	return false
 }
 
 // needsExact reports whether a bound of the rule is beyond what float64
@@ -753,7 +800,11 @@ func (p *typePlan) validate(v reflect.Value, at *fieldPath, sent any, zeros [][]
 		}
 		if !empty || sentValue != nil || sentAsZero(zeros, fp.path) {
 			if target := deref(fv); target.IsValid() {
+				tooLong := isTooLong(target, fp.rules)
 				for _, r := range fp.rules {
+					if tooLong && r.isPattern() {
+						continue // max or len refuses it; a megabyte can take seconds to match
+					}
 					if msg := r.check(target); msg != "" {
 						*errs = append(*errs, FieldError{Field: at.name(fp.name), Rule: r.name, Param: r.arg, Message: msg})
 					}
@@ -888,6 +939,7 @@ func (p *typePlan) validateNested(v reflect.Value, at *fieldPath, sent any, errs
 	if !v.IsValid() {
 		return
 	}
+	var empty reflect.Value // see nullAsEmpty
 	switch v.Kind() {
 	case reflect.Struct:
 		p.validate(v, at, sent, nil, errs, limit, needSent)
@@ -898,7 +950,11 @@ func (p *typePlan) validateNested(v reflect.Value, at *fieldPath, sent any, errs
 			if i < len(items) {
 				item = items[i]
 			}
-			p.validateNested(v.Index(i), &fieldPath{up: at, index: i, kind: pathIndex}, item, errs, limit, needSent)
+			e := v.Index(i)
+			if v.Kind() == reflect.Slice { // an array is filled up with nil
+				e = nullAsEmpty(e, &empty)
+			}
+			p.validateNested(e, &fieldPath{up: at, index: i, kind: pathIndex}, item, errs, limit, needSent)
 			if (needSent != nil && *needSent) || errorsFull(*errs, limit) {
 				return
 			}
@@ -918,12 +974,32 @@ func (p *typePlan) validateNested(v reflect.Value, at *fieldPath, sent any, errs
 		}
 		sort.Slice(list, func(i, j int) bool { return list[i].name < list[j].name })
 		for _, e := range list {
-			p.validateNested(v.MapIndex(e.key), &fieldPath{up: at, field: e.name, kind: pathKey}, entries[e.name], errs, limit, needSent)
+			p.validateNested(nullAsEmpty(v.MapIndex(e.key), &empty), &fieldPath{up: at, field: e.name, kind: pathKey}, entries[e.name], errs, limit, needSent)
 			if (needSent != nil && *needSent) || errorsFull(*errs, limit) {
 				return
 			}
 		}
 	}
+}
+
+// nullAsEmpty is v, or an empty struct for a nil pointer to one: null as an item
+// is checked like {}, or its required fields would not be asked for. One empty
+// struct, kept in empty, serves all items of a list.
+func nullAsEmpty(v reflect.Value, empty *reflect.Value) reflect.Value {
+	if v.Kind() != reflect.Pointer || deref(v).IsValid() {
+		return v
+	}
+	if !empty.IsValid() {
+		t := v.Type()
+		for t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		}
+		if t.Kind() != reflect.Struct {
+			return v
+		}
+		*empty = reflect.New(t).Elem()
+	}
+	return *empty
 }
 
 // mapKeyName is a map key as encoding/json writes it: string kinds as they

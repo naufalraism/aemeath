@@ -77,6 +77,10 @@ func (a *App) ZodSchemas() string {
 			if len(lines) == 0 {
 				continue
 			}
+			if part == "Body" && wholeBody(s) {
+				fmt.Fprintf(&b, "export const %s%sSchema = %s;\n\n", name, part, lines[0])
+				continue
+			}
 			fmt.Fprintf(&b, "export const %s%sSchema = z.object({\n", name, part)
 			for _, l := range lines {
 				fmt.Fprintf(&b, "  %s,\n", l)
@@ -85,6 +89,16 @@ func (a *App) ZodSchemas() string {
 		}
 	}
 	return b.String()
+}
+
+// wholeBody reports whether the body of an operation is a list, a map or one
+// value, and not the fields of a struct.
+func wholeBody(s routeSpec) bool {
+	t := s.in
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t.Kind() != reflect.Struct && bodyMethod(s.method)
 }
 
 // zodInputParts returns the Zod fields of an operation's path, query, header
@@ -96,6 +110,9 @@ func (g *tsGen) zodInputParts(s routeSpec) map[string][]string {
 		t = t.Elem()
 	}
 	if t.Kind() != reflect.Struct {
+		if wholeBody(s) {
+			parts["Body"] = []string{g.zodType(t, true)}
+		}
 		return parts
 	}
 	for _, ff := range flatFields(t) {

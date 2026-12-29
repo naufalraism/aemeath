@@ -133,6 +133,9 @@ func fieldPathName(t reflect.Type, path []int) string {
 // through pointers, slices, arrays, maps and fields.
 func checkJSONNames(t reflect.Type, seen map[reflect.Type]bool) {
 	if endless(t) {
+		if p := pointerRound(t); p != nil {
+			panic(fmt.Sprintf("aemeath: %s is a pointer that leads back to itself: it never holds a value", p))
+		}
 		return
 	}
 	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array || t.Kind() == reflect.Map {
@@ -332,12 +335,30 @@ func madeOfItself(t reflect.Type) bool {
 	if t.Name() == "" || !endless(t) {
 		return false
 	}
-	for e := t.Elem(); ; e = e.Elem() {
+	seen := map[reflect.Type]bool{}
+	for e := t.Elem(); !seen[e]; e = e.Elem() {
 		if e == t {
 			return true
 		}
-		if e.Name() != "" && madeOfItself(e) {
-			return false // the round is further on, without t
+		seen[e] = true
+	}
+	return false // the round is further on, without t
+}
+
+// pointerRound returns the pointer that an endless t ends in when nothing but
+// pointers follows it, such as type P *P, or nil.
+func pointerRound(t reflect.Type) reflect.Type {
+	seen := map[reflect.Type]bool{}
+	for ; !seen[t]; t = t.Elem() {
+		seen[t] = true
+	}
+	start := t // in the round
+	for {
+		if t.Kind() != reflect.Pointer {
+			return nil
+		}
+		if t = t.Elem(); t == start {
+			return t
 		}
 	}
 }
@@ -387,11 +408,13 @@ func elemNullable(t reflect.Type) bool {
 //   - \pL, \p{Greek}: \p{L}, \p{Script=Greek}; [[:alpha:]]: [A-Za-z].
 //   - octal \101, \x{1F600}, \a: \u{...}; \Q...\E: escaped literals.
 //   - \# \: \_ and other escaped punctuation, a literal "{" "}" "]" (as in
-//     "a{,2}"): what u-mode JavaScript accepts for the same characters.
+//     "a{,2}"), a "-" in a class that makes no range ([\w-.]): what u-mode
+//     JavaScript accepts for the same characters.
 //
 // ok is false when no faithful translation is known: (?m) (JavaScript's ^
-// and $ also stop at \r), flags in the middle of the pattern, \b, \B or
-// \p with (?i), \S or a negated POSIX class inside brackets, \C. The
+// and $ also stop at \r), flags in the middle of the pattern, \b or \p with
+// (?i), \B (JavaScript finds one in the middle of an emoji), \S or a negated
+// POSIX class inside brackets, \C. The
 // server still enforces the pattern then.
 func jsRegexp(src string) (pattern, flags string, ok bool) {
 	for strings.HasPrefix(src, "(?") {
@@ -418,30 +441,20 @@ func jsRegexp(src string) (pattern, flags string, ok bool) {
 	inClass, classStart := false, false
 	for i := 0; i < len(src); {
 		c := src[i]
-		if c == '\\' {
-			if i+1 >= len(src) {
+		if c == '\\' && !inClass {
+			if i+1 >= len(src) || !jsEscape(&b, src, &i, false, ci) {
 				return "", "", false
 			}
-			if !jsEscape(&b, src, &i, inClass, ci) {
-				return "", "", false
-			}
-			classStart = false
 			continue
 		}
 		if inClass {
 			switch {
-			case c == ']' && classStart:
-				b.WriteString(`\]`) // RE2: a "]" first in a class is a literal
-				i++
-			case c == ']':
+			case c == ']' && !classStart: // first in a class it is a literal
 				b.WriteByte(']')
 				inClass = false
 				i++
-			case c == '[' && strings.HasPrefix(src[i:], "[:"):
-				end := strings.Index(src[i:], ":]")
-				if end < 0 {
-					return "", "", false
-				}
+			case strings.HasPrefix(src[i:], "[:") && strings.Contains(src[i+2:], ":]"):
+				end := strings.Index(src[i+2:], ":]") + 2
 				name := src[i+2 : i+end]
 				ranges, known := posixClasses[name]
 				if !known { // includes negated ones, [:^alpha:]
@@ -449,13 +462,10 @@ func jsRegexp(src string) (pattern, flags string, ok bool) {
 				}
 				b.WriteString(ranges)
 				i += end + 2
-			case c == '[':
-				b.WriteString(`\[`)
-				i++
 			default:
-				_, size := utf8.DecodeRuneInString(src[i:])
-				b.WriteString(src[i : i+size])
-				i += size
+				if !jsClassItem(&b, src, &i, ci) {
+					return "", "", false
+				}
 			}
 			classStart = false
 			continue
@@ -516,7 +526,7 @@ func jsRegexp(src string) (pattern, flags string, ok bool) {
 	return b.String(), "u" + strings.ReplaceAll(flags, "m", ""), true
 }
 
-// writeAssertion writes an empty-width assertion (^ $ \\b \\B). RE2 lets a
+// writeAssertion writes an empty-width assertion (^ $ \\b). RE2 lets a
 // quantifier follow one ("\\b+", "^*"); u-mode JavaScript does not, so then
 // it goes in a group, which means the same.
 func writeAssertion(b *strings.Builder, a, src string, next int) {
@@ -544,6 +554,40 @@ var posixClasses = map[string]string{
 	"word": `0-9A-Za-z_`, "xdigit": `0-9A-Fa-f`,
 }
 
+// jsClassItem writes one item of a character class, as RE2 reads it: a class
+// such as \w, one character, or a range. A "-" that makes no range is a
+// character. It needs a backslash in JavaScript, which refuses [\w-.].
+func jsClassItem(b *strings.Builder, src string, i *int, ci bool) bool {
+	if src[*i] == '\\' && *i+1 < len(src) && strings.IndexByte("dDwWsSpP", src[*i+1]) >= 0 {
+		return jsEscape(b, src, i, true, ci)
+	}
+	if !jsClassChar(b, src, i, ci) {
+		return false
+	}
+	if *i+1 < len(src) && src[*i] == '-' && src[*i+1] != ']' {
+		b.WriteByte('-')
+		*i++
+		return jsClassChar(b, src, i, ci)
+	}
+	return true
+}
+
+func jsClassChar(b *strings.Builder, src string, i *int, ci bool) bool {
+	switch c := src[*i]; c {
+	case '\\':
+		return *i+1 < len(src) && jsEscape(b, src, i, true, ci)
+	case '-', '[', ']':
+		b.WriteByte('\\')
+		b.WriteByte(c)
+		*i++
+	default:
+		_, size := utf8.DecodeRuneInString(src[*i:])
+		b.WriteString(src[*i : *i+size])
+		*i += size
+	}
+	return true
+}
+
 // jsEscape writes the JavaScript form of the escape at src[*i] ("\\" and
 // what follows) and moves *i past it.
 func jsEscape(b *strings.Builder, src string, i *int, inClass, ci bool) bool {
@@ -560,7 +604,7 @@ func jsEscape(b *strings.Builder, src string, i *int, inClass, ci bool) bool {
 		} else {
 			writeAssertion(b, "$", src, *i)
 		}
-	case n == 'b' || n == 'B':
+	case n == 'b':
 		if inClass || ci { // with i and u, JavaScript counts ſ and K (Kelvin) as word characters
 			return false
 		}

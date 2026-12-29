@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/naufalraism/aemeath/internal/errheaders"
 )
 
 // HandlerFunc handles a request inside Aemeath.
@@ -192,6 +194,7 @@ func (a *App) writeError(c *Ctx, err error) {
 	if unexpected(err) {
 		c.Logger().Error("aemeath: internal error", "error", err)
 	}
+	errheaders.Drop(c.W.Header(), statusOf(err))
 	if a.errHandler != nil {
 		a.errHandler(c, err)
 		return
@@ -202,6 +205,7 @@ func (a *App) writeError(c *Ctx, err error) {
 		// end the response: either would leave the client without one.
 		c.Logger().Error(fmt.Sprintf("aemeath: an HTTPError has the invalid status %d; sending 500", he.Code), "error", err)
 		he = NewError(http.StatusInternalServerError, "internal server error")
+		errheaders.Drop(c.W.Header(), he.Code)
 	}
 	writeJSON(c, c.W, he.Code, he)
 }
@@ -301,11 +305,9 @@ func (a *App) wrap(h HandlerFunc) HandlerFunc {
 func (a *App) Handle(method, path string, h HandlerFunc, opts ...RouteOption) {
 	checkMethod(method, path)
 	h = plainOptions(method, path, h, opts)
-	var once sync.Once
-	var wrapped HandlerFunc
+	wrapped := sync.OnceValue(func() HandlerFunc { return a.wrap(h) })
 	a.mux.Handle(method+" "+path, routeHandler(func(w http.ResponseWriter, r *http.Request) {
-		once.Do(func() { wrapped = a.wrap(h) })
-		a.respond(newCtx(w, r, a), wrapped)
+		a.respond(newCtx(w, r, a), wrapped())
 	}))
 }
 

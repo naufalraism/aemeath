@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/naufalraism/aemeath/internal/flush"
 )
 
 // ---------------------------------------------------------------- request id
@@ -293,7 +295,7 @@ type gzipWriter struct {
 }
 
 func (w *gzipWriter) WriteHeader(code int) {
-	if code < 200 && code != http.StatusSwitchingProtocols {
+	if code < 200 && code != http.StatusSwitchingProtocols || code > 999 { // above 999 net/http panics
 		// An informational status (103 Early Hints) goes out at once; the
 		// final one comes later and decides the compression.
 		w.ResponseWriter.WriteHeader(code)
@@ -365,6 +367,9 @@ func (w *gzipWriter) Flush() { _ = w.FlushError() }
 
 // FlushError is Flush that says when it failed (see statusWriter.FlushError).
 func (w *gzipWriter) FlushError() error {
+	if !flush.Supported(w.ResponseWriter) {
+		return http.ErrNotSupported
+	}
 	if !w.decided {
 		if err := w.decide(true); err != nil {
 			return err

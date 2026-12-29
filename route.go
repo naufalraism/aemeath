@@ -87,18 +87,21 @@ func newRouteConfig(opts []RouteOption) routeConfig {
 type inputInfo struct {
 	typ    reflect.Type
 	plan   *typePlan
+	items  *typePlan   // of the structs in a body that is a list or a map; plan is empty then
 	params []flatField // fields bound from path, query, header or cookie
 	forms  []flatField // fields bound from an urlencoded or multipart form body
 
 	sentOnce sync.Once
 	wantSent bool
+
+	growth growth // see decodedSize
 }
 
 // needsSent reports whether validation needs to know which keys the JSON body
 // has (see typePlan.validate). It is false for inputs without rules, which
 // then pay nothing for it.
 func (i *inputInfo) needsSent() bool {
-	i.sentOnce.Do(func() { i.wantSent = i.plan.hasRules(map[*typePlan]bool{}) })
+	i.sentOnce.Do(func() { i.wantSent = i.plan.hasRules(map[*typePlan]bool{}) || i.items.hasRules(map[*typePlan]bool{}) })
 	return i.wantSent
 }
 
@@ -114,11 +117,12 @@ func (i *inputInfo) needsSent() bool {
 // warning is logged.
 func prepareInput(t reflect.Type, method, path string, logger *slog.Logger) *inputInfo {
 	checkJSONNames(t, map[reflect.Type]bool{})
-	info := &inputInfo{typ: t, plan: planFor(t)}
+	info := &inputInfo{typ: t, plan: planFor(t), growth: growthOf(t)}
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 	if t.Kind() != reflect.Struct {
+		info.items = planForItems(t)
 		return info
 	}
 	wild := wildcards(path)
@@ -413,6 +417,17 @@ func bind(c *Ctx, in any, info *inputInfo) (err error) {
 			if !isJSONContentType(c.R.Header.Get("Content-Type")) {
 				return UnsupportedMediaType("Content-Type must be application/json")
 			}
+			grows := info.growth
+			if info.needsSent() { // may be decoded into an any as well
+				grows = growth{max(grows.element, anySize), max(grows.field, anySize)}
+			}
+			if size := decodedSize(body, grows); size > 0 {
+				giveBack, err := heavyBodies.take(c.Context(), size)
+				if err != nil {
+					return err
+				}
+				defer giveBack() // after the validation: it decodes the body once more
+			}
 			if err := json.Unmarshal(body, in); err != nil {
 				return BadRequest("invalid JSON body")
 			}
@@ -432,12 +447,19 @@ func bind(c *Ctx, in any, info *inputInfo) (err error) {
 		}
 		v = v.Elem()
 	}
-	if v.Kind() != reflect.Struct {
-		return nil
+	validate := func(sent any, errs *[]FieldError, needSent *bool) {
+		info.items.validateNested(v, nil, sent, errs, c.app.validationErrors(), needSent)
 	}
-	zeros, err := bindParams(c, v, info)
-	if err != nil {
-		return err
+	if v.Kind() == reflect.Struct {
+		zeros, err := bindParams(c, v, info)
+		if err != nil {
+			return err
+		}
+		validate = func(sent any, errs *[]FieldError, needSent *bool) {
+			info.plan.validate(v, nil, sent, zeros, errs, c.app.validationErrors(), needSent)
+		}
+	} else if info.items == nil {
+		return nil
 	}
 	var errs []FieldError
 	var needSent bool
@@ -445,12 +467,12 @@ func bind(c *Ctx, in any, info *inputInfo) (err error) {
 	if len(body) > 0 && info.needsSent() {
 		ask = &needSent
 	}
-	info.plan.validate(v, nil, nil, zeros, &errs, c.app.validationErrors(), ask)
+	validate(nil, &errs, ask)
 	if needSent {
 		// A rule depends on whether a key was sent: decode the body once more
 		// and validate again, now knowing the keys.
 		errs = nil
-		info.plan.validate(v, nil, decodeSent(body), zeros, &errs, c.app.validationErrors(), nil)
+		validate(decodeSent(body), &errs, nil)
 	}
 	if errs = capErrors(errs, c.app.validationErrors()); len(errs) > 0 {
 		return ValidationError(errs...)

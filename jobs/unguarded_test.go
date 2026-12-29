@@ -45,6 +45,7 @@ func TestAPeriodicJobRunsAgainAfterAFullQueue(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	if err := r.Enqueue(block); err != nil {
+		close(release) // or Shutdown waits for the first one
 		t.Fatal(err)
 	}
 	ran := make(chan struct{}, 100)

@@ -42,7 +42,7 @@ deprecated.
 - **The interfaces you implement**: `session.Store`, `storage.Storage`,
   `jobs.Job` and `Plugin` get no new methods, so your own implementation
   keeps compiling. What a later release adds is an optional interface, as
-  `session.Updater` is today.
+  `session.Modifier` is today.
 - **Struct tags**: `validate`, `query`, `path`, `header`, `form`, `json`,
   `maxsize`, `accept` and their rules keep their meaning.
 

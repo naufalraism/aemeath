@@ -149,7 +149,7 @@ func Upgrade(c *aemeath.Ctx, config ...Config) (*websocket.Conn, error) {
 	go func() {
 		var ping <-chan time.Time
 		if idle > 0 {
-			t := time.NewTicker(idle / 2)
+			t := time.NewTicker(max(idle/2, 1)) // 0, from 1ns, would panic here and end the server
 			defer t.Stop()
 			ping = t.C
 		}

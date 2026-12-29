@@ -35,6 +35,8 @@ Types implementing `encoding.TextUnmarshaler` (`time.Time`, UUIDs, ...) can be u
 
 A `json`-tagged field on a `GET` or `DELETE` route is never bound, because those requests have no body. Use `query:"..."` instead.
 
+The input can also be a list or a map: `func(c *aemeath.Ctx, in []CreateUser)` takes the whole JSON body, and the rules of `CreateUser` apply to every item (`[2].name`). Such an input has no place for `path` or `query` tags; read those with `c.Param` and `c.Query`, or put the list in a struct, where `validate:"max=100"` can limit it too.
+
 A plain handler registered with `app.Handle` has no input struct; it reads a path parameter with `c.Param("id")` and everything else from `c.R`.
 
 > **A path parameter can hold a slash.** `{name}` matches one segment of the URL as it was sent, and its value is decoded: `GET /files/..%2F..%2Fetc%2Fpasswd` gives `../../etc/passwd`. Never join a parameter to a folder. Open files with `os.OpenInRoot(dir, name)`, which refuses to leave the folder, serve them with `app.Static`, or accept only names you expect: `path:"name" validate:"pattern=^[a-z0-9-]+$"`.

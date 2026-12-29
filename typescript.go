@@ -153,14 +153,17 @@ func (a *App) enableClient(r Router) {
 			cached      string
 			cachedCount = -1
 		)
-		r.Handle("GET", path, func(c *Ctx) error {
+		file := func() string {
 			mu.Lock()
+			defer mu.Unlock()
 			if cachedCount != len(a.specs) {
 				cached = gen()
 				cachedCount = len(a.specs)
 			}
-			out := cached
-			mu.Unlock()
+			return cached
+		}
+		r.Handle("GET", path, func(c *Ctx) error {
+			out := file()
 			c.W.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			_, err := io.WriteString(c.W, out)
 			return err
@@ -208,8 +211,9 @@ async function request<T>(opts: ClientOptions, method: string, path: string, inp
     const v = String(input.path?.[k] ?? "");
     if (v === "" && rest) return ""; // {path...} is the rest of the address, which may be nothing
     // The browser resolves "." and "..", also when encoded, and an empty value
-    // leaves "//": each would call another route than the one asked for.
-    if (v === "" || v === "." || v === "..") throw new ApiError(0, "path parameter '" + k + "' cannot be '" + v + "'");
+    // leaves "//": each would call another route than the one asked for. So
+    // would "/", which the server takes for the end of the address.
+    if (v === "" || v === "." || v === ".." || (v === "/" && !rest)) throw new ApiError(0, "path parameter '" + k + "' cannot be '" + v + "'");
     return encodeURIComponent(v);
   });
   const qs = new URLSearchParams();
@@ -334,6 +338,9 @@ func (g *tsGen) scanInput(t reflect.Type, method string) {
 		t = t.Elem()
 	}
 	if t.Kind() != reflect.Struct {
+		if bodyMethod(method) {
+			g.scanType(t, true)
+		}
 		return
 	}
 	json := bodyMethod(method) && len(formFields(t)) == 0 // one body: a form or JSON
@@ -755,6 +762,10 @@ func (g *tsGen) operation(s routeSpec, name string) tsOp {
 	}
 	if len(bodyP) > 0 {
 		segs = append(segs, "body"+optMark(!bodyReq)+": { "+strings.Join(bodyP, "; ")+" }")
+		needInput = needInput || bodyReq
+	} else if wholeBody(s) { // a list, a map or one value
+		bodyReq = typeNeedsValue(t)
+		segs = append(segs, "body"+optMark(!bodyReq)+": "+g.typeRef(t, 1, true))
 		needInput = needInput || bodyReq
 	}
 	sig, arg := "", "{}"

@@ -22,9 +22,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,6 +35,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/naufalraism/aemeath"
+	"github.com/naufalraism/aemeath/internal/flush"
 )
 
 // Config configures a Tracer.
@@ -407,7 +410,7 @@ type statusCapture struct {
 }
 
 func (w *statusCapture) WriteHeader(code int) {
-	if code < 200 && code != http.StatusSwitchingProtocols {
+	if code < 200 && code != http.StatusSwitchingProtocols || code > 999 { // above 999 net/http panics
 		w.ResponseWriter.WriteHeader(code) // 103 Early Hints: the status is still to come
 		return
 	}
@@ -423,6 +426,10 @@ func (w *statusCapture) Write(b []byte) (int, error) {
 func (w *statusCapture) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 func (w *statusCapture) Flush()                      { _ = w.FlushError() }
 func (w *statusCapture) FlushError() error {
+	if !flush.Supported(w.ResponseWriter) {
+		return http.ErrNotSupported
+	}
+	w.wrote = true // a flush sends the headers, with 200
 	return http.NewResponseController(w.ResponseWriter).Flush()
 }
 
@@ -598,6 +605,14 @@ func sortStrings(s []string) {
 }
 
 func (t *Tracer) export(spans []*Span) {
+	// On this goroutine a panic, such as one in the app's http.RoundTripper,
+	// ends the whole server.
+	defer func() {
+		if p := recover(); p != nil {
+			t.log().Error("aemeath/tracing: the export panicked", "spans", len(spans), "panic", fmt.Sprint(p), "stack", string(debug.Stack()))
+			t.dropped.Add(uint64(len(spans)))
+		}
+	}()
 	body, err := t.payload(spans)
 	if err != nil {
 		t.log().Error("aemeath/tracing: encoding spans failed", "spans", len(spans), "error", err)

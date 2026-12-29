@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -65,6 +66,7 @@ func (c *Client) BaseURL() string { return c.baseURL }
 
 // Call sends the request described by the endpoint and decodes the response.
 // A non-2xx response is returned as *HTTPError (with Errors set for validation failures).
+// The answer of a route with the output Handled is not decoded: it may be anything.
 func (e Endpoint[In, Out]) Call(ctx context.Context, c *Client, in In) (Out, error) {
 	var out Out
 	enc, err := encodeRequest(e.Method, e.Path, in)
@@ -122,7 +124,7 @@ func (e Endpoint[In, Out]) Call(ctx context.Context, c *Client, in In) (Out, err
 		}
 		return out, he
 	}
-	if len(bytes.TrimSpace(data)) > 0 {
+	if _, own := any(out).(Handled); !own && len(bytes.TrimSpace(data)) > 0 {
 		if err := json.Unmarshal(data, &out); err != nil {
 			return out, fmt.Errorf("aemeath: failed to decode response: %w", err)
 		}
@@ -154,7 +156,20 @@ func formatParam(v reflect.Value) string {
 				return string(b)
 			}
 		}
-		return fmt.Sprint(v.Interface())
+	}
+	// By kind, not fmt.Sprint: that asks String and Error, so time.Second
+	// went out as "1s" and an enum as its name, which the server refuses.
+	switch v.Kind() {
+	case reflect.String:
+		return v.String()
+	case reflect.Bool:
+		return strconv.FormatBool(v.Bool())
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return strconv.FormatInt(v.Int(), 10)
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return strconv.FormatUint(v.Uint(), 10)
+	case reflect.Float32, reflect.Float64:
+		return strconv.FormatFloat(v.Float(), 'g', -1, v.Type().Bits())
 	}
 	return fmt.Sprint(v)
 }
@@ -226,7 +241,13 @@ func encodeRequest(method, pattern string, in any) (encodedRequest, error) {
 		// Repeated query keys for slices: ?tag=a&tag=b
 		if src == "query" && !nilPtr && raw.Kind() == reflect.Slice && !isBytes(raw.Type()) && !isTextType(raw.Type()) {
 			for j := 0; j < raw.Len(); j++ {
-				enc.query.Add(name, formatParam(raw.Index(j)))
+				e := raw.Index(j)
+				for e.Kind() == reflect.Pointer && !e.IsNil() {
+					e = e.Elem()
+				}
+				if e.Kind() != reflect.Pointer { // nil: nothing to send
+					enc.query.Add(name, formatParam(e))
+				}
 			}
 			continue
 		}
@@ -248,8 +269,9 @@ func encodeRequest(method, pattern string, in any) (encodedRequest, error) {
 				}
 				continue
 			}
-			if s == "." || s == ".." {
-				// Servers and proxies resolve these, also when encoded, so the
+			if s == "." || s == ".." || s == "/" && !strings.Contains(pattern, "{"+name+"...}") {
+				// Servers and proxies resolve the dots, also when encoded, and
+				// net/http takes %2F for the end of the address, so the
 				// request would reach another route than this one.
 				return enc, fmt.Errorf("aemeath: path param %q cannot be %q", name, s)
 			}

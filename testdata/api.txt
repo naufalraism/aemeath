@@ -180,6 +180,7 @@ cache: method (*Plugin) Apply(app *aemeath.App) error
 cache: method (*Plugin) Close() error
 cache: method (*SessionStore) Delete(ctx context.Context, id string) error
 cache: method (*SessionStore) Load(ctx context.Context, id string) (map[string]any, bool, error)
+cache: method (*SessionStore) Modify(ctx context.Context, id string, change func(data map[string]any), ttl time.Duration) (bool, error)
 cache: method (*SessionStore) Save(ctx context.Context, id string, data map[string]any, ttl time.Duration) error
 cache: method (*SessionStore) Update(ctx context.Context, id string, data map[string]any, ttl time.Duration) (bool, error)
 cache: type Config struct
@@ -369,6 +370,7 @@ session: func From(c *aemeath.Ctx) *Session
 session: func LogoutUser(ctx context.Context, store Store, key string, value any) error
 session: func Middleware(cfg Config) aemeath.Middleware
 session: func NewMemoryStore() *MemoryStore
+session: imethod Modifier.Modify(ctx context.Context, id string, change func(data map[string]any), ttl time.Duration) (bool, error)
 session: imethod Store.Delete(ctx context.Context, id string) error
 session: imethod Store.Load(ctx context.Context, id string) (map[string]any, bool, error)
 session: imethod Store.Save(ctx context.Context, id string, data map[string]any, ttl time.Duration) error
@@ -376,6 +378,7 @@ session: imethod Updater.Update(ctx context.Context, id string, data map[string]
 session: method (*MemoryStore) Delete(_ context.Context, id string) error
 session: method (*MemoryStore) Len() int
 session: method (*MemoryStore) Load(_ context.Context, id string) (map[string]any, bool, error)
+session: method (*MemoryStore) Modify(_ context.Context, id string, change func(data map[string]any), ttl time.Duration) (bool, error)
 session: method (*MemoryStore) Save(_ context.Context, id string, d map[string]any, ttl time.Duration) error
 session: method (*MemoryStore) Update(_ context.Context, id string, d map[string]any, ttl time.Duration) (bool, error)
 session: method (*MemoryStore) WithClock(f func() time.Time) *MemoryStore
@@ -394,6 +397,7 @@ session: method (*Session) Set(key string, v any)
 session: method (*Session) String(key string) string
 session: type Config struct
 session: type MemoryStore struct
+session: type Modifier interface
 session: type Session struct
 session: type Store interface
 session: type Updater interface

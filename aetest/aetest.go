@@ -21,6 +21,9 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.RemoteAddr == "" {
 		req.RemoteAddr = "192.0.2.1:1234"
 	}
+	if req.Body == nil { // a server always has one to read
+		req.Body = http.NoBody
+	}
 	req.RequestURI = req.URL.RequestURI()
 	rec := httptest.NewRecorder()
 	t.h.ServeHTTP(rec, req)

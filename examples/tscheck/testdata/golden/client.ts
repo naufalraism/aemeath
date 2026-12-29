@@ -110,8 +110,9 @@ async function request<T>(opts: ClientOptions, method: string, path: string, inp
     const v = String(input.path?.[k] ?? "");
     if (v === "" && rest) return ""; // {path...} is the rest of the address, which may be nothing
     // The browser resolves "." and "..", also when encoded, and an empty value
-    // leaves "//": each would call another route than the one asked for.
-    if (v === "" || v === "." || v === "..") throw new ApiError(0, "path parameter '" + k + "' cannot be '" + v + "'");
+    // leaves "//": each would call another route than the one asked for. So
+    // would "/", which the server takes for the end of the address.
+    if (v === "" || v === "." || v === ".." || (v === "/" && !rest)) throw new ApiError(0, "path parameter '" + k + "' cannot be '" + v + "'");
     return encodeURIComponent(v);
   });
   const qs = new URLSearchParams();

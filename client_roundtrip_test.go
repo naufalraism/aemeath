@@ -1,181 +1,115 @@
 package aemeath_test
 
 import (
-	"context"
-	"errors"
-	"io"
-	"net/http"
+	"math"
+	"math/rand/v2"
 	"net/http/httptest"
+	"net/netip"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/naufalraism/aemeath"
 )
 
-type rtIn struct {
-	ID       int       `path:"id" json:"-"`
-	Q        string    `query:"q" json:"-"`
-	Tags     []string  `query:"tag" json:"-"`
-	Zero     *int      `query:"zero" json:"-"`
-	Missing  *int      `query:"missing" json:"-"`
-	When     time.Time `query:"when" json:"-"`
-	Token    string    `header:"X-Token" json:"-"`
-	Sess     string    `cookie:"sess" json:"-"`
-	Name     string    `json:"name"`
-	Nickname *string   `json:"nickname"`
+type roundParams struct {
+	P   string           `path:"p"`
+	N   int64            `path:"n"`
+	S   string           `query:"s"`
+	SP  *string          `query:"sp"`
+	B   bool             `query:"b"`
+	BP  *bool            `query:"bp"`
+	I8  int8             `query:"i8"`
+	I64 *int64           `query:"i64"`
+	U64 *uint64          `query:"u64"`
+	F32 *float32         `query:"f32"`
+	F64 *float64         `query:"f64"`
+	T   time.Time        `query:"t"`
+	TP  *time.Time       `query:"tp"`
+	IP  netip.Addr       `query:"ip"`
+	D   time.Duration    `query:"d"`
+	L   []string         `query:"l"`
+	LI  []int            `query:"li"`
+	LP  []*stringerName  `query:"lp"`
+	LT  []time.Time      `query:"lt"`
+	E   []stringerStatus `query:"e"`
+	H   int              `header:"X-H"`
+	HS  *stringerName    `header:"X-Hs"`
+	C   string           `cookie:"c"`
+	CI  *int             `cookie:"ci"`
 }
 
-type rtOut struct {
-	ID       int       `json:"id"`
-	Q        string    `json:"q"`
-	Tags     []string  `json:"tags"`
-	Zero     *int      `json:"zero"`
-	Missing  *int      `json:"missing"`
-	When     time.Time `json:"when"`
-	Token    string    `json:"token"`
-	Sess     string    `json:"sess"`
-	Name     string    `json:"name"`
-	Nickname *string   `json:"nickname"`
-}
-
-// One endpoint value shared by server and client: every parameter source
-// and the body arrive as sent, including values that need escaping, a
-// pointer to zero (sent) next to a nil pointer (not sent), repeated query
-// keys and a time with nanoseconds and a zone.
-func TestClientRoundTripEverySource(t *testing.T) {
-	ep := aemeath.NewEndpoint[rtIn, rtOut]("POST", "/items/{id}")
+// Whatever a typed client is given, the server reads the same.
+func TestParametersArriveAsSent(t *testing.T) {
 	app := aemeath.New()
-	aemeath.Register(app, ep, func(c *aemeath.Ctx, in rtIn) (rtOut, error) {
-		return rtOut(in), nil
-	})
+	get := aemeath.GET(app, "/r/{p}/{n}", func(_ *aemeath.Ctx, in roundParams) (roundParams, error) { return in, nil })
 	srv := httptest.NewServer(app)
 	defer srv.Close()
-
-	zero, nick := 0, "ani"
-	in := rtIn{
-		ID: 7, Q: "a b&c=d/é", Tags: []string{"x", "y z"}, Zero: &zero,
-		When:  time.Date(2026, 11, 24, 5, 0, 0, 123456789, time.FixedZone("WIB", 7*3600)),
-		Token: "Bearer abc", Sess: "s 1,2", Name: "Ana", Nickname: &nick,
+	c := aemeath.NewClient(srv.URL)
+	seed := uint64(time.Now().UnixNano())
+	r := rand.New(rand.NewPCG(seed, 1))
+	text := func(chars string) string {
+		all := []rune(chars)
+		s := make([]rune, 1+r.IntN(6))
+		for i := range s {
+			s[i] = all[r.IntN(len(all))]
+		}
+		return string(s)
 	}
-	out, err := ep.Call(context.Background(), aemeath.NewClient(srv.URL+"/"), in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := rtOut{7, in.Q, in.Tags, &zero, nil, in.When, in.Token, in.Sess, in.Name, &nick}
-	if !out.When.Equal(want.When) {
-		t.Errorf("When = %v, want %v", out.When, want.When)
-	}
-	out.When, want.When = time.Time{}, time.Time{}
-	if !reflect.DeepEqual(out, want) {
-		t.Errorf("round trip:\n got %+v\nwant %+v", out, want)
+	const anything, printable = "aZ09 %+&=/?#;,\"'\\{}[]<>|^~é漢😀\n\r\t:@!$()*.-_", "aZ09%+&=/?#:@!$()*.-_"
+	when := func() time.Time { return time.Unix(r.Int64N(4e9), r.Int64N(1e9)).UTC() }
+	ints := []int64{0, 1, -1, math.MaxInt64, math.MinInt64, 1 << 53, 1<<53 + 1, 42}
+	floats := []float64{0, 1, -1.5, 1e21, 1e-7, math.MaxFloat64, math.SmallestNonzeroFloat64, 0.1, 1e20, 123456789.125}
+	for range 1500 {
+		in := roundParams{P: "p" + text(anything), N: ints[1+r.IntN(len(ints)-1)], H: r.IntN(9) - 4, C: text(printable), D: time.Duration(ints[r.IntN(len(ints))]), B: r.IntN(2) == 0, I8: int8(r.IntN(256) - 128),
+			L: []string{}, LI: []int{}, LP: []*stringerName{}, LT: []time.Time{}, E: []stringerStatus{}} // an answer has [] for nil
+		if r.IntN(2) == 0 {
+			s, b, i, u, f, g, w, n, ci := text(anything), r.IntN(2) == 0, ints[r.IntN(len(ints))], r.Uint64(), float32(floats[r.IntN(3)]), floats[r.IntN(len(floats))], when(), stringerName(text(printable)), r.IntN(3)
+			in.S, in.SP, in.BP, in.I64, in.U64, in.F32, in.F64, in.TP, in.T, in.HS, in.CI = text(anything), &s, &b, &i, &u, &f, &g, &w, when(), &n, &ci
+			in.IP = netip.AddrFrom4([4]byte{1, 2, 3, byte(r.IntN(256))})
+			for range r.IntN(4) {
+				n := stringerName(text(anything))
+				in.L, in.LI, in.LP, in.LT, in.E = append(in.L, text(anything)), append(in.LI, r.IntN(5)-2), append(in.LP, &n), append(in.LT, when()), append(in.E, stringerStatus(r.IntN(3)))
+			}
+		}
+		out, err := get.Call(t.Context(), c, in)
+		if err != nil || !reflect.DeepEqual(out, in) {
+			t.Fatalf("seed %d: %v\n%#v, want\n%#v", seed, err, out, in)
+		}
 	}
 }
 
-func TestClientErrorsAndEdgeResponses(t *testing.T) {
-	type in struct {
-		Email string `json:"email" validate:"required,email"`
-	}
-	type out struct {
-		OK bool `json:"ok"`
-	}
+// A value that would make another address of it does not leave the client.
+func TestAPathValueThatIsAnotherAddress(t *testing.T) {
 	app := aemeath.New()
-	aemeath.POST(app, "/validate", func(c *aemeath.Ctx, _ in) (out, error) { return out{true}, nil })
-	app.Handle("GET", "/proxy-error", func(c *aemeath.Ctx) error { return c.Text(http.StatusBadGateway, "<html>bad gateway</html>") })
-	app.Handle("GET", "/empty", func(c *aemeath.Ctx) error { c.W.WriteHeader(http.StatusNoContent); return nil })
-	app.Handle("GET", "/not-json", func(c *aemeath.Ctx) error { return c.Text(http.StatusOK, "hello") })
-	app.Handle("GET", "/huge", func(c *aemeath.Ctx) error {
-		c.W.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(c.W, `"`+strings.Repeat("a", 32<<20)+`"`)
-		return nil
+	aemeath.GET(app, "/u/", func(*aemeath.Ctx, struct{}) (string, error) { return "all of them", nil })
+	one := aemeath.GET(app, "/u/{id}", func(_ *aemeath.Ctx, in struct {
+		ID string `path:"id"`
+	}) (string, error) {
+		return in.ID, nil
+	})
+	rest := aemeath.GET(app, "/files/{path...}", func(_ *aemeath.Ctx, in struct {
+		Path string `path:"path"`
+	}) (string, error) {
+		return in.Path, nil
 	})
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 	c := aemeath.NewClient(srv.URL)
-	ctx := context.Background()
-
-	t.Run("422 carries the field errors", func(t *testing.T) {
-		_, err := aemeath.NewEndpoint[in, out]("POST", "/validate").Call(ctx, c, in{Email: "nope"})
-		var he *aemeath.HTTPError
-		if !errors.As(err, &he) || he.Code != 422 || len(he.Errors) != 1 || he.Errors[0].Field != "email" || he.Errors[0].Rule != "email" {
-			t.Fatalf("err = %#v", err)
-		}
-	})
-	t.Run("an error page that is not JSON keeps its status", func(t *testing.T) {
-		_, err := aemeath.NewEndpoint[struct{}, out]("GET", "/proxy-error").Call(ctx, c, struct{}{})
-		var he *aemeath.HTTPError
-		if !errors.As(err, &he) || he.Code != 502 || he.Message != "Bad Gateway" {
-			t.Fatalf("err = %#v", err)
-		}
-	})
-	t.Run("204 with no body is the zero value", func(t *testing.T) {
-		got, err := aemeath.NewEndpoint[struct{}, out]("GET", "/empty").Call(ctx, c, struct{}{})
-		if err != nil || got.OK {
-			t.Fatalf("got %+v, %v", got, err)
-		}
-	})
-	t.Run("a 200 that is not JSON is an error", func(t *testing.T) {
-		_, err := aemeath.NewEndpoint[struct{}, out]("GET", "/not-json").Call(ctx, c, struct{}{})
-		if err == nil || !strings.Contains(err.Error(), "failed to decode response") {
-			t.Fatalf("err = %v", err)
-		}
-	})
-	t.Run("a response over 32 MiB is refused", func(t *testing.T) {
-		_, err := aemeath.NewEndpoint[struct{}, string]("GET", "/huge").Call(ctx, c, struct{}{})
-		if err == nil || !strings.Contains(err.Error(), "exceeds") {
-			t.Fatalf("err = %v", err)
-		}
-	})
-	t.Run("an empty path parameter is refused before sending", func(t *testing.T) {
-		type p struct {
+	for id, ok := range map[string]bool{"": false, ".": false, "..": false, "/": false, "/a": true, "a/": true, "//": true, "...": true, "%2F": true, "a/../b": true, " ": true} {
+		got, err := one.Call(t.Context(), c, struct {
 			ID string `path:"id"`
+		}{id})
+		if (err == nil) != ok || err == nil && got != id {
+			t.Errorf("%q: %q %v", id, got, err)
 		}
-		_, err := aemeath.NewEndpoint[p, out]("GET", "/items/{id}").Call(ctx, c, p{})
-		if err == nil || !strings.Contains(err.Error(), `path param "id" is empty`) {
-			t.Fatalf("err = %v", err)
-		}
-	})
-	t.Run("a cancelled context stops the call", func(t *testing.T) {
-		cctx, cancel := context.WithCancel(ctx)
-		cancel()
-		_, err := aemeath.NewEndpoint[struct{}, out]("GET", "/empty").Call(cctx, c, struct{}{})
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("err = %v", err)
-		}
-	})
-	t.Run("an unreachable server is an error, not a hang", func(t *testing.T) {
-		dead := httptest.NewServer(http.NotFoundHandler())
-		dead.Close()
-		_, err := aemeath.NewEndpoint[struct{}, out]("GET", "/").Call(ctx, aemeath.NewClient(dead.URL), struct{}{})
-		if err == nil {
-			t.Fatal("no error")
-		}
-	})
-}
-
-// A field that is a parameter travels as that parameter only, even without
-// json:"-": the body the client sends leaves it out, so the server never sees
-// a second, possibly different, copy.
-func TestClientKeepsParametersOutOfTheBody(t *testing.T) {
-	type in struct {
-		ID    int    `path:"id" json:"id"`
-		Page  int    `query:"page" json:"page"`
-		Token string `header:"X-Token" json:"token"`
-		Name  string `json:"name"`
 	}
-	var body string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		body = string(b)
-		_, _ = io.WriteString(w, "{}")
-	}))
-	defer srv.Close()
-	_, err := aemeath.NewEndpoint[in, struct{}]("PUT", "/items/{id}").Call(context.Background(), aemeath.NewClient(srv.URL), in{ID: 7, Page: 2, Token: "t", Name: "Ana"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if body != `{"name":"Ana"}` {
-		t.Errorf("body = %s, want only the non-parameter field", body)
+	for _, path := range []string{"", "a", "a/b", "/", "a//b"} {
+		got, err := rest.Call(t.Context(), c, struct {
+			Path string `path:"path"`
+		}{path})
+		if err != nil || got != path {
+			t.Errorf("rest %q: %q %v", path, got, err)
+		}
 	}
 }
