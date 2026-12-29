@@ -133,6 +133,9 @@ func fieldPathName(t reflect.Type, path []int) string {
 // through pointers, slices, arrays, maps and fields.
 func checkJSONNames(t reflect.Type, seen map[reflect.Type]bool) {
 	if endless(t) {
+		if p := pointerRound(t); p != nil {
+			panic(fmt.Sprintf("aemeath: %s is a pointer that leads back to itself: it never holds a value", p))
+		}
 		return
 	}
 	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array || t.Kind() == reflect.Map {
@@ -332,12 +335,30 @@ func madeOfItself(t reflect.Type) bool {
 	if t.Name() == "" || !endless(t) {
 		return false
 	}
-	for e := t.Elem(); ; e = e.Elem() {
+	seen := map[reflect.Type]bool{}
+	for e := t.Elem(); !seen[e]; e = e.Elem() {
 		if e == t {
 			return true
 		}
-		if e.Name() != "" && madeOfItself(e) {
-			return false // the round is further on, without t
+		seen[e] = true
+	}
+	return false // the round is further on, without t
+}
+
+// pointerRound returns the pointer that an endless t ends in when nothing but
+// pointers follows it, such as type P *P, or nil.
+func pointerRound(t reflect.Type) reflect.Type {
+	seen := map[reflect.Type]bool{}
+	for ; !seen[t]; t = t.Elem() {
+		seen[t] = true
+	}
+	start := t // in the round
+	for {
+		if t.Kind() != reflect.Pointer {
+			return nil
+		}
+		if t = t.Elem(); t == start {
+			return t
 		}
 	}
 }
