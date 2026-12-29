@@ -842,7 +842,10 @@ func (b *bound) offer(r rule, excl bool) {
 
 func (b bound) writeLength(out map[string]any, key string) {
 	if b.r != nil {
-		out[key] = int(b.r.num)
+		out[key] = jsonNum(b.r.num, b.r.exact)
+		if n := b.r.num; n < 1<<53 {
+			out[key] = int(n)
+		}
 	}
 }
 
