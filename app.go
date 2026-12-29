@@ -320,6 +320,7 @@ func (h routeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) { h(w, r
 // respond runs the handler of one request and answers its error.
 func (a *App) respond(c *Ctx, h HandlerFunc) {
 	defer c.removeUploads(c.R)
+	defer c.rw.arm() // net/http sends what is still in its buffer after this
 	if err := h(c); err != nil {
 		a.writeError(c, err)
 	}
@@ -462,8 +463,13 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 const DefaultMaxHeaderBytes = 64 << 10
 
 // NewServer returns an http.Server with safe default timeouts and a header
-// limit (DefaultMaxHeaderBytes) that serves the application. Adjust the returned server (for example WriteTimeout for
-// streaming responses) and pass it to Serve.
+// limit (DefaultMaxHeaderBytes) that serves the application. Adjust the
+// returned server and pass it to Serve.
+//
+// WriteTimeout is how long a client may read nothing of a response. Unlike
+// with net/http alone, the time an upload takes and the work of the handler
+// are not in it. A handler that sets a deadline of its own, with
+// http.ResponseController, keeps that one.
 func (a *App) NewServer(addr string) *http.Server {
 	return &http.Server{
 		Addr:              addr,
