@@ -141,37 +141,36 @@ type encodedRequest struct {
 }
 
 // formatParam renders a path/query/header/cookie value. Types implementing
-// encoding.TextMarshaler (time.Time, UUID types, ...) use it.
-func formatParam(v reflect.Value) string {
+// encoding.TextMarshaler (time.Time, UUID types, ...) use it, and a value it
+// refuses has no text to send.
+func formatParam(v reflect.Value) (string, error) {
 	if v.CanInterface() {
-		if tm, ok := v.Interface().(encoding.TextMarshaler); ok {
-			if b, err := tm.MarshalText(); err == nil {
-				return string(b)
-			}
-		}
-		p := reflect.New(v.Type())
+		p := reflect.New(v.Type()) // has the methods of the value and of the pointer
 		p.Elem().Set(v)
 		if tm, ok := p.Interface().(encoding.TextMarshaler); ok {
-			if b, err := tm.MarshalText(); err == nil {
-				return string(b)
-			}
+			b, err := tm.MarshalText()
+			return string(b), err
 		}
 	}
 	// By kind, not fmt.Sprint: that asks String and Error, so time.Second
 	// went out as "1s" and an enum as its name, which the server refuses.
 	switch v.Kind() {
 	case reflect.String:
-		return v.String()
+		return v.String(), nil
 	case reflect.Bool:
-		return strconv.FormatBool(v.Bool())
+		return strconv.FormatBool(v.Bool()), nil
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return strconv.FormatInt(v.Int(), 10)
+		return strconv.FormatInt(v.Int(), 10), nil
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-		return strconv.FormatUint(v.Uint(), 10)
+		return strconv.FormatUint(v.Uint(), 10), nil
 	case reflect.Float32, reflect.Float64:
-		return strconv.FormatFloat(v.Float(), 'g', -1, v.Type().Bits())
+		return strconv.FormatFloat(v.Float(), 'g', -1, v.Type().Bits()), nil
 	}
-	return fmt.Sprint(v)
+	return fmt.Sprint(v), nil
+}
+
+func badParam(src, name string, err error) error {
+	return fmt.Errorf("aemeath: %s param %q: %w", src, name, err)
 }
 
 // encodeRequest splits the input into path, query, headers, cookies and body.
@@ -246,7 +245,11 @@ func encodeRequest(method, pattern string, in any) (encodedRequest, error) {
 					e = e.Elem()
 				}
 				if e.Kind() != reflect.Pointer { // nil: nothing to send
-					enc.query.Add(name, formatParam(e))
+					s, err := formatParam(e)
+					if err != nil {
+						return enc, badParam(src, name, err)
+					}
+					enc.query.Add(name, s)
 				}
 			}
 			continue
@@ -260,7 +263,10 @@ func encodeRequest(method, pattern string, in any) (encodedRequest, error) {
 			}
 			continue
 		}
-		s := formatParam(raw)
+		s, err := formatParam(raw)
+		if err != nil {
+			return enc, badParam(src, name, err)
+		}
 		switch src {
 		case "path":
 			if s == "" {
