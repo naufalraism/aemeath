@@ -295,7 +295,7 @@ type gzipWriter struct {
 }
 
 func (w *gzipWriter) WriteHeader(code int) {
-	if code < 200 && code != http.StatusSwitchingProtocols {
+	if code < 200 && code != http.StatusSwitchingProtocols || code > 999 { // above 999 net/http panics
 		// An informational status (103 Early Hints) goes out at once; the
 		// final one comes later and decides the compression.
 		w.ResponseWriter.WriteHeader(code)

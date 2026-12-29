@@ -51,7 +51,7 @@ type responseTracker struct {
 }
 
 func (t *responseTracker) WriteHeader(code int) {
-	if code >= 200 || code == http.StatusSwitchingProtocols {
+	if finalStatus(code) || code == http.StatusSwitchingProtocols { // above 999 net/http panics: nothing is sent
 		t.started = true
 	}
 	t.ResponseWriter.WriteHeader(code)

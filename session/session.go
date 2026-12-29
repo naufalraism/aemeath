@@ -260,7 +260,7 @@ func (w *commitWriter) WriteHeader(code int) {
 	if w.started {
 		return
 	}
-	if code < 200 && code != http.StatusSwitchingProtocols {
+	if code < 200 && code != http.StatusSwitchingProtocols || code > 999 { // above 999 net/http panics
 		// An informational response (103 Early Hints): the real one, and the
 		// session it carries, are still to come.
 		w.ResponseWriter.WriteHeader(code)

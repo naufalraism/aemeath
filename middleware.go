@@ -23,7 +23,7 @@ func (w *statusWriter) WriteHeader(code int) {
 	}
 	// An informational status (103 Early Hints) comes before the real one;
 	// only that one ends the header. 101 Switching Protocols is final.
-	if code >= 200 || code == http.StatusSwitchingProtocols {
+	if finalStatus(code) || code == http.StatusSwitchingProtocols {
 		w.written = true
 		w.status = code
 	}
