@@ -255,11 +255,6 @@ func writeJSON(c *Ctx, w http.ResponseWriter, code int, v any) {
 		w.WriteHeader(code)
 		return
 	}
-	if v == nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(code)
-		return
-	}
 	buf := jsonBufPool.Get().(*bytes.Buffer)
 	buf.Reset()
 	defer func() {
