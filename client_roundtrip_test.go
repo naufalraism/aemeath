@@ -78,3 +78,38 @@ func TestParametersArriveAsSent(t *testing.T) {
 		}
 	}
 }
+
+// A value that would make another address of it does not leave the client.
+func TestAPathValueThatIsAnotherAddress(t *testing.T) {
+	app := aemeath.New()
+	aemeath.GET(app, "/u/", func(*aemeath.Ctx, struct{}) (string, error) { return "all of them", nil })
+	one := aemeath.GET(app, "/u/{id}", func(_ *aemeath.Ctx, in struct {
+		ID string `path:"id"`
+	}) (string, error) {
+		return in.ID, nil
+	})
+	rest := aemeath.GET(app, "/files/{path...}", func(_ *aemeath.Ctx, in struct {
+		Path string `path:"path"`
+	}) (string, error) {
+		return in.Path, nil
+	})
+	srv := httptest.NewServer(app)
+	defer srv.Close()
+	c := aemeath.NewClient(srv.URL)
+	for id, ok := range map[string]bool{"": false, ".": false, "..": false, "/": false, "/a": true, "a/": true, "//": true, "...": true, "%2F": true, "a/../b": true, " ": true} {
+		got, err := one.Call(t.Context(), c, struct {
+			ID string `path:"id"`
+		}{id})
+		if (err == nil) != ok || err == nil && got != id {
+			t.Errorf("%q: %q %v", id, got, err)
+		}
+	}
+	for _, path := range []string{"", "a", "a/b", "/", "a//b"} {
+		got, err := rest.Call(t.Context(), c, struct {
+			Path string `path:"path"`
+		}{path})
+		if err != nil || got != path {
+			t.Errorf("rest %q: %q %v", path, got, err)
+		}
+	}
+}

@@ -269,8 +269,9 @@ func encodeRequest(method, pattern string, in any) (encodedRequest, error) {
 				}
 				continue
 			}
-			if s == "." || s == ".." {
-				// Servers and proxies resolve these, also when encoded, so the
+			if s == "." || s == ".." || s == "/" && !strings.Contains(pattern, "{"+name+"...}") {
+				// Servers and proxies resolve the dots, also when encoded, and
+				// net/http takes %2F for the end of the address, so the
 				// request would reach another route than this one.
 				return enc, fmt.Errorf("aemeath: path param %q cannot be %q", name, s)
 			}
