@@ -177,6 +177,10 @@ func Middleware(cfg Config) aemeath.Middleware {
 	case strings.HasPrefix(cfg.CookieName, "__Secure-") && cfg.Insecure:
 		panic("session: Config.CookieName " + cfg.CookieName + ": a __Secure- cookie must be Secure (no Insecure), or browsers drop it")
 	}
+	if err := (&http.Cookie{Name: cfg.CookieName, Value: "x"}).Valid(); err != nil {
+		// net/http leaves such a cookie out without a word: nobody could log in.
+		panic(fmt.Sprintf("session: Config.CookieName %q is not a name for a cookie: %v", cfg.CookieName, err))
+	}
 	if cfg.TTL <= 0 {
 		cfg.TTL = 24 * time.Hour
 	}
