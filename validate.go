@@ -627,7 +627,15 @@ func (r rule) check(v reflect.Value) string {
 			return r.checkInteger(new(big.Rat).SetUint64(x))
 		}
 		return r.checkNumber(float64(x))
-	case reflect.Float32, reflect.Float64:
+	case reflect.Float32:
+		// The number as it is written: 0.1 is 0.10000000149... here, which is
+		// more than max=0.1 and none of oneof=0.1 0.2.
+		x, err := strconv.ParseFloat(strconv.FormatFloat(v.Float(), 'g', -1, 32), 64)
+		if err != nil {
+			x = v.Float()
+		}
+		return r.checkNumber(x)
+	case reflect.Float64:
 		return r.checkNumber(v.Float())
 	}
 	return ""
