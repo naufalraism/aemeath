@@ -61,7 +61,7 @@ type Stats struct {
 	Succeeded int64
 	Failed    int64 // gave up after the last attempt, or dropped at shutdown
 	Retried   int64 // attempts after the first
-	Queued    int   // waiting right now
+	Queued    int   // waiting right now, for a worker or for their next attempt
 }
 
 // Option configures a Runner.
@@ -443,7 +443,7 @@ func (r *Runner) Stats() Stats {
 		Succeeded: r.succeeded.Load(),
 		Failed:    r.failed.Load(),
 		Retried:   r.retried.Load(),
-		Queued:    len(r.queue),
+		Queued:    int(r.waiting.Load()), // what Enqueue looks at
 	}
 }
 
