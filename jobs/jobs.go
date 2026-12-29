@@ -287,7 +287,7 @@ func (r *Runner) settle(t *task, err error) {
 		t.finish()
 		return
 	}
-	if t.attempt >= r.retries+1 {
+	if t.attempt > r.retries { // not retries+1, which overflows for math.MaxInt
 		r.failed.Add(1)
 		r.logger.Error("job failed", failure(name, err, "attempts", t.attempt)...)
 		t.finish()
