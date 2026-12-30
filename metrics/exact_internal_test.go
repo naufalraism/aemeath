@@ -85,3 +85,13 @@ func TestAPageThatCannotBeSent(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+// In a ServeMux around the app, a path without a route has the pattern of
+// that mux.
+func TestTheRouteOfARequest(t *testing.T) {
+	for pattern, want := range map[string]string{"": "unmatched", "GET /a/{id}": "/a/{id}", "/": "/", "/api/": "/api/"} {
+		if got := routeOf(&http.Request{Pattern: pattern}); got != want {
+			t.Errorf("%q: %q, want %q", pattern, got, want)
+		}
+	}
+}

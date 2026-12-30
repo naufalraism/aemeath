@@ -105,9 +105,11 @@ func New(d gorm.Dialector, opts ...Option) (*Plugin, error) {
 		sqlDB.SetConnMaxLifetime(o.pool.maxLifetime)
 	}
 	p := &Plugin{DB: g, log: sqlLogger}
-	if err := g.AutoMigrate(o.models...); err != nil {
-		_ = p.Close()
-		return nil, fmt.Errorf("aemeath/db: failed to migrate database: %w", err)
+	if len(o.models) > 0 { // a driver that cannot migrate has no migrator
+		if err := g.AutoMigrate(o.models...); err != nil {
+			_ = p.Close()
+			return nil, fmt.Errorf("aemeath/db: failed to migrate database: %w", err)
+		}
 	}
 	return p, nil
 }

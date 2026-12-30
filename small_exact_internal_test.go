@@ -219,3 +219,11 @@ func TestWhatTheLogsSayOfARequest(t *testing.T) {
 		t.Errorf("%v\n%s", status, log)
 	}
 }
+
+func TestAnAddressWithoutAHost(t *testing.T) {
+	for s, want := range map[string]bool{"http://@/x": false, "https://ann@": false, "http://ann@a.b/": true, "http://a.b": true} {
+		if validURL(s) != want {
+			t.Errorf("%s: %v", s, !want)
+		}
+	}
+}

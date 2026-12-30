@@ -53,6 +53,6 @@ func validURL(s string) bool {
 	if !urlRe.MatchString(s) {
 		return false
 	}
-	_, err := url.Parse(s)
-	return err == nil
+	u, err := url.Parse(s)
+	return err == nil && u.Host != "" // http://user@/ has none
 }

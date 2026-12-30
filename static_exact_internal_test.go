@@ -79,3 +79,15 @@ func TestServingAFolder(t *testing.T) {
 		}
 	}
 }
+
+// A dot alone is the folder itself, not a file that is hidden.
+func TestWhatIsHidden(t *testing.T) {
+	for name, want := range map[string]bool{
+		"/a/./b": false, ".": false, "/": false, "/.well-known/x": false, "/a.b/c.": false,
+		"/.env": true, "/a/.git/x": true, "/..a": true, "/.well-known2/x": true,
+	} {
+		if hidden(name) != want {
+			t.Errorf("%q: %v", name, !want)
+		}
+	}
+}

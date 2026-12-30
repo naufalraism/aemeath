@@ -45,7 +45,7 @@ type noListingFS struct{ fs http.FileSystem }
 // hidden reports whether a path contains a segment that starts with a dot.
 func hidden(name string) bool {
 	for _, seg := range strings.Split(name, "/") {
-		if seg != ".well-known" && strings.HasPrefix(seg, ".") {
+		if seg != "." && seg != ".well-known" && strings.HasPrefix(seg, ".") {
 			return true
 		}
 	}

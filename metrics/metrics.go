@@ -309,10 +309,14 @@ func (r *Registry) Middleware() aemeath.Middleware {
 // routeOf returns the matched route pattern without the method ("/users/{id}"),
 // or "unmatched" when no route matched (so scanners cannot create series).
 func routeOf(r *http.Request) string {
-	if _, route, ok := strings.Cut(r.Pattern, " "); ok {
-		return route
+	p := r.Pattern
+	if p == "" {
+		return "unmatched"
 	}
-	return "unmatched"
+	if _, rest, ok := strings.Cut(p, " "); ok {
+		return rest
+	}
+	return p // of a ServeMux around the app, when no route matched
 }
 
 // methodOf returns the method label: the request's method when a route

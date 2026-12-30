@@ -362,7 +362,10 @@ func clip(s string) string {
 
 // finishRequestSpan names the request span after its route and ends it.
 func finishRequestSpan(c *aemeath.Ctx, span *Span, status int, panicked bool) {
-	_, route, _ := strings.Cut(c.R.Pattern, " ") // "GET /users/{id}"
+	route := c.R.Pattern // "GET /users/{id}", or "/" of a ServeMux around the app
+	if _, rest, ok := strings.Cut(route, " "); ok {
+		route = rest
+	}
 	method := c.R.Method
 	if route == "" && !standardMethod(method) {
 		// Clients choose the method: on an unmatched path a made-up one

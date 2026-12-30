@@ -125,7 +125,7 @@ func TestADatabaseThatCannotBeClosed(t *testing.T) {
 
 	// A migration that fails leaves no connections behind.
 	pool, failed := opened(t), errors.New("no such type")
-	if _, err := New(withPool{pool: pool, migrate: failed}); !errors.Is(err, failed) {
+	if _, err := New(withPool{pool: pool, migrate: failed}, WithModels(&struct{ ID int }{})); !errors.Is(err, failed) {
 		t.Errorf("%v", err)
 	}
 	if n := pool.Stats().OpenConnections; n != 0 {

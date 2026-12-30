@@ -22,7 +22,7 @@ Upgrading from v0.37.0 needs no change in your code. **Upgrade if your app takes
 - **The generated code knows that a type can be read as text and written as something else.** With only one of `MarshalText` and `UnmarshalText`, `schemas.ts` refused what the server takes.
 - **`max`, `min` and `len` on a list of files, and `description` on a file**, are in OpenAPI, `client.ts` and `schemas.ts`. The server always applied them.
 - **An optional query or form field with `json:",string"`** may be empty in the Zod schema, as it may on the server, and may no longer be the text `null`, which the server refuses.
-- **`client.ts` describes types nested deeper than eight levels** instead of giving up with `unknown`, has the right type for a named pointer with `json:",string"`, and writes no interface that only a `json:"-"` field uses.
+- **`client.ts` describes types nested deeper than eight levels** instead of giving up with `unknown`, has the right type for a named pointer with `json:",string"`, and writes no interface that only a `json:"-"` field uses. Where such an interface was the reason for two names (`TaskIn` and `TaskOut`), there is now one (`Task`).
 - **The typed Go client sends a body field whose JSON name is the Go name of a path field.** It was left out without a word.
 - **`accept:"*/*"` accepts files.** It refused every one.
 - **The `example` in OpenAPI is of the type the field has there** when a type has only one of `MarshalText` and `UnmarshalText`: a request could show `"red"` for a number.

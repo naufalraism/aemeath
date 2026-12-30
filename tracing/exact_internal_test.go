@@ -138,3 +138,22 @@ func TestTheStatusOfASpan(t *testing.T) {
 		}
 	}
 }
+
+// In a ServeMux around the app, a path without a route has the pattern of
+// that mux.
+func TestASpanUnderAnotherMux(t *testing.T) {
+	tr := New(Config{ServiceName: "x", Endpoint: "http://127.0.0.1:1", SampleRatio: 1})
+	app := aemeath.New()
+	var span *Span
+	app.Use(tr.Middleware(), func(next aemeath.HandlerFunc) aemeath.HandlerFunc {
+		return func(c *aemeath.Ctx) error { span = FromContext(c.Context()); return next(c) }
+	})
+	mux := http.NewServeMux()
+	mux.Handle("/api/", app)
+	mux.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/none", nil))
+	span.mu.Lock()
+	defer span.mu.Unlock()
+	if span.name != "GET /api/" {
+		t.Errorf("%q", span.name)
+	}
+}
