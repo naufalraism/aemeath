@@ -188,14 +188,17 @@ func RateLimiter(limit int, window time.Duration, opts ...RateLimitOption) Middl
 				c.Logger().Warn("aemeath: RateLimiter is tracking its maximum number of clients; new clients now share one bucket (raise RateLimitMaxClients if this is normal traffic)", "max_clients", rl.maxClients)
 			}
 			if !ok {
-				secs := int((retry-1)/time.Second) + 1 // rounded up; no sum that can overflow
-				c.W.Header().Set("Retry-After", strconv.Itoa(secs))
+				c.W.Header().Set("Retry-After", strconv.Itoa(wholeSeconds(retry)))
 				return TooManyRequests("too many requests, please try again later")
 			}
 			return next(c)
 		}
 	}
 }
+
+// wholeSeconds is d, which is not 0, in seconds, rounded up without a sum that
+// can overflow.
+func wholeSeconds(d time.Duration) int { return int((d-1)/time.Second) + 1 }
 
 // clientKeys turns a RemoteAddr into the rate-limit keys of the client: the
 // IPv4 address, or the /64 prefix of an IPv6 address (the port changes on

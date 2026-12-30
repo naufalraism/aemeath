@@ -14,6 +14,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -90,11 +91,9 @@ func cleanName(name string) string {
 // with cleanName. Trailing dots and spaces are removed too, because Windows
 // drops them when it creates the file ("x.html." would become "x.html").
 func safeBase(filename string) string {
-	if i := strings.LastIndexAny(filename, `/\`); i >= 0 {
-		filename = filename[i+1:]
-	}
+	filename = filename[strings.LastIndexAny(filename, `/\`)+1:]
 	filename = strings.TrimRight(filepath.Base(cleanName(filename)), ". ")
-	if filename == "" || filename == string(filepath.Separator) {
+	if filename == "" {
 		return "file"
 	}
 	return filename
@@ -186,17 +185,12 @@ func (u untilDone) Read(p []byte) (int, error) {
 // stored XSS. Check the type with the accept tag to refuse
 // such files instead.
 func (s *Local) Save(ctx context.Context, filename string, src io.Reader) (string, error) {
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
 	if err := os.MkdirAll(s.UploadDir, s.dirMode()); err != nil {
 		return "", fmt.Errorf("storage: failed to create upload directory: %w", err)
 	}
 
 	var rnd [8]byte
-	if _, err := rand.Read(rnd[:]); err != nil {
-		return "", fmt.Errorf("storage: failed to generate file name: %w", err)
-	}
+	_, _ = rand.Read(rnd[:]) // never fails
 	stored := fmt.Sprintf("%d_%s_%s", time.Now().Unix(), hex.EncodeToString(rnd[:]), neutralize(shorten(safeBase(filename), maxNameBytes)))
 	destPath := filepath.Join(s.UploadDir, stored)
 
@@ -205,12 +199,8 @@ func (s *Local) Save(ctx context.Context, filename string, src io.Reader) (strin
 		return "", fmt.Errorf("storage: failed to create file: %w", err)
 	}
 
-	if _, err := io.Copy(destFile, untilDone{ctx, src}); err != nil {
-		_ = destFile.Close()
-		_ = os.Remove(destPath)
-		return "", fmt.Errorf("storage: failed to save file: %w", err)
-	}
-	if err := destFile.Close(); err != nil {
+	_, err = io.Copy(destFile, untilDone{ctx, src})
+	if err = errors.Join(err, destFile.Close()); err != nil {
 		_ = os.Remove(destPath)
 		return "", fmt.Errorf("storage: failed to save file: %w", err)
 	}

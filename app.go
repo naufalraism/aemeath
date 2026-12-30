@@ -87,9 +87,6 @@ func (a *App) Stop() {
 // Keep d below the platform's grace period (30 seconds on Kubernetes), minus
 // the time given to in-flight requests (SetShutdownTimeout, 10 s by default).
 func (a *App) SetShutdownDelay(d time.Duration) {
-	if d < 0 {
-		d = 0
-	}
 	a.shutdownDelay = d
 }
 
@@ -137,9 +134,6 @@ func (a *App) runShutdownHooks() {
 	a.hooksMu.Lock()
 	hooks := append(append([]func(context.Context) error(nil), a.lastHooks...), a.shutdownHooks...) // run from the end
 	a.hooksMu.Unlock()
-	if len(hooks) == 0 {
-		return
-	}
 	for i := len(hooks) - 1; i >= 0; i-- {
 		a.runShutdownHook(hooks[i])
 	}
@@ -234,31 +228,19 @@ func Provide[T any](a *App, v T) {
 // Lookup is like Get, but for use during startup, when there is no request yet
 // (for example inside a plugin's Apply).
 func Lookup[T any](a *App) (T, bool) {
-	var zero T
 	a.depsMu.RLock()
-	v, ok := a.deps[reflect.TypeFor[T]()]
-	a.depsMu.RUnlock()
-	if !ok {
-		return zero, false
-	}
-	t, ok := v.(T)
+	defer a.depsMu.RUnlock()
+	t, ok := a.deps[reflect.TypeFor[T]()].(T)
 	return t, ok
 }
 
 // Get returns the service of type T that was registered with Provide.
 func Get[T any](c *Ctx) (T, bool) {
-	var zero T
 	if c == nil || c.app == nil {
+		var zero T
 		return zero, false
 	}
-	c.app.depsMu.RLock()
-	v, ok := c.app.deps[reflect.TypeFor[T]()]
-	c.app.depsMu.RUnlock()
-	if !ok {
-		return zero, false
-	}
-	t, ok := v.(T)
-	return t, ok
+	return Lookup[T](c.app)
 }
 
 // MustGet is like Get but panics with a clear message when the service is
@@ -423,12 +405,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 		// Nothing matched. Let the standard mux tell us whether this is a
 		// 404 (unknown path) or a 405 (known path, wrong method).
-		if redirect == nil {
-			probe := &probeWriter{header: http.Header{}, code: http.StatusNotFound}
-			h.ServeHTTP(probe, r)
-			allow = probe.header.Get("Allow")
-			known = probe.code == http.StatusMethodNotAllowed
-		}
+		probe := &probeWriter{header: http.Header{}, code: http.StatusNotFound}
+		h.ServeHTTP(probe, r)
+		allow = probe.header.Get("Allow")
+		known = probe.code == http.StatusMethodNotAllowed
 	}
 
 	// Unmatched requests still pass through the global middlewares, so they
@@ -523,6 +503,14 @@ func GeneratingTypeScript() bool { return os.Getenv(EnvTypeScriptOut) != "" }
 // lists it. Without EnvTypeScriptOut it does nothing.
 const EnvOpenAPIOut = "AEMEATH_OPENAPI_OUT"
 
+// serverError is what Listen returns when the server ended by itself with err.
+func serverError(err error) error {
+	if err == nil || errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return fmt.Errorf("aemeath: server error: %w", err)
+}
+
 func (a *App) run(srv *http.Server, start func() error) error {
 	// "aemeath ts" and "aemeath dev --ts-out" run the program with this
 	// variable set: write client.ts, schemas.ts and hooks.ts, then exit without
@@ -563,26 +551,17 @@ func (a *App) run(srv *http.Server, start func() error) error {
 
 	select {
 	case err := <-serverErrors:
-		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			return fmt.Errorf("aemeath: server error: %w", err)
-		}
-		return nil
+		return serverError(err)
 
 	case sig := <-shutdown:
 		a.shuttingDown.Store(true) // /readyz answers 503 from now on
 		if a.shutdownDelay > 0 {
 			a.Logger().Info("aemeath: stop signal received: not ready any more, still serving so load balancers can drain (send it again to stop now)", "signal", sig.String(), "delay", a.shutdownDelay.String())
-			t := time.NewTimer(a.shutdownDelay)
 			select {
-			case <-t.C:
+			case <-time.After(a.shutdownDelay):
 			case <-shutdown:
-				t.Stop()
 			case err := <-serverErrors:
-				t.Stop()
-				if err != nil && !errors.Is(err, http.ErrServerClosed) {
-					return fmt.Errorf("aemeath: server error: %w", err)
-				}
-				return nil
+				return serverError(err)
 			}
 		}
 		a.Logger().Info("aemeath: shutting down gracefully", "signal", sig.String())
@@ -599,9 +578,7 @@ func (a *App) run(srv *http.Server, start func() error) error {
 		if err := srv.Shutdown(ctx); err != nil {
 			a.Logger().Error("aemeath: graceful shutdown failed", "error", err)
 			// Force close once the deadline has passed.
-			if err := srv.Close(); err != nil {
-				return fmt.Errorf("aemeath: failed to close server: %w", err)
-			}
+			_ = srv.Close()
 			a.Logger().Warn("aemeath: server closed forcefully")
 			return nil
 		}

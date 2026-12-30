@@ -74,7 +74,7 @@ type bodyLimit struct {
 }
 
 func (a *App) limitBody(w http.ResponseWriter, r *http.Request) {
-	if r.Body == nil || r.Body == http.NoBody || r.ContentLength == 0 {
+	if r.ContentLength == 0 { // -1 when it is not known
 		return
 	}
 	n := a.requestBytes()

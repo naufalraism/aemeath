@@ -144,7 +144,7 @@ func CORS(configs ...CORSConfig) Middleware {
 func badOrigin(o string) string {
 	u, err := url.Parse(o)
 	switch {
-	case err != nil || u.Scheme == "" || u.Host == "" || u.Opaque != "":
+	case err != nil || u.Scheme == "" || u.Host == "":
 		return "it is not scheme://host"
 	case u.Path != "" || u.RawQuery != "" || u.Fragment != "" || strings.HasSuffix(o, "?") || strings.HasSuffix(o, "#"):
 		return "an origin has no path, not even a trailing slash, and no query"

@@ -119,7 +119,7 @@ func (j *JWKS) candidates(ctx context.Context, kid string) ([]jwk, error) {
 	}
 	// Unknown key or stale cache: refresh, but not more often than minRefresh,
 	// and with one fetch for all the requests that wait.
-	if j.inflight == nil && (j.lastAttempt.IsZero() || j.now().Sub(j.lastAttempt) >= j.minRefresh) {
+	if j.inflight == nil && j.now().Sub(j.lastAttempt) >= j.minRefresh {
 		j.refresh(ctx)
 	}
 	if done := j.inflight; done != nil {
@@ -132,21 +132,17 @@ func (j *JWKS) candidates(ctx context.Context, kid string) ([]jwk, error) {
 			if j.slow {
 				patience = 0
 			}
-			timer := time.NewTimer(patience)
-			defer timer.Stop()
-			enough = timer.C
+			enough = time.After(patience)
 		}
 		j.mu.Unlock()
-		late := false
 		select {
 		case <-done:
 		case <-enough:
-			late = true
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
 		j.mu.Lock()
-		if late && j.inflight == done {
+		if j.inflight == done { // still
 			j.slow = true
 		}
 	}
@@ -206,7 +202,7 @@ func (j *JWKS) takeFailure() error {
 	return err
 }
 
-func (j *JWKS) fresh() bool { return j.keys != nil && j.now().Sub(j.fetched) < j.ttl }
+func (j *JWKS) fresh() bool { return j.now().Sub(j.fetched) < j.ttl }
 
 // lookup returns the keys for kid, or nil. A token without a kid may be signed
 // with the only key there is, or with one published without a kid.
@@ -332,8 +328,8 @@ func (k jwkJSON) publicKey() (crypto.PublicKey, error) {
 		if k.Crv != "Ed25519" {
 			return nil, errors.New("unsupported curve")
 		}
-		x, err := b64(k.X)
-		if err != nil || len(x) != ed25519.PublicKeySize {
+		x, _ := b64(k.X) // what it could read, when it is not base64: too short
+		if len(x) != ed25519.PublicKeySize {
 			return nil, errors.New("bad Ed25519 key")
 		}
 		return ed25519.PublicKey(x), nil

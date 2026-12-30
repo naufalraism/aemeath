@@ -138,10 +138,7 @@ func Discover(ctx context.Context, cfg Config) (*Provider, error) {
 			return nil, errors.New("aemeath/oidc: the provider does not support PKCE with S256")
 		}
 	}
-	jwks, err := jwt.NewJWKS(d.JWKSURI, jwt.WithJWKSHTTPClient(hc))
-	if err != nil {
-		return nil, fmt.Errorf("aemeath/oidc: %w", err)
-	}
+	jwks, _ := jwt.NewJWKS(d.JWKSURI, jwt.WithJWKSHTTPClient(hc)) // its URL was checked above
 	if cfg.Leeway <= 0 {
 		cfg.Leeway = time.Minute
 	}
@@ -175,9 +172,7 @@ func dedupe(in []string) []string {
 
 func random(n int) string {
 	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		panic("oidc: crypto/rand failed: " + err.Error())
-	}
+	_, _ = rand.Read(b) // never fails
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
@@ -282,7 +277,7 @@ func (p *Provider) Complete(c *aemeath.Ctx) (*Identity, error) {
 	}
 	// One time limit for the whole exchange: x/oauth2 may try a second
 	// request (another client authentication style) after the first fails.
-	hc := p.httpClient()
+	hc := p.hc
 	limit := hc.Timeout
 	if limit <= 0 {
 		limit = 10 * time.Second
@@ -313,17 +308,6 @@ func (p *Provider) Complete(c *aemeath.Ctx) (*Identity, error) {
 	return id, nil
 }
 
-// httpClient is the client Discover used: Config.HTTPClient, or one with a
-// 10-second timeout. It used to fall back to http.DefaultClient, which has no
-// timeout, so a slow token endpoint held the login callback for as long as
-// the provider liked.
-func (p *Provider) httpClient() *http.Client {
-	if p.hc != nil {
-		return p.hc
-	}
-	return &http.Client{Timeout: 10 * time.Second}
-}
-
 func (p *Provider) identity(claims gojwt.MapClaims, nonce string, tok *xoauth2.Token) (*Identity, error) {
 	if n, _ := claims["nonce"].(string); subtle.ConstantTimeCompare([]byte(n), []byte(nonce)) != 1 {
 		return nil, fail("nonce mismatch")
@@ -333,7 +317,7 @@ func (p *Provider) identity(claims gojwt.MapClaims, nonce string, tok *xoauth2.T
 		return nil, fail("id_token has no subject")
 	}
 	// With several audiences the token must name us as the authorized party.
-	if aud, ok := claims["aud"].([]any); ok && len(aud) > 1 {
+	if aud, _ := claims["aud"].([]any); len(aud) > 1 {
 		if azp, _ := claims["azp"].(string); azp != p.cfg.ClientID {
 			return nil, fail("id_token has several audiences and azp is not this client")
 		}
@@ -351,13 +335,10 @@ func (p *Provider) identity(claims gojwt.MapClaims, nonce string, tok *xoauth2.T
 }
 
 func sanitize(s string) string {
-	if len(s) > 64 {
-		s = s[:64]
-	}
 	return strings.Map(func(r rune) rune {
 		if r < 0x20 || r > 0x7e {
 			return '?'
 		}
 		return r
-	}, s)
+	}, s[:min(len(s), 64)])
 }

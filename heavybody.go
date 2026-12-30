@@ -35,7 +35,7 @@ type growth struct{ element, field int64 }
 func decodedSize(body []byte, g growth) int64 {
 	least := max(heavyBody, heavyGrowth*int64(len(body)))
 	largest := max(g.element, g.field)
-	if largest == 0 || int64(len(body))*largest < least {
+	if int64(len(body))*largest < least {
 		return 0 // most bodies: nothing to count
 	}
 	opened, listed, named := countValues(body)

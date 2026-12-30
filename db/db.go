@@ -105,11 +105,9 @@ func New(d gorm.Dialector, opts ...Option) (*Plugin, error) {
 		sqlDB.SetConnMaxLifetime(o.pool.maxLifetime)
 	}
 	p := &Plugin{DB: g, log: sqlLogger}
-	if len(o.models) > 0 {
-		if err := g.AutoMigrate(o.models...); err != nil {
-			_ = p.Close()
-			return nil, fmt.Errorf("aemeath/db: failed to migrate database: %w", err)
-		}
+	if err := g.AutoMigrate(o.models...); err != nil {
+		_ = p.Close()
+		return nil, fmt.Errorf("aemeath/db: failed to migrate database: %w", err)
 	}
 	return p, nil
 }
@@ -166,15 +164,17 @@ func (p *Plugin) Apply(app *aemeath.App) error {
 	if p.log != nil {
 		p.log.app.Store(app)
 	}
-	app.AddReadyCheck("database", func(ctx context.Context) error {
-		sqlDB, err := p.DB.DB()
-		if err != nil {
-			return err
-		}
-		return sqlDB.PingContext(ctx)
-	})
+	app.AddReadyCheck("database", p.ready)
 	app.OnShutdownLast(func(context.Context) error { return p.Close() })
 	return nil
+}
+
+func (p *Plugin) ready(ctx context.Context) error {
+	sqlDB, err := p.DB.DB()
+	if err != nil {
+		return err
+	}
+	return sqlDB.PingContext(ctx)
 }
 
 // From returns the database of the application handling c. It panics with a
