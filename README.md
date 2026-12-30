@@ -295,7 +295,7 @@ app.Use(aemeath.CORS(aemeath.CORSConfig{AllowOrigins: []string{"https://app.exam
 | `SecurityHeaders()` | `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Cross-Origin-Resource-Policy`, HSTS (only over TLS) |
 | `Gzip(min...)` | compresses JSON/text for clients that accept it; leaves streams, tiny bodies and WebSockets alone. Keep it off pages that hold a secret next to what a visitor typed ([BREACH](docs/guide/auth.md#compression-and-secrets-breach)) |
 | `Timeout(d)` | deadline on `c.Context()`; `504` when a handler that honors the context runs out |
-| `MaxBodySize(n)` | sets the body limit in place of the default cap (raise it on an upload group, `-1` removes it); reading past it is `413` |
+| `MaxBodySize(n)` | sets the body limit in place of the default cap (raise it on an upload group, `-1` removes it; the one nearest to the route counts); reading past it is `413` |
 | `RateLimiter(n, window)` | per-IP fixed window; sends `Retry-After` on `429`; tracks up to 100,000 clients one by one (`RateLimitMaxClients`) |
 | `RealIP(trusted...)` | behind trusted proxies, takes the client address from `X-Forwarded-For` / `X-Real-IP` |
 
@@ -479,22 +479,22 @@ Both are public. To show them only to admins, register them on a group: `admin :
 ```go
 app.Static("/public", "./public") // no directory listings, no dotfiles, no links leading outside ./public; global middlewares apply
 app.SPA("/", "web/dist")          // a React or Vue build: reloading /tasks/7 gets index.html instead of a 404
-if err := app.Listen(":3000"); err != nil { // read header 5 s, read 60 s, write 15 s, idle 60 s, headers 64 KiB
+if err := app.Listen(":3000"); err != nil { // read header 5 s, read 60 s, write 15 s without progress, idle 60 s, headers 64 KiB
 	log.Fatal(err)
 }
 ```
 
 `Listen` returns `nil` after a graceful shutdown (Ctrl+C, `SIGTERM`), so do not write `log.Fatal(app.Listen(...))`: `log.Fatal(nil)` prints `<nil>` and exits with status 1, which makes a clean shutdown look like a crash to Docker, Kubernetes and CI. Check the error instead, as above.
 
-For custom timeouts, limits or TLS: `srv := app.NewServer(":3000"); srv.WriteTimeout = 0; app.Serve(srv)`, or `app.ListenTLS(addr, cert, key)`. Requests whose headers exceed 64 KiB (`aemeath.DefaultMaxHeaderBytes`; net/http alone allows 1 MiB) get `431`; raise `srv.MaxHeaderBytes` if your clients send very large cookies.
+For custom timeouts, limits or TLS: `srv := app.NewServer(":3000"); srv.ReadTimeout = 5 * time.Minute; app.Serve(srv)`, or `app.ListenTLS(addr, cert, key)`. Requests whose headers exceed 64 KiB (`aemeath.DefaultMaxHeaderBytes`; net/http alone allows 1 MiB) get `431`; raise `srv.MaxHeaderBytes` if your clients send very large cookies.
 
 What the server does under pressure (each point is tested in `internal/hostile`):
 
 - **Shutdown**: after SIGINT/SIGTERM new connections are refused, streams and WebSockets end at once, and requests in flight get 10 seconds (`app.SetShutdownTimeout(d)` changes it). After that their connections are closed: the client gets no response. Keep `SetShutdownDelay` plus this timeout below the platform's grace period. A connection that has not finished its first header is only closed once it is 5 seconds old (a net/http rule), so a stop during a slowloris flood can take up to 5 seconds longer.
 - **Request smuggling**: a request with a `Transfer-Encoding` (for example both `Content-Length` and `Transfer-Encoding: chunked`) is answered with `Connection: close`, as RFC 9112 requires, so a proxy in front cannot be made to read part of its body as another request.
-- **Slow clients** are closed by the timeouts above: headers after 5 s, a request (body included) after 60 s, a response the client does not read after 15 s, an idle keep-alive after 60 s.
+- **Slow clients** are closed by the timeouts above: headers after 5 s, a request (body included) after 60 s, a response the client does not read for 15 s (the work of the handler does not count, however long it takes), an idle keep-alive after 60 s.
 - **No limit on the number of connections**: a thousand slow clients cost a thousand goroutines until the timeouts close them. On the open internet, put a reverse proxy or load balancer (nginx, Caddy, a cloud load balancer) in front to cap connections per client; [Protecting against DDoS](docs/guide/ddos.md) has the measurements and examples.
-- **`Timeout(d)`** cancels `c.Context()` and answers `504`, but cannot stop a handler that ignores its context: such a handler runs to the end and its response is discarded. Pass `c.Context()` to database and HTTP calls.
+- **`Timeout(d)`** cancels `c.Context()` and answers `504`, but cannot stop a handler that ignores its context: such a handler runs to the end, and its response is sent, late. Pass `c.Context()` to database and HTTP calls.
 - **A client that leaves** cancels `c.Context()`; the request is recorded as `499`, not as a server error. `c.Context()` is also cancelled once the response is sent, so background work must use `context.WithoutCancel(c.Context())` or the `jobs` package.
 
 ## 🔄 Upgrading from the first versions

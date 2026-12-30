@@ -2,6 +2,42 @@
 
 All notable changes to this project are documented here.
 
+## [0.38.0] - 2026-12-30
+
+Upgrading from v0.37.0 needs no change in your code. **Upgrade if your app takes uploads, or has handlers that can work for more than 15 seconds.**
+
+### Security
+
+- **A type that holds itself through a struct without a name no longer ends the program.** With `type Tree []struct { Name string; Children Tree }` in a route, or `type Node *struct { Next Node }`, the first request for `/openapi.json`, `client.ts` or `schemas.ts` ran out of stack, which Go cannot recover from: the whole server was gone. A struct with a name that holds itself was always fine.
+- **The PostgreSQL driver `pgx` is 5.14.0** (was 5.13.0). It fixes three security issues; the first can matter to you: with `sslmode=verify-ca` and no root certificate it accepted the certificate of another server. The driver no longer supports PostgreSQL 14.
+
+### Fixed
+
+- **An upload over a slow connection gets its answer.** The write timeout of 15 seconds ran from the moment the headers of a request had arrived, so the time to receive the body and the work of the handler were in it. An upload that took 16 seconds was stored and logged as `200`, and the client saw a broken connection; people sent it again, and had it twice. The same happened to every handler that works longer than that, and `aemeath.Timeout(30 * time.Second)` never got to send its `504`. The timeout now counts only while the client does not read. A long download or export is no longer cut off after 15 seconds either.
+- **`MaxBodySize` on a group replaces that of the app.** With `app.Use(aemeath.MaxBodySize(2 << 20))`, as the README has it, a larger one on an upload group did nothing.
+- **`MaxBodySize` on a group also raises the limit of a typed upload.** A route with a `form` file was refused at 32 MiB (`SetMaxMultipartBytes`), whatever the group and `maxsize` said. A smaller or a negative value changes nothing here, and JSON keeps `SetMaxBodyBytes`.
+- **The typed Go client does not send a parameter that has no text.** When `MarshalText` failed, for an invalid id for example, it sent what a log prints, such as `/items/{bad}`, and the server answered for that. It is an error now, as it is for a field of the body.
+- **A `nil` that a handler returns as `any` is `null`**, and so is `c.JSON(200, nil)`. The answer said `application/json` and had no body, which `fetch(...).json()` and other readers refuse. A nil pointer was always `null`.
+- **A list type with its own `UnmarshalText` works in a query and a form.** For `type IDs []int` that reads `?ids=1,2,3`, every request was a `400`, because the values were read one by one into the list. Several values (`?ids=1&ids=2`) are still read one by one.
+- **The generated code knows that a type can be read as text and written as something else.** With only one of `MarshalText` and `UnmarshalText`, `schemas.ts` refused what the server takes.
+- **`max`, `min` and `len` on a list of files, and `description` on a file**, are in OpenAPI, `client.ts` and `schemas.ts`. The server always applied them.
+- **An optional query or form field with `json:",string"`** may be empty in the Zod schema, as it may on the server, and may no longer be the text `null`, which the server refuses.
+- **`client.ts` describes types nested deeper than eight levels** instead of giving up with `unknown`, has the right type for a named pointer with `json:",string"`, and writes no interface that only a `json:"-"` field uses.
+- **The typed Go client sends a body field whose JSON name is the Go name of a path field.** It was left out without a word.
+- **`accept:"*/*"` accepts files.** It refused every one.
+- **The `example` in OpenAPI is of the type the field has there** when a type has only one of `MarshalText` and `UnmarshalText`: a request could show `"red"` for a number.
+- **`RateLimiter` never sends a negative `Retry-After` on a 32-bit system either.** The tests run on 32 bits too.
+
+### Changed
+
+- The code is 300 lines shorter: checks and branches that could never make a difference are gone. Nothing you can see changes with them.
+
+### Docs
+
+- The README said that the answer of a handler which ignores `Timeout` is thrown away. It is sent.
+- `examples/basic` takes the 10 MB its upload route promises; it refused more than 2.
+- The CLI pages describe CLI v0.21.0, which starts new projects on v0.38.0.
+
 ## [0.37.0] - 2026-12-28
 
 Everything was attacked once more before 1.0. Upgrading from v0.36.0 needs no change in your code. **Upgrade if a route takes a list as its whole body, or if you use sessions**, above all if you keep roles or rights in them.
