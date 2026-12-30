@@ -42,7 +42,7 @@ func Issue(alg string, key any, o IssueOptions) (string, error) {
 	if method == nil {
 		return "", fmt.Errorf("jwt: unsupported algorithm %q", alg)
 	}
-	if secret, ok := key.([]byte); ok && strings.HasPrefix(alg, "HS") && len(secret) < MinSecretBytes {
+	if secret, _ := key.([]byte); strings.HasPrefix(alg, "HS") && len(secret) < MinSecretBytes {
 		return "", fmt.Errorf("jwt: the HMAC secret is %d bytes; it must be at least %d", len(secret), MinSecretBytes)
 	}
 	if k, ok := key.(*rsa.PrivateKey); ok && k.N.BitLen() < minRSABits {

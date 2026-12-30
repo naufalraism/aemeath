@@ -26,7 +26,7 @@ func TestMarshalTextOfAPointerIsUsed(t *testing.T) {
 	for path, want := range map[string]string{
 		"/profile": `{"badge":"red-star","badges":["red-star"]}`,
 		"/badge":   `"red-star"`,
-		"/any":     "", // as before: nothing to send
+		"/any":     "null",
 	} {
 		if _, got := askJSON(t, app, "GET", path, ""); got != want {
 			t.Errorf("GET %s: %s, want %s", path, got, want)

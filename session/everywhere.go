@@ -47,7 +47,7 @@ var ErrNoLogin = errors.New("session: LogoutOthers needs a session started with 
 // database as 7 in one place and from a URL as "7" in another, and
 // LogoutUser would otherwise end nothing without saying so.
 func noteID(key string, value any) (string, error) {
-	if v := reflect.ValueOf(value); v.Kind() == reflect.String && wholeNumber.MatchString(v.String()) {
+	if v := reflect.ValueOf(value); wholeNumber.MatchString(v.String()) { // of an int: "<int Value>"
 		value = json.Number(v.String())
 	}
 	raw, err := json.Marshal([]any{key, value})
@@ -63,12 +63,9 @@ var wholeNumber = regexp.MustCompile(`^(0|-?[1-9][0-9]*)$`)
 
 // currentMark is the mark in a user's note, "" when there is none.
 func currentMark(ctx context.Context, store Store, note string) (string, error) {
-	data, ok, err := store.Load(ctx, note)
-	if err != nil || !ok {
-		return "", err
-	}
+	data, _, err := store.Load(ctx, note)
 	mark, _ := data[noteMark].(string)
-	return mark, nil
+	return mark, err
 }
 
 // newMark ends every session of the user, and returns the mark that sessions
@@ -86,10 +83,7 @@ func loggedOut(ctx context.Context, store Store, data map[string]any) (bool, err
 		return false, nil // not started with Login
 	}
 	mark, err := currentMark(ctx, store, note)
-	if err != nil {
-		return false, err
-	}
-	return data[loginMark] != mark, nil
+	return data[loginMark] != mark, err
 }
 
 // LogoutOthers logs this session's user out on every other device and gives

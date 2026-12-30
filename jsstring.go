@@ -19,7 +19,6 @@ import (
 // also what encoding/json sends for it.
 func jsString(s string) string {
 	var b strings.Builder
-	b.Grow(len(s) + 2)
 	b.WriteByte('"')
 	for _, r := range s { // invalid bytes come out as U+FFFD
 		switch r {
@@ -40,7 +39,7 @@ func jsString(s string) string {
 		case '\v':
 			b.WriteString(`\v`)
 		default:
-			if unicode.IsPrint(r) && r != ' ' && r != ' ' {
+			if unicode.IsPrint(r) {
 				b.WriteRune(r)
 				continue
 			}

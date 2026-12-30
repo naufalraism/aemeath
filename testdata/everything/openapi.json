@@ -815,7 +815,7 @@
        "schema": {
         "properties": {
          "file": {
-          "description": "Maximum file size: 5MB",
+          "description": "the scan (Maximum file size: 5MB)",
           "format": "binary",
           "type": "string",
           "x-accept": [

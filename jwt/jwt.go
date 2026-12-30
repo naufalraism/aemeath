@@ -159,7 +159,7 @@ func newParser(cfg Config) (*gojwt.Parser, func(context.Context) gojwt.Keyfunc, 
 		}
 	}
 
-	opts := []gojwt.ParserOption{gojwt.WithValidMethods(methods), gojwt.WithJSONNumber()}
+	opts := []gojwt.ParserOption{gojwt.WithValidMethods(methods), gojwt.WithJSONNumber(), gojwt.WithLeeway(max(0, cfg.Leeway))}
 	if !cfg.AllowNoExpiry {
 		opts = append(opts, gojwt.WithExpirationRequired())
 	}
@@ -168,9 +168,6 @@ func newParser(cfg Config) (*gojwt.Parser, func(context.Context) gojwt.Keyfunc, 
 	}
 	if cfg.Audience != "" {
 		opts = append(opts, gojwt.WithAudience(cfg.Audience))
-	}
-	if cfg.Leeway > 0 {
-		opts = append(opts, gojwt.WithLeeway(cfg.Leeway))
 	}
 	parser := gojwt.NewParser(opts...)
 	return parser, func(ctx context.Context) gojwt.Keyfunc {
@@ -199,8 +196,8 @@ func Middleware(cfg Config) aemeath.Middleware {
 
 	return func(next aemeath.HandlerFunc) aemeath.HandlerFunc {
 		return func(c *aemeath.Ctx) error {
-			scheme, tokenString, ok := strings.Cut(c.R.Header.Get("Authorization"), " ")
-			if !ok || !strings.EqualFold(scheme, "Bearer") || tokenString == "" {
+			scheme, tokenString, _ := strings.Cut(c.R.Header.Get("Authorization"), " ")
+			if !strings.EqualFold(scheme, "Bearer") || tokenString == "" {
 				return unauthorized(c, "missing token or invalid Authorization format")
 			}
 
@@ -276,9 +273,6 @@ func parse(p *gojwt.Parser, token string, key gojwt.Keyfunc) (map[string]any, er
 	if err != nil {
 		return nil, err
 	}
-	claims, ok := t.Claims.(gojwt.MapClaims)
-	if !t.Valid || !ok {
-		return nil, errors.New("invalid token")
-	}
+	claims := t.Claims.(gojwt.MapClaims) // what Parse makes
 	return claims, exactjson.Numbers(claims)
 }

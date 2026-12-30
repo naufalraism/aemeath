@@ -9,7 +9,6 @@ import (
 	"io"
 	"math"
 	"math/big"
-	"net/http"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -154,7 +153,6 @@ func (a *App) enableDocs(r Router, info Info) {
 			return err
 		}
 		c.W.Header().Set("Content-Type", "application/json")
-		c.W.WriteHeader(http.StatusOK)
 		_, err = c.W.Write(doc)
 		return err
 	})
@@ -241,7 +239,7 @@ func (s routeSpec) operation(sb *schemaBuilder) map[string]any {
 			})
 			declared[src+":"+name] = true
 		}
-		if form := sb.formBody(t); form != nil && bodyMethod(s.method) {
+		if form := sb.formBody(t); form != nil { // refused at registration for a GET
 			hasBody = true
 			ct := "application/x-www-form-urlencoded"
 			if formHasFile(t) {
@@ -315,14 +313,12 @@ type nameKey struct {
 
 type schemaBuilder struct {
 	schemas map[string]any
-	names   map[nameKey]string
 	owner   map[string]nameKey
 }
 
 func newSchemaBuilder() *schemaBuilder {
 	sb := &schemaBuilder{
 		schemas: map[string]any{},
-		names:   map[nameKey]string{},
 		owner:   map[string]nameKey{},
 	}
 	for _, n := range reservedSchemaNames {
@@ -333,37 +329,28 @@ func newSchemaBuilder() *schemaBuilder {
 
 var nonNameChars = regexp.MustCompile(`[^A-Za-z0-9_.-]+`)
 
-func (sb *schemaBuilder) nameFor(t reflect.Type, input bool) string {
-	key := nameKey{t, input}
-	if n, ok := sb.names[key]; ok {
-		return n
-	}
-	base := upperFirst(strings.Trim(nonNameChars.ReplaceAllString(typeName(t), "_"), "_"))
+// nameFor is the name of t in components.schemas, and whether it is new there.
+func (sb *schemaBuilder) nameFor(key nameKey) (string, bool) {
+	base := upperFirst(strings.Trim(nonNameChars.ReplaceAllString(typeName(key.t), "_"), "_"))
 	if base == "" {
 		base = "Anonymous"
 	}
-	if input {
+	if key.input {
 		base += "Input"
 	}
-	name := base
-	for i := 2; ; i++ {
+	for name, i := base, 2; ; i++ {
 		if o, taken := sb.owner[name]; !taken || o == key {
-			break
+			sb.owner[name] = key
+			return name, !taken
 		}
 		name = base + strconv.Itoa(i)
 	}
-	sb.names[key] = name
-	sb.owner[name] = key
-	return name
 }
 
 // ref registers a named struct in components.schemas and returns a $ref to it.
 func (sb *schemaBuilder) ref(t reflect.Type, input bool) map[string]any {
-	key := nameKey{t, input}
-	_, known := sb.names[key]
-	name := sb.nameFor(t, input)
-	if !known {
-		sb.schemas[name] = map[string]any{} // reserved first so recursive types terminate
+	name, isNew := sb.nameFor(nameKey{t, input})
+	if isNew {
 		sb.schemas[name] = sb.structSchema(t, input, false)
 	}
 	return schemaRef(name)
@@ -381,7 +368,7 @@ func (sb *schemaBuilder) schemaOf(t reflect.Type, input bool) map[string]any {
 		s = map[string]any{"type": "string", "format": "date-time"}
 	case isCustomJSON(t):
 		return map[string]any{} // MarshalJSON / json.RawMessage: any JSON value
-	case isTextType(t):
+	case travelsAsText(t, input):
 		s = map[string]any{"type": "string"}
 		if t.Name() == "UUID" {
 			s["format"] = "uuid"
@@ -443,12 +430,7 @@ func (sb *schemaBuilder) structSchema(t reflect.Type, input bool, skipParams boo
 		fields = jsonFields(t)
 	}
 	for _, f := range fields {
-		if skipParams {
-			if src, _ := paramSource(f); src != "" || formName(f) != "" {
-				continue
-			}
-		}
-		if jsonSkipped(f) {
+		if src, _ := paramSource(f); src != "" || jsonSkipped(f) {
 			continue
 		}
 		name := jsonName(f)
@@ -458,7 +440,7 @@ func (sb *schemaBuilder) structSchema(t reflect.Type, input bool, skipParams boo
 			props[name] = sb.annotate(schema, f, false)
 		} else {
 			schema := sb.schemaOf(f.Type, input)
-			if input && acceptsNull(f, true) && !isFileType(f.Type) {
+			if input && acceptsNull(f, true) {
 				schema = withNull(schema, true) // null means "not provided"
 			}
 			props[name] = sb.annotate(schema, f, input)
@@ -489,17 +471,13 @@ func (sb *schemaBuilder) annotate(schema map[string]any, f reflect.StructField, 
 		extras["description"] = d
 	}
 	if ex := f.Tag.Get("example"); ex != "" {
-		v, err := exampleValue(f, ex)
-		if err != nil {
-			v = ex
-		}
-		extras["example"] = v
+		extras["example"], _ = exampleValue(f, ex, input) // checked at registration
 	}
 	if input {
 		rc := ruleConstraints(f)
 		keepTighter(rc, schema)
 		if enum := reflect.ValueOf(rc["enum"]); enum.IsValid() && schema["nullable"] == true {
-			withNil := make([]any, 0, enum.Len()+1) // an enum has to list null as well
+			var withNil []any // an enum has to list null as well
 			for i := range enum.Len() {
 				withNil = append(withNil, enum.Index(i).Interface())
 			}
@@ -525,8 +503,10 @@ func (sb *schemaBuilder) annotate(schema map[string]any, f reflect.StructField, 
 // exampleValue turns the `example` tag of f into the value /openapi.json
 // shows, with the type the field has on the wire: a `json:",string"` number
 // stays a string, an integer keeps every digit, a list or an object is
-// decoded from its JSON. It fails when raw is not a value of that type.
-func exampleValue(f reflect.StructField, raw string) (any, error) {
+// decoded from its JSON. The tag has it as a request does; the example of a
+// response is what the field is written as. It fails when raw is not a value of
+// that type.
+func exampleValue(f reflect.StructField, raw string, input bool) (any, error) {
 	t := f.Type
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
@@ -537,8 +517,14 @@ func exampleValue(f reflect.StructField, raw string) (any, error) {
 		}
 		return raw, nil
 	}
-	if isCustomJSON(t) || isTextType(t) {
+	if isCustomJSON(t) || travelsAsText(t, input) {
 		return jsonExample(t, raw)
+	}
+	if readsText(t) { // a response with a type that is text in a request only
+		quoted, _ := json.Marshal(raw)
+		v := reflect.New(t)
+		_ = json.Unmarshal(quoted, v.Interface()) // checked at registration
+		return v.Elem().Interface(), nil
 	}
 	if t == jsonNumberType {
 		_, err := scalarExample(reflect.TypeFor[float64](), raw)
@@ -564,7 +550,7 @@ func scalarExample(t reflect.Type, raw string) (any, error) {
 		return strconv.ParseUint(raw, 10, t.Bits())
 	case reflect.Float32, reflect.Float64:
 		n, err := strconv.ParseFloat(raw, t.Bits())
-		if err == nil && (math.IsNaN(n) || math.IsInf(n, 0)) {
+		if math.IsNaN(n) || math.IsInf(n, 0) {
 			err = errors.New("JSON has no NaN or infinity")
 		}
 		return n, err
@@ -598,7 +584,7 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 	}
 	isMap := base.Kind() == reflect.Map
 	inBytes := isBytes(base)
-	if required && !hasPositiveMin(rules) && !hasRule(rules, "oneof") {
+	if required && !hasRule(rules, "oneof") { // a min or len below may ask for more
 		switch emptyIsMissing(f) {
 		case reflect.String:
 			out["minLength"] = 1
@@ -639,7 +625,7 @@ func ruleConstraints(f reflect.StructField) map[string]any {
 				// flags; leave out what cannot be expressed that way.
 				// The pattern is meant for u-mode, which JSON Schema
 				// validators use (ajv does by default).
-				if p, flags, ok := jsRegexp(r.arg); ok && flags == "u" {
+				if p, flags, _ := jsRegexp(r.arg); flags == "u" {
 					out["pattern"] = p
 				}
 			}
@@ -755,15 +741,18 @@ func (sb *schemaBuilder) formBody(t reflect.Type) map[string]any {
 		case fileHeaderSliceType:
 			schema = map[string]any{"type": "array", "items": map[string]any{"type": "string", "format": "binary"}}
 		default:
-			schema = sb.annotate(sb.schemaOf(f.Type, true), f.StructField, true)
+			schema = sb.schemaOf(f.Type, true)
 		}
-		if isFileType(f.Type) {
-			if ms := f.Tag.Get("maxsize"); ms != "" {
-				schema["description"] = "Maximum file size: " + ms
+		schema = sb.annotate(schema, f.StructField, true)
+		if ms := f.Tag.Get("maxsize"); ms != "" {
+			text := "Maximum file size: " + ms
+			if d := f.Tag.Get("description"); d != "" {
+				text = d + " (" + text + ")"
 			}
-			if ac := f.Tag.Get("accept"); ac != "" {
-				schema["x-accept"] = strings.Split(ac, ",")
-			}
+			schema["description"] = text
+		}
+		if ac := f.Tag.Get("accept"); ac != "" {
+			schema["x-accept"] = strings.Split(ac, ",")
 		}
 		props[name] = schema
 		if inputRequired(f.StructField) {
@@ -877,15 +866,13 @@ func jsonNum(f float64, exact *big.Rat) any {
 }
 
 // asFloat reads a number written by jsonNum.
-func asFloat(v any) (float64, bool) {
-	switch n := v.(type) {
-	case float64:
-		return n, true
-	case json.Number:
-		f, err := n.Float64()
-		return f, err == nil
+func asFloat(v any) float64 {
+	if n, ok := v.(json.Number); ok {
+		f, _ := n.Float64() // too large is an infinity
+		return f
 	}
-	return 0, false
+	f, _ := v.(float64)
+	return f
 }
 
 // keepTighter drops a rule's bound when the type's own range is already
@@ -895,9 +882,9 @@ func keepTighter(rules, schema map[string]any) {
 		key, excl string
 		lower     bool
 	}{{"minimum", "exclusiveMinimum", true}, {"maximum", "exclusiveMaximum", false}} {
-		rv, ok1 := asFloat(rules[b.key])
-		tv, ok2 := schema[b.key].(float64)
-		if !ok1 || !ok2 {
+		rv := asFloat(rules[b.key]) // 0 without a rule: never beyond the range
+		tv, ok := schema[b.key].(float64)
+		if !ok {
 			continue
 		}
 		if (b.lower && rv < tv) || (!b.lower && rv > tv) {

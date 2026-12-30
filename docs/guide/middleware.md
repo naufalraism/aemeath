@@ -30,8 +30,8 @@ setting up the app, never while the server is running.
 | `Logger()` / `SlogLogger(l)` | one structured log record per request (see [What Aemeath logs](./observability.md#what-aemeath-logs)) |
 | `Recover()` | turns a panic into a `500` and logs the stack |
 | `Gzip(min...)` | compresses JSON and text for clients that accept it; leaves streams, tiny bodies and WebSockets alone |
-| `Timeout(d)` | puts a deadline on `c.Context()`; `504` when a handler that honors it runs out |
-| `MaxBodySize(n)` | replaces the default body cap for a group or route; `-1` removes it |
+| `Timeout(d)` | puts a deadline on `c.Context()`; `504` when a handler that honors it runs out. With one on the app and one on a group, the shorter counts |
+| `MaxBodySize(n)` | replaces the default body cap, or that of the app, for a group or route; `-1` removes it |
 | `RateLimiter(n, window)` | per-client fixed window, `429` with `Retry-After` |
 | `RealIP(trusted...)` | takes the client address from `X-Forwarded-For` / `X-Real-IP`, but only from the proxies you trust |
 | `CORS(cfg)` | CORS headers and preflight requests, for a frontend on another origin |

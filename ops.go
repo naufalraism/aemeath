@@ -28,9 +28,7 @@ var requestIDRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 func newRequestID() string {
 	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return fmt.Sprintf("%d", time.Now().UnixNano())
-	}
+	_, _ = rand.Read(b[:]) // never fails
 	return hex.EncodeToString(b[:])
 }
 
@@ -295,7 +293,7 @@ type gzipWriter struct {
 }
 
 func (w *gzipWriter) WriteHeader(code int) {
-	if code < 200 && code != http.StatusSwitchingProtocols || code > 999 { // above 999 net/http panics
+	if code < 200 || code > 999 { // above 999 net/http panics
 		// An informational status (103 Early Hints) goes out at once; the
 		// final one comes later and decides the compression.
 		w.ResponseWriter.WriteHeader(code)
@@ -349,7 +347,6 @@ func (w *gzipWriter) decide(allowCompress bool) error {
 	w.ResponseWriter.WriteHeader(status)
 	if len(w.buf) > 0 {
 		_, err := w.out(w.buf)
-		w.buf = nil
 		return err
 	}
 	return nil
@@ -391,9 +388,7 @@ func (w *gzipWriter) finish() error {
 		if w.status == 0 && len(w.buf) == 0 {
 			return nil // the handler wrote nothing: net/http sends its default
 		}
-		if err := w.decide(false); err != nil { // too small to be worth compressing
-			return err
-		}
+		return w.decide(false) // too small to be worth compressing
 	}
 	if w.gz != nil {
 		err := w.gz.Close()
@@ -430,27 +425,17 @@ func Gzip(minSize ...int) Middleware {
 			gw := &gzipWriter{ResponseWriter: c.W, min: min}
 			orig := c.W
 			c.W = gw
-			returned := false
 			// Deferred for a handler that panics: a Recover placed before Gzip
 			// then answers through orig. Written to gw, which nobody finishes
 			// any more, its 500 was lost and the client got an empty 200.
-			defer func() {
-				if !returned {
-					c.W = orig
+			// After an error too: the error responder writes plain JSON.
+			defer func() { c.W = orig }()
+			if err := next(c); err != nil {
+				if gw.decided {
+					_ = gw.finish()
 				}
-			}()
-			err := next(c)
-			returned = true
-			if err != nil {
-				// Let the error responder write plain, uncompressed JSON.
-				c.W = orig
-				if !gw.decided {
-					return err
-				}
-				_ = gw.finish()
 				return err
 			}
-			c.W = orig
 			return gw.finish()
 		}
 	}

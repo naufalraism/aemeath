@@ -92,8 +92,8 @@ func Check(hash, plain string) (bool, error) {
 //		// store password.Hash(in.Password)
 //	}
 func Outdated(hash string) bool {
-	iter, _, _, err := parse(hash)
-	return err != nil || iter < iterations
+	iter, _, _, _ := parse(hash) // 0 for no hash
+	return iter < iterations
 }
 
 func parse(hash string) (iter int, salt, key []byte, err error) {
@@ -101,8 +101,8 @@ func parse(hash string) (iter int, salt, key []byte, err error) {
 	if len(parts) != 4 || parts[0] != scheme {
 		return 0, nil, nil, ErrMalformed
 	}
-	iter, err = strconv.Atoi(parts[1])
-	if err != nil || iter < 1 || iter > maxIterations {
+	iter, _ = strconv.Atoi(parts[1]) // 0 for no number, and the largest for one too large
+	if iter < 1 || iter > maxIterations {
 		return 0, nil, nil, ErrMalformed
 	}
 	salt, err = b64.DecodeString(parts[2])
@@ -111,8 +111,8 @@ func parse(hash string) (iter int, salt, key []byte, err error) {
 	}
 	// A key that was cut short is refused: with a few bytes left, other
 	// passwords would match too.
-	key, err = b64.DecodeString(parts[3])
-	if err != nil || len(key) != keyBytes {
+	key, _ = b64.DecodeString(parts[3])
+	if len(key) != keyBytes {
 		return 0, nil, nil, ErrMalformed
 	}
 	return iter, salt, key, nil

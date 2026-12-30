@@ -35,7 +35,7 @@ func TestTokenExchangeHasATimeout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := p.httpClient(); got == http.DefaultClient || got.Timeout != 10*time.Second {
+	if got := p.hc; got == http.DefaultClient || got.Timeout != 10*time.Second {
 		t.Errorf("token exchange client: default=%v timeout=%v, want a client with a 10s timeout", got == http.DefaultClient, got.Timeout)
 	}
 
@@ -44,7 +44,7 @@ func TestTokenExchangeHasATimeout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := p.httpClient(); got.Timeout != mine.Timeout || got.Transport != mine.Transport { // a copy, see tlsonly
+	if got := p.hc; got.Timeout != mine.Timeout || got.Transport != mine.Transport { // a copy, see tlsonly
 		t.Error("token exchange does not use Config.HTTPClient")
 	}
 }

@@ -19,9 +19,6 @@ import (
 type rootDir string
 
 func (d rootDir) Open(name string) (http.File, error) {
-	if strings.ContainsRune(name, 0) {
-		return nil, fs.ErrNotExist
-	}
 	rel := strings.TrimPrefix(path.Clean("/"+name), "/")
 	if rel == "" {
 		rel = "."
@@ -48,7 +45,7 @@ type noListingFS struct{ fs http.FileSystem }
 // hidden reports whether a path contains a segment that starts with a dot.
 func hidden(name string) bool {
 	for _, seg := range strings.Split(name, "/") {
-		if seg != "" && seg != "." && seg != ".well-known" && strings.HasPrefix(seg, ".") {
+		if seg != "." && seg != ".well-known" && strings.HasPrefix(seg, ".") {
 			return true
 		}
 	}
@@ -108,7 +105,7 @@ func sandboxXML(h http.Header, ext string) {
 	}
 }
 
-func knownType(ext string) bool { return ext != "" && mime.TypeByExtension(ext) != "" }
+func knownType(ext string) bool { return mime.TypeByExtension(ext) != "" }
 
 func httpHandler(h http.Handler) HandlerFunc {
 	return func(c *Ctx) error {

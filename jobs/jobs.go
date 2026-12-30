@@ -100,17 +100,14 @@ func Exponential(base time.Duration) func(attempt int) time.Duration {
 		if base <= 0 {
 			return 0
 		}
-		if attempt < 1 {
-			attempt = 1
-		}
 		if attempt > 20 {
 			return time.Minute
 		}
-		d := base << (attempt - 1)
-		if d <= 0 || d > time.Minute { // d <= 0: the doubling overflowed
+		d := base << (max(attempt, 1) - 1)
+		if d <= 0 { // the doubling overflowed
 			return time.Minute
 		}
-		return d
+		return min(d, time.Minute)
 	}
 }
 
@@ -221,19 +218,14 @@ func (r *Runner) Every(interval time.Duration, j Job) error {
 	if interval <= 0 || j == nil {
 		panic("aemeath/jobs: Every needs a positive interval and a job")
 	}
-	r.mu.RLock()
-	if r.closed {
-		r.mu.RUnlock()
+	if !r.join(&r.tickersWG) {
 		return ErrClosed
 	}
-	r.tickersWG.Add(1)
-	r.mu.RUnlock()
 
 	busy := new(atomic.Bool)
 	go func() {
 		defer r.tickersWG.Done()
 		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
 		for {
 			select {
 			case <-ticker.C:
@@ -304,34 +296,36 @@ func (r *Runner) settle(t *task, err error) {
 	// server is down, piled up outside the limit of the queue.
 	r.waiting.Add(1)
 
-	r.mu.RLock()
-	if r.closed { // Shutdown has begun: it no longer waits for new retries
-		r.mu.RUnlock()
+	if !r.join(&r.retryWG) {
 		drop()
 		return
 	}
-	r.retryWG.Add(1)
-	r.mu.RUnlock()
 	r.logger.Warn("job failed, will retry", failure(name, err, "attempt", t.attempt, "retry_in", delay)...)
 
 	go func() {
 		defer r.retryWG.Done()
-		timer := time.NewTimer(delay)
-		defer timer.Stop()
 		select {
-		case <-timer.C:
+		case <-time.After(delay):
 		case <-r.stopCh:
 			drop()
 			return
 		}
 		t.attempt++
-		select {
-		case r.queue <- t: // Shutdown closes the queue only after retryWG is done
-			r.retried.Add(1)
-		case <-r.stopCh:
-			drop()
-		}
+		r.retried.Add(1)
+		r.queue <- t // has room: see New; Shutdown closes it only after retryWG is done
 	}()
+}
+
+// join adds one to wg, which Shutdown waits for, unless Shutdown has begun: it
+// waits for no new ones.
+func (r *Runner) join(wg *sync.WaitGroup) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if r.closed {
+		return false
+	}
+	wg.Add(1)
+	return true
 }
 
 // delay is the wait before the retry after attempt. The function of
@@ -392,7 +386,7 @@ func (r *Runner) runSafely(j Job) (err error) {
 		defer func() {
 			// A job that still finished counts as a success; one that gave up
 			// because of the limit gets an error that says so.
-			if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) && r.baseCtx.Err() == nil {
+			if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 				err = fmt.Errorf("timed out after %v: %w", d, err)
 			}
 		}()

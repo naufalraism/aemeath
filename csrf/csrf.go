@@ -45,12 +45,10 @@ var enc = base64.RawURLEncoding.Strict()
 // session stays valid until the secret changes (at login, with Renew).
 func Token(c *aemeath.Ctx) string {
 	s := session.From(c)
-	secret, err := enc.DecodeString(s.String(sessionKey))
-	if err != nil || len(secret) != secretSize {
+	secret, _ := enc.DecodeString(s.String(sessionKey)) // what is no base64 is too short
+	if len(secret) != secretSize {
 		secret = make([]byte, secretSize)
-		if _, err := rand.Read(secret); err != nil {
-			panic("csrf: crypto/rand failed: " + err.Error())
-		}
+		_, _ = rand.Read(secret) // never fails
 		s.Set(sessionKey, enc.EncodeToString(secret))
 	}
 	return mask(secret)
@@ -60,9 +58,7 @@ const secretSize = 32
 
 func mask(secret []byte) string {
 	out := make([]byte, 2*secretSize)
-	if _, err := rand.Read(out[:secretSize]); err != nil {
-		panic("csrf: crypto/rand failed: " + err.Error())
-	}
+	_, _ = rand.Read(out[:secretSize])
 	for i := range secretSize {
 		out[secretSize+i] = secret[i] ^ out[i]
 	}
@@ -73,14 +69,8 @@ func mask(secret []byte) string {
 // token, or the secret itself, which tokens were before they were masked
 // (a page opened before an upgrade still sends one).
 func valid(got, stored string) bool {
-	secret, err := enc.DecodeString(stored)
-	if err != nil || len(secret) != secretSize {
-		return false
-	}
-	b, err := enc.DecodeString(got)
-	if err != nil {
-		return false
-	}
+	secret, _ := enc.DecodeString(stored)
+	b, _ := enc.DecodeString(got) // what is no base64 is too short; the comparisons check the length too
 	switch len(b) {
 	case secretSize:
 		return subtle.ConstantTimeCompare(b, secret) == 1

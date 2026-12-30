@@ -132,12 +132,10 @@ func From(c *aemeath.Ctx, name string) (*Plugin, bool) {
 	return p, ok
 }
 
-func newState() (string, error) {
+func newState() string {
 	b := make([]byte, 24)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("aemeath/oauth2: failed to generate state: %w", err)
-	}
-	return base64.RawURLEncoding.EncodeToString(b), nil
+	_, _ = rand.Read(b) // never fails
+	return base64.RawURLEncoding.EncodeToString(b)
 }
 
 // AuthURL returns the URL that sends the user to the provider's login page.
@@ -218,10 +216,7 @@ func (p *Plugin) Begin(c *aemeath.Ctx) error {
 	if err != nil {
 		return err
 	}
-	state, err := newState()
-	if err != nil {
-		return err
-	}
+	state := newState()
 	pending := map[string]any{"s": state, "t": time.Now().Unix()}
 	var opts []xoauth2.AuthCodeOption
 	if !p.cfg.DisablePKCE {
@@ -337,13 +332,10 @@ func (p *Plugin) Complete(c *aemeath.Ctx) (*Login, error) {
 
 // sanitize keeps a provider's error code printable and short.
 func sanitize(s string) string {
-	if len(s) > 64 {
-		s = s[:64]
-	}
 	return strings.Map(func(r rune) rune {
 		if r < 0x20 || r > 0x7e {
 			return '?'
 		}
 		return r
-	}, s)
+	}, s[:min(len(s), 64)])
 }

@@ -3,6 +3,7 @@ package aemeath
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -41,9 +42,7 @@ func (a *App) Group(prefix string, mws ...Middleware) *Group {
 // Group creates a sub-group that inherits this group's prefix and middlewares.
 func (g *Group) Group(prefix string, mws ...Middleware) *Group {
 	// Copy into a fresh slice so sibling groups never share a backing array.
-	combined := make([]Middleware, 0, len(g.mws)+len(mws))
-	combined = append(combined, g.mws...)
-	combined = append(combined, mws...)
+	combined := slices.Concat(g.mws, mws)
 	g.hasGroups = true
 	return &Group{
 		app:    g.app,

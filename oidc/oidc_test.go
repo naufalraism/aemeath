@@ -38,6 +38,7 @@ type fakeIdP struct {
 	tamper    func(claims map[string]any)
 	signWith  *rsa.PrivateKey
 	pkceSeen  bool
+	hc        *http.Client
 }
 
 func newIdP(t *testing.T) *fakeIdP {
@@ -90,7 +91,7 @@ func newIdP(t *testing.T) *fakeIdP {
 }
 
 func (f *fakeIdP) app(t *testing.T) (*aemeath.App, *oidc.Provider) {
-	p, err := oidc.Discover(context.Background(), oidc.Config{Issuer: f.srv.URL, ClientID: clientID, ClientSecret: "s", RedirectURL: "http://localhost/cb"})
+	p, err := oidc.Discover(context.Background(), oidc.Config{Issuer: f.srv.URL, ClientID: clientID, ClientSecret: "s", RedirectURL: "http://localhost/cb", HTTPClient: f.hc})
 	if err != nil {
 		t.Fatal(err)
 	}

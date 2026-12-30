@@ -68,7 +68,7 @@ func TestRateLimiterAtTheEdges(t *testing.T) {
 			t.Errorf("%q: %q %q", addr, c, n)
 		}
 	}
-	if hundredfold(3) != 300 || hundredfold(math.MaxInt) < 1<<40 && math.MaxInt > 1<<40 {
+	if hundredfold(3) != 300 || hundredfold(math.MaxInt) < math.MaxInt/200 {
 		t.Error(hundredfold(3), hundredfold(math.MaxInt))
 	}
 	app := New()

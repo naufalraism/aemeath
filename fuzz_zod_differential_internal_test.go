@@ -107,6 +107,9 @@ func diffValues(r *rand.Rand, _ reflect.Type) []any {
 // values. Values are written as JSON.stringify writes them (what the
 // generated client sends); integers beyond 2^53 are left out (documented).
 func TestZodAgreesWithTheServer(t *testing.T) {
+	if strconv.IntSize == 32 {
+		t.Skip("the schemas have what an int holds in 64 bits")
+	}
 	node, err := exec.LookPath("node")
 	if err != nil {
 		skipNode(t, "node is not installed")

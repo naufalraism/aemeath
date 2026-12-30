@@ -29,7 +29,7 @@ The server `Listen` starts has these limits (see
 | :--- | :--- |
 | Reading the headers | 5 s |
 | Reading the whole request | 60 s |
-| Writing the response | 15 s |
+| Writing the response: the client reads nothing for | 15 s |
 | Idle keep-alive connection | 60 s |
 | Header size | 64 KiB (`aemeath.DefaultMaxHeaderBytes`) |
 
@@ -38,11 +38,16 @@ To change a limit, build the server yourself and keep the rest:
 
 ```go
 srv := app.NewServer(":3000")
-srv.WriteTimeout = 0 // for example, for long downloads
+srv.WriteTimeout = time.Minute // for clients that pause longer
 if err := app.Serve(srv); err != nil {
 	log.Fatal(err)
 }
 ```
+
+The write timeout counts only while the client does not read. The time an
+upload takes, the work of a handler and a long download are not in it, so
+none of them needs another value (plain `net/http` counts them, and cuts
+the answer off). To limit the work itself, use `aemeath.Timeout(d)`.
 
 ## Request limits
 
@@ -56,8 +61,9 @@ app.SetMaxValidationErrors(100)    // errors listed in one 422, default 100
 ```
 
 Call them while setting up: they panic once the app has served a
-request. `MaxBodySize(n)` on a group or route replaces the cap there
-(for example on an upload group).
+request. `MaxBodySize(n)` on a group or route replaces the cap there, and
+raises the multipart limit when `n` is larger (for example on an upload
+group). JSON and urlencoded bodies keep `SetMaxBodyBytes`.
 
 ## Graceful shutdown
 

@@ -22,6 +22,7 @@ func TestHashesAtTheEdges(t *testing.T) {
 		h("1", 8, keyBytes): true, h("10000000", 16, keyBytes): true,
 		h("0", 16, keyBytes): false, h("-1", 16, keyBytes): false, h("10000001", 16, keyBytes): false, h("x", 16, keyBytes): false, h("", 16, keyBytes): false,
 		h("1", 7, keyBytes): false, h("1", 16, keyBytes-1): false, h("1", 16, keyBytes+1): false, h("1", 16, 0): false,
+		scheme + "$1$" + b64.EncodeToString(make([]byte, 16)) + "!$" + b64.EncodeToString([]byte(strings.Repeat("a", keyBytes))): false, h("99999999999999999999", 16, keyBytes): false,
 		h("1", 8, keyBytes) + "$": false, h("1", 8, keyBytes) + "!": false, scheme + "$1$!!!!!!!!!!!!$" + b64.EncodeToString([]byte(strings.Repeat("a", keyBytes))): false, "bcrypt$1$a$b": false, "x": false,
 	} {
 		got, err := Check(hash, "a")
@@ -45,6 +46,9 @@ func TestHashesAtTheEdges(t *testing.T) {
 		if err == nil {
 			t.Errorf("%s: no error", what)
 		}
+	}
+	if ok, _ := Check(h("1", 8, keyBytes), "fails"); ok {
+		t.Error("a check that failed is a yes")
 	}
 	a, _ := Hash("a")
 	b, _ := Hash("a")

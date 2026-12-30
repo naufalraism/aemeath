@@ -421,7 +421,7 @@ func TestIssue(t *testing.T) {
 
 	tok, err := jwt.Issue("HS256", []byte("s3cret-0123456789-abcdefghijklmnop"), jwt.IssueOptions{
 		Subject: "user-7", TTL: time.Hour, KeyID: "main",
-		Claims: map[string]any{"role": "admin", "exp": 9999999999, "sub": "someone-else"},
+		Claims: map[string]any{"role": "admin", "exp": int64(9999999999), "sub": "someone-else"},
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -4,12 +4,16 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/naufalraism/aemeath"
 	"github.com/naufalraism/aemeath/session"
 )
+
+// big is a number of more than 32 bits, where an int has them.
+const big = 1 << (strconv.IntSize - 24)
 
 // RunConcurrentRequests checks the session middleware on a store when
 // several requests of one visitor overlap (two tabs, polling, an upload in
@@ -163,14 +167,14 @@ func RunValueTypes(t *testing.T, newStore func(t *testing.T) session.Store) {
 		s := session.From(c)
 		s.Set("count", 3)
 		s.Set("uid", uint(42)) // a GORM primary key
-		s.Set("big", int64(1)<<40)
+		s.Set("big", int64(big))
 		s.Set("neg", int8(-5))
 		s.Set("half", 2.5)
 		s.Set("huge", uint64(1)<<63) // does not fit in an int
 		s.Set("name", "ann")
 		// In the same request a value reads back as it was set.
 		// Int reads every integer type as it was set, before any store.
-		if s.Int("uid") != 42 || s.Int("neg") != -5 || s.Int("big") != 1<<40 {
+		if s.Int("uid") != 42 || s.Int("neg") != -5 || s.Int("big") != big {
 			return c.Text(500, fmt.Sprintf("same request: Int = %d, %d, %d", s.Int("uid"), s.Int("neg"), s.Int("big")))
 		}
 		if s.Int("huge") != 0 {
@@ -201,7 +205,7 @@ func RunValueTypes(t *testing.T, newStore func(t *testing.T) session.Store) {
 	}
 	w = httptest.NewRecorder()
 	app.ServeHTTP(w, r)
-	want := `{"big":1099511627776,"count":3,"countType":"float64","half":0,"huge":0,"missing":0,"name":0,"neg":-5,"uid":42}`
+	want := `{"big":` + strconv.Itoa(big) + `,"count":3,"countType":"float64","half":0,"huge":0,"missing":0,"name":0,"neg":-5,"uid":42}`
 	if got := strings.TrimSpace(w.Body.String()); got != want {
 		t.Errorf("next request read\n got %s\nwant %s", got, want)
 	}

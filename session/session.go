@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"net/http"
 	"reflect"
@@ -116,13 +117,6 @@ type change struct {
 	deleted bool
 }
 
-func (s *Session) record(key string, c change) {
-	if s.changes == nil {
-		s.changes = map[string]change{}
-	}
-	s.changes[key] = c
-}
-
 const stateKey = "aemeath.session"
 
 // cookieKey is the session key that holds the name of the cookie the session
@@ -136,9 +130,7 @@ const internalPrefix = "aemeath."
 
 func newID() string {
 	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		panic("session: crypto/rand failed: " + err.Error())
-	}
+	_, _ = rand.Read(b)                            // never fails
 	return base64.RawURLEncoding.EncodeToString(b) // 43 chars
 }
 
@@ -197,7 +189,7 @@ func Middleware(cfg Config) aemeath.Middleware {
 					return aemeath.Forbidden("cross-origin request refused; a front end on another origin must be listed in session.Config.TrustedOrigins")
 				}
 			}
-			s := &Session{cfg: cfg, data: map[string]any{}, full: full}
+			s := &Session{cfg: cfg, data: map[string]any{}, changes: map[string]change{}, full: full}
 			if ck, err := c.R.Cookie(cfg.CookieName); err == nil && validID(ck.Value) {
 				// A copy: the value is a part of the Cookie header, and a store
 				// that keeps it would keep all of the header.
@@ -284,9 +276,7 @@ func (w *commitWriter) WriteHeader(code int) {
 }
 
 func (w *commitWriter) Write(b []byte) (int, error) {
-	if !w.started {
-		w.WriteHeader(http.StatusOK)
-	}
+	w.WriteHeader(http.StatusOK) // the first one counts
 	if w.failed {
 		return len(b), nil
 	}
@@ -301,9 +291,7 @@ func (w *commitWriter) FlushError() error {
 	if !flush.Supported(w.ResponseWriter) {
 		return http.ErrNotSupported
 	}
-	if !w.started {
-		w.WriteHeader(http.StatusOK)
-	}
+	w.WriteHeader(http.StatusOK) // the first one counts
 	if w.failed {
 		// The 500 goes out now, and a stream learns that nothing it sends
 		// arrives: it went on, and its client waited for the end of it.
@@ -368,10 +356,8 @@ func (s *Session) commit(c *aemeath.Ctx) error {
 		if !ok {
 			return nil
 		}
-		merged := make(map[string]any, len(current)+len(s.changes))
-		for k, v := range current {
-			merged[k] = v
-		}
+		merged := make(map[string]any, len(current))
+		maps.Copy(merged, current)
 		s.applyChanges(merged)
 		s.data = merged
 	}
@@ -430,7 +416,7 @@ func (f *fullLog) note(logger *slog.Logger) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.dropped++
-	if !f.last.IsZero() && time.Since(f.last) < time.Minute {
+	if time.Since(f.last) < time.Minute {
 		return
 	}
 	logger.Warn("aemeath/session: the memory store is full: new visitors get no session (raise WithMaxSessions, or use a shared store such as Redis)", "dropped_since_last_message", f.dropped)
@@ -457,7 +443,7 @@ func (s *Session) Set(key string, v any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.data[key] = v
-	s.record(key, change{value: v})
+	s.changes[key] = change{value: v}
 	s.dirty = true
 }
 
@@ -519,7 +505,7 @@ func (s *Session) Delete(key string) {
 		return // nothing to delete: do not store a session for that
 	}
 	delete(s.data, key)
-	s.record(key, change{deleted: true})
+	s.changes[key] = change{deleted: true}
 	s.dirty = true
 }
 
@@ -563,12 +549,10 @@ func (s *Session) alive(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	ended, err := loggedOut(ctx, s.cfg.Store, data)
-	if err == nil && !ended {
-		// What another request changed since this one loaded the session goes
-		// along to the new id: a role taken away meanwhile must not come back.
-		s.applyChanges(data)
-		s.data = data
-	}
+	// What another request changed since this one loaded the session goes
+	// along to the new id: a role taken away meanwhile must not come back.
+	s.applyChanges(data)
+	s.data = data
 	return !ended, err
 }
 
@@ -633,7 +617,7 @@ func (s *Session) startLogin(ctx context.Context, key, note string) error {
 	}
 	switch {
 	case s.destroy: // without this the login was thrown away with the old session
-		s.destroy, s.data, s.changes = false, map[string]any{}, nil
+		s.destroy, s.data, s.changes = false, map[string]any{}, map[string]change{}
 	case !alive, s.isOther(key, note):
 		s.keepOwnChanges()
 	}
@@ -649,8 +633,8 @@ func (s *Session) isOther(key, note string) bool {
 	}
 	// Logged in with Set alone.
 	if v, ok := s.data[key]; ok {
-		was, err := noteID(key, v)
-		return err != nil || was != note
+		was, _ := noteID(key, v) // "" for a value that is none
+		return was != note
 	}
 	return false
 }
@@ -668,7 +652,7 @@ func (s *Session) keepOwnChanges() {
 
 // IsNew reports whether the request came without a stored session: the
 // session exists only in this request until something is saved in it.
-func (s *Session) IsNew() bool { s.mu.Lock(); defer s.mu.Unlock(); return !s.loaded && s.id == "" }
+func (s *Session) IsNew() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.id == "" }
 
 // ExpireIn makes this request save the session with a lifetime of d instead
 // of Config.TTL (store entry and cookie). The next request that changes the
@@ -816,7 +800,7 @@ func (s *MemoryStore) sweep(now time.Time) {
 		}
 	}
 	s.lastSweep = now
-	if s.deleted > 0 && s.deleted >= len(s.m) {
+	if s.deleted >= len(s.m) {
 		fresh := make(map[string]entry, len(s.m))
 		for id, e := range s.m {
 			fresh[id] = e
@@ -836,28 +820,23 @@ func (s *MemoryStore) Load(_ context.Context, id string) (map[string]any, bool, 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if note, ok := s.notes[id]; ok {
-		return note.load(s.now())
+		data, ok := note.load(s.now())
+		return data, ok, nil
 	}
-	e, ok := s.m[id]
-	if !ok || !e.expires.After(s.now()) {
-		if ok {
-			s.drop(id)
-		}
-		return nil, false, nil
+	data, ok := s.m[id].load(s.now())
+	if !ok {
+		s.drop(id)
 	}
-	return e.load(s.now())
+	return data, ok, nil
 }
 
-// load decodes an entry that has not expired.
-func (e entry) load(now time.Time) (map[string]any, bool, error) {
+// load decodes an entry that has not expired, which the zero entry has.
+func (e entry) load(now time.Time) (map[string]any, bool) {
 	if !e.expires.After(now) {
-		return nil, false, nil
+		return nil, false
 	}
-	data, err := exactjson.Object(e.data)
-	if err != nil {
-		return nil, false, nil // cannot happen: Save stored what Marshal wrote
-	}
-	return data, true, nil
+	data, _ := exactjson.Object(e.data) // Save stored what Marshal wrote
+	return data, true
 }
 
 // Save implements Store. It returns ErrStoreFull when the store holds the
@@ -902,7 +881,7 @@ func (s *MemoryStore) Update(_ context.Context, id string, d map[string]any, ttl
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
-	if e, ok := s.m[id]; !ok || !e.expires.After(now) {
+	if !s.m[id].expires.After(now) {
 		return false, nil
 	}
 	s.put(id, entry{data: raw, expires: now.Add(ttl)}, isSpare(d))
@@ -914,13 +893,9 @@ func (s *MemoryStore) Modify(_ context.Context, id string, change func(data map[
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
-	e, ok := s.m[id]
+	d, ok := s.m[id].load(now)
 	if !ok {
 		return false, nil
-	}
-	d, ok, err := e.load(now)
-	if err != nil || !ok {
-		return false, err
 	}
 	change(d)
 	raw, err := json.Marshal(d)

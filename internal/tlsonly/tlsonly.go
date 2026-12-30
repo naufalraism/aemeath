@@ -25,8 +25,7 @@ func CheckURL(raw string) error {
 }
 
 func loopback(host string) bool {
-	ip := net.ParseIP(host)
-	return host == "localhost" || (ip != nil && ip.IsLoopback())
+	return host == "localhost" || net.ParseIP(host).IsLoopback()
 }
 
 // Client returns a copy of c that does not follow a redirect from https to

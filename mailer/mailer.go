@@ -121,9 +121,8 @@ func (p *Plugin) deliver(ctx context.Context, msg *message) error {
 		return err
 	}
 	conn = &shortAnswers{Conn: conn, left: maxAnswers}
-	raw := conn                                                // below TLS
-	stop := context.AfterFunc(ctx, func() { _ = raw.Close() }) // unblocks any read or write; not conn, which TLS replaces
-	defer stop()
+	raw := conn                                        // below TLS
+	context.AfterFunc(ctx, func() { _ = raw.Close() }) // unblocks any read or write; not conn, which TLS replaces
 	defer func() { _ = conn.Close() }()
 
 	tlsConfig := d.TLSConfig
@@ -153,16 +152,14 @@ func (p *Plugin) deliver(ctx context.Context, msg *message) error {
 		}
 	}
 	var auth smtp.Auth
-	if d.Username != "" {
-		if ok, mechanisms := c.Extension("AUTH"); ok {
-			switch {
-			case strings.Contains(mechanisms, "CRAM-MD5"):
-				auth = smtp.CRAMMD5Auth(d.Username, d.Password)
-			case strings.Contains(mechanisms, "LOGIN") && !strings.Contains(mechanisms, "PLAIN"):
-				auth = &loginAuth{d.Username, d.Password, d.Host}
-			default:
-				auth = smtp.PlainAuth("", d.Username, d.Password, d.Host)
-			}
+	if ok, mechanisms := c.Extension("AUTH"); ok && d.Username != "" {
+		switch {
+		case strings.Contains(mechanisms, "CRAM-MD5"):
+			auth = smtp.CRAMMD5Auth(d.Username, d.Password)
+		case strings.Contains(mechanisms, "LOGIN") && !strings.Contains(mechanisms, "PLAIN"):
+			auth = &loginAuth{d.Username, d.Password, d.Host}
+		default:
+			auth = smtp.PlainAuth("", d.Username, d.Password, d.Host)
 		}
 	}
 	if auth != nil {
@@ -181,8 +178,7 @@ func (p *Plugin) deliver(ctx context.Context, msg *message) error {
 		return err
 	}
 	if _, err := w.Write(msg.data); err != nil {
-		_ = w.Close()
-		return err
+		return err // not Close: it would end the message, and a part of it would arrive
 	}
 	if err := w.Close(); err != nil {
 		return err
@@ -222,11 +218,7 @@ const goodbyeTimeout = time.Second
 // isLoopback reports whether host is this machine, where plain TCP crosses no
 // network.
 func isLoopback(host string) bool {
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
+	return strings.EqualFold(host, "localhost") || net.ParseIP(host).IsLoopback()
 }
 
 // message is one email ready for SMTP: the envelope addresses and the bytes
@@ -258,9 +250,7 @@ func newMessage(from, to, subject, html string, now time.Time) (*message, error)
 		}
 	}
 	id := make([]byte, 16)
-	if _, err := rand.Read(id); err != nil {
-		return nil, err
-	}
+	_, _ = rand.Read(id) // never fails
 	domain := f.Address[strings.LastIndexByte(f.Address, '@')+1:]
 
 	var b bytes.Buffer
@@ -278,12 +268,8 @@ func newMessage(from, to, subject, html string, now time.Time) (*message, error)
 	}
 	b.WriteString("\r\n")
 	qp := quotedprintable.NewWriter(&b)
-	if _, err := qp.Write([]byte(html)); err != nil {
-		return nil, err
-	}
-	if err := qp.Close(); err != nil {
-		return nil, err
-	}
+	_, _ = qp.Write([]byte(html)) // to memory
+	_ = qp.Close()
 	return &message{from: f.Address, to: r.Address, data: b.Bytes()}, nil
 }
 

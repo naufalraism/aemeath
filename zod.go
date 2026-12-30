@@ -33,7 +33,7 @@ func (a *App) ZodSchemas() string {
 	emit := func(name string, e *tsEntry, input bool) {
 		consts[name+"Schema"] = true
 		fmt.Fprintf(&b, "export interface %s {\n", name)
-		for _, line := range g.fields(e.typ, 0, input) {
+		for _, line := range g.fields(e.typ, input) {
 			fmt.Fprintf(&b, "  %s;\n", line)
 		}
 		b.WriteString("}\n\n")
@@ -77,7 +77,7 @@ func (a *App) ZodSchemas() string {
 			if len(lines) == 0 {
 				continue
 			}
-			if part == "Body" && wholeBody(s) {
+			if wholeBody(s) { // the input is the body and nothing else
 				fmt.Fprintf(&b, "export const %s%sSchema = %s;\n\n", name, part, lines[0])
 				continue
 			}
@@ -170,15 +170,16 @@ func (g *tsGen) zodFieldNamed(f reflect.StructField, name string, input bool) st
 		// `json:",string"`: the value travels as a JSON string. Numeric rules
 		// are enforced by the server; here the format and, for integers, the
 		// range of the Go type are checked, as encoding/json does.
-		expr = quotedZod(f.Type, input, input && !hasRequired(f))
+		src, _ := paramSource(f)
+		expr = quotedZod(f.Type, input, !hasRequired(f) && src == "" && formName(f) == "")
 	}
-	if input && !isFileType(f.Type) && !quoted {
+	if input && !quoted {
 		expr = zodRules(expr, f)
 	}
-	if text := strings.HasPrefix(expr, "z.string().") || strings.HasPrefix(expr, "z.enum("); text && input && !quoted && emptyIsAbsent(f) {
+	if text := strings.HasPrefix(expr, "z.string().") || strings.HasPrefix(expr, "z.enum("); text && emptyIsAbsent(f) {
 		expr += `.or(z.literal(""))`
 	}
-	if strings.HasPrefix(expr, "z.array(") && f.Tag.Get("validate") != "" && input && emptyIsAbsent(f) {
+	if strings.HasPrefix(expr, "z.array(") && f.Tag.Get("validate") != "" && emptyIsAbsent(f) {
 		expr += ".or(z.tuple([]))" // no values: nothing is sent
 	}
 	if acceptsNull(f, input) && expr != "z.unknown()" {
@@ -188,7 +189,7 @@ func (g *tsGen) zodFieldNamed(f reflect.StructField, name string, input bool) st
 	if input {
 		optional = !inputRequired(f)
 	}
-	if _, src := paramSource(f); src != "" && f.Tag.Get("path") != "" {
+	if f.Tag.Get("path") != "" {
 		optional = false
 	}
 	if optional {
@@ -207,7 +208,7 @@ func (g *tsGen) zodType(t reflect.Type, input bool) string {
 	if isCustomJSON(t) {
 		return "z.unknown()" // MarshalJSON / json.RawMessage: any JSON value
 	}
-	if isTextType(t) {
+	if travelsAsText(t, input) {
 		if t.Name() == "UUID" {
 			return "z.string()" + zodFormat(uuidPattern, "Invalid UUID")
 		}
@@ -239,7 +240,7 @@ func (g *tsGen) zodType(t reflect.Type, input bool) string {
 		}
 		return expr
 	case reflect.Map:
-		return "z.record(z.string()" + mapKeyCheck(t.Key()) + ", " + g.zodElem(t.Elem(), input) + ")"
+		return "z.record(z.string()" + mapKeyCheck(t.Key(), input) + ", " + g.zodElem(t.Elem(), input) + ")"
 	case reflect.Struct:
 		if t.Name() != "" {
 			name := g.register(t, input)
@@ -263,8 +264,8 @@ func zodFormat(pattern, message string) string {
 
 // mapKeyCheck is the check of the keys of a map whose Go keys are integers:
 // JSON has them as strings, and the server refuses {"a": 1} for a map[int]int.
-func mapKeyCheck(k reflect.Type) string {
-	if isTextType(k) {
+func mapKeyCheck(k reflect.Type, input bool) string {
+	if travelsAsText(k, input) {
 		return ""
 	}
 	switch k.Kind() {
@@ -290,9 +291,6 @@ func (g *tsGen) zodElem(t reflect.Type, input bool) string {
 
 // zodRules appends the Zod checks that correspond to the `validate` rules of f.
 func zodRules(expr string, f reflect.StructField) string {
-	if f.Tag.Get("validate") == "" {
-		return expr
-	}
 	required, rules := parseRules(reflect.TypeOf(struct{}{}), f)
 	class := wireClass(f.Type)
 	base := f.Type
@@ -336,11 +334,7 @@ func zodRules(expr string, f reflect.StructField) string {
 				// Go and JavaScript regular expressions differ; a pattern that
 				// cannot be translated is left to the server.
 				if p, flags, ok := jsRegexp(r.arg); ok {
-					if flags != "" {
-						expr += ".regex(new RegExp(" + jsString(p) + ", " + jsString(flags) + "))"
-					} else {
-						expr += ".regex(new RegExp(" + jsString(p) + "))"
-					}
+					expr += ".regex(new RegExp(" + jsString(p) + ", " + jsString(flags) + "))"
 				}
 			}
 		case kindNumber:
@@ -427,7 +421,6 @@ func (a *App) ReactQueryHooks() string {
 		g.scanInput(s.in, s.method)
 		g.scanOutput(s.out)
 	}
-	g.assignNames()
 	ops := g.operations(a.specs, func(string, string) {}) // client.ts tells about new names
 
 	var b strings.Builder

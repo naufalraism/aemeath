@@ -210,7 +210,8 @@ func main() {
 	type UploadIn struct {
 		File *multipart.FileHeader `form:"file" accept:"image/png,image/jpeg,image/gif,application/pdf" maxsize:"10MB" validate:"required"`
 	}
-	aemeath.POST(app, "/upload", func(c *aemeath.Ctx, in UploadIn) (map[string]string, error) {
+	uploads := app.Group("/upload", aemeath.MaxBodySize(11<<20)) // the file and its form, instead of the 2 MiB of the app
+	aemeath.POST(uploads, "", func(c *aemeath.Ctx, in UploadIn) (map[string]string, error) {
 		file, err := in.File.Open()
 		if err != nil {
 			return nil, aemeath.BadRequest("could not read the file")

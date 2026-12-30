@@ -25,6 +25,7 @@ package ws
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"net"
@@ -75,6 +76,8 @@ type Config struct {
 	// pings off and leaves timeouts to you.
 	IdleTimeout time.Duration
 }
+
+func (cfg Config) idle() time.Duration { return cmp.Or(cfg.IdleTimeout, DefaultIdleTimeout) }
 
 // allowed reports whether the page that opened r may connect.
 func (cfg Config) allowed(r *http.Request) bool {
@@ -129,19 +132,8 @@ func Upgrade(c *aemeath.Ctx, config ...Config) (*websocket.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	switch limit := cfg.ReadLimit; {
-	case limit == 0:
-		conn.SetReadLimit(DefaultReadLimit)
-	case limit > 0:
-		conn.SetReadLimit(limit)
-	default:
-		conn.SetReadLimit(-1)
-	}
-
-	idle := cfg.IdleTimeout
-	if idle == 0 {
-		idle = DefaultIdleTimeout
-	}
+	conn.SetReadLimit(cmp.Or(max(cfg.ReadLimit, -1), DefaultReadLimit))
+	idle := cfg.idle()
 	// A hijacked connection is invisible to http.Server.Shutdown: without
 	// this, the handler kept running after Listen returned and the client was
 	// cut off without a close frame when the process exited.
@@ -149,9 +141,7 @@ func Upgrade(c *aemeath.Ctx, config ...Config) (*websocket.Conn, error) {
 	go func() {
 		var ping <-chan time.Time
 		if idle > 0 {
-			t := time.NewTicker(max(idle/2, 1)) // 0, from 1ns, would panic here and end the server
-			defer t.Stop()
-			ping = t.C
+			ping = time.Tick(max(idle/2, 1)) // 0, from 1ns, would panic here and end the server
 		}
 		for {
 			select {

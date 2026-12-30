@@ -42,11 +42,7 @@ func (c *Ctx) Sent(name string) bool {
 		panic(fmt.Sprintf("aemeath: c.Sent(%q): the input type %s has no field %q in its JSON body", name, b.info.typ, name))
 	}
 	if b.keys == nil {
-		b.keys = map[string]json.RawMessage{}
 		_ = json.Unmarshal(b.raw, &b.keys) // valid: it was decoded into the input
-	}
-	if _, ok := b.keys[name]; ok {
-		return true
 	}
 	for k := range b.keys { // encoding/json accepts any case
 		if strings.EqualFold(k, name) {

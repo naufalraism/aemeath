@@ -42,17 +42,22 @@ func SecurityHeaders() Middleware {
 
 // MaxBodySize sets the limit for request bodies (e.g. 2 MiB), in place of the
 // default cap (see App.SetMaxRequestBytes); use it on a group or route to
-// raise the cap for large uploads. A negative value removes the cap. Reading
-// past the limit fails with *http.MaxBytesError, which becomes 413.
+// raise the cap for large uploads. A negative value removes the cap. The one
+// nearest to the route counts: that of a group replaces that of the app.
+// Reading past the limit fails with *http.MaxBytesError, which becomes 413.
+//
+// A multipart form on a typed route may be as large as the limit too, when
+// that is more than App.SetMaxMultipartBytes; a negative value leaves that
+// one as it is. JSON and urlencoded forms keep App.SetMaxBodyBytes.
 func MaxBodySize(bytes int64) Middleware {
 	return func(next HandlerFunc) HandlerFunc {
 		return func(c *Ctx) error {
 			body := c.R.Body
-			if d, ok := body.(*defaultBodyLimit); ok {
-				body = d.orig
+			if l, ok := body.(*bodyLimit); ok {
+				body = l.orig
 			}
 			if bytes >= 0 {
-				body = http.MaxBytesReader(c.W, body, bytes)
+				body = &bodyLimit{ReadCloser: http.MaxBytesReader(c.W, body, bytes), orig: body, bytes: bytes}
 			}
 			c.R.Body = body
 			return next(c)
@@ -60,15 +65,16 @@ func MaxBodySize(bytes int64) Middleware {
 	}
 }
 
-// defaultBodyLimit is the default cap, marked so MaxBodySize can replace it
-// instead of nesting inside it.
-type defaultBodyLimit struct {
+// bodyLimit is a limit on a body, marked so a MaxBodySize nearer to the route
+// can replace it instead of nesting inside it.
+type bodyLimit struct {
 	io.ReadCloser
-	orig io.ReadCloser
+	orig  io.ReadCloser
+	bytes int64 // what MaxBodySize was given; 0 for the default cap
 }
 
 func (a *App) limitBody(w http.ResponseWriter, r *http.Request) {
-	if r.Body == nil || r.Body == http.NoBody || r.ContentLength == 0 {
+	if r.ContentLength == 0 { // -1 when it is not known
 		return
 	}
 	n := a.requestBytes()
@@ -78,5 +84,5 @@ func (a *App) limitBody(w http.ResponseWriter, r *http.Request) {
 	if n == 0 {
 		n = max(a.bodyBytes(), a.multipartBytes())
 	}
-	r.Body = &defaultBodyLimit{ReadCloser: http.MaxBytesReader(w, r.Body, n), orig: r.Body}
+	r.Body = &bodyLimit{ReadCloser: http.MaxBytesReader(w, r.Body, n), orig: r.Body}
 }

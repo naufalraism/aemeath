@@ -47,7 +47,6 @@ func RealIP(trusted ...string) Middleware {
 			if aerr != nil {
 				panic(fmt.Sprintf("aemeath: RealIP: %q is neither an IP address nor a CIDR range", t))
 			}
-			a = a.Unmap()
 			p = netip.PrefixFrom(a, a.BitLen())
 		}
 		if p.Addr().Is4In6() && p.Bits() >= 96 {
@@ -76,8 +75,8 @@ func RealIP(trusted ...string) Middleware {
 			if err != nil {
 				host, port = c.R.RemoteAddr, ""
 			}
-			peer, err := netip.ParseAddr(host)
-			if err != nil || !isTrusted(peer) {
+			peer, _ := netip.ParseAddr(host)
+			if !isTrusted(peer) {
 				return next(c)
 			}
 			if client, ok := clientFromHeaders(c, isTrusted); ok {

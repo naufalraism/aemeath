@@ -31,9 +31,7 @@ func (w *statusWriter) WriteHeader(code int) {
 }
 
 func (w *statusWriter) Write(b []byte) (int, error) {
-	if !w.written {
-		w.WriteHeader(http.StatusOK)
-	}
+	w.WriteHeader(http.StatusOK) // the first one counts
 	return w.ResponseWriter.Write(b)
 }
 
@@ -52,9 +50,7 @@ func (w *statusWriter) FlushError() error {
 	if !flush.Supported(w.ResponseWriter) {
 		return http.ErrNotSupported
 	}
-	if !w.written {
-		w.WriteHeader(http.StatusOK)
-	}
+	w.WriteHeader(http.StatusOK) // the first one counts
 	return http.NewResponseController(w.ResponseWriter).Flush()
 }
 

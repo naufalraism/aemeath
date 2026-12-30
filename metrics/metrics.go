@@ -208,10 +208,7 @@ func (f *family) get(vals []string) *series {
 		}
 		vals = over
 	}
-	s = &series{values: vals}
-	if f.typ == "histogram" {
-		s.buckets = make([]uint64, len(f.buckets))
-	}
+	s = &series{values: vals, buckets: make([]uint64, len(f.buckets))}
 	f.series[key] = s
 	f.order = append(f.order, key)
 	return s
@@ -319,7 +316,7 @@ func routeOf(r *http.Request) string {
 	if _, rest, ok := strings.Cut(p, " "); ok {
 		return rest
 	}
-	return p
+	return p // of a ServeMux around the app, when no route matched
 }
 
 // methodOf returns the method label: the request's method when a route
@@ -354,9 +351,7 @@ func (w *statusCapture) WriteHeader(code int) {
 	w.ResponseWriter.WriteHeader(code)
 }
 func (w *statusCapture) Write(b []byte) (int, error) {
-	if !w.wrote {
-		w.wrote = true
-	}
+	w.wrote = true
 	return w.ResponseWriter.Write(b)
 }
 func (w *statusCapture) Unwrap() http.ResponseWriter { return w.ResponseWriter }

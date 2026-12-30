@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -41,13 +42,56 @@ func newCtx(w http.ResponseWriter, r *http.Request, a *App) *Ctx {
 	c := &Ctx{R: r, app: a}
 	c.rw.ResponseWriter = w
 	c.W = &c.rw
+	if srv, ok := r.Context().Value(http.ServerContextKey).(*http.Server); ok && srv.WriteTimeout > 0 {
+		c.rw.timeout, c.rw.http2 = srv.WriteTimeout, r.ProtoMajor > 1
+		c.rw.disarm()
+	}
 	return c
 }
 
-// responseTracker records whether the status line has been sent.
+// responseTracker records whether the status line has been sent, and applies
+// the write timeout of the server to each write.
+//
+// net/http counts it from the end of the request's headers, so the time an
+// upload takes, and the work of the handler, are in it: whatever took longer
+// than that was done, and its answer thrown away. Here it is what it is for, a
+// limit on a client that does not read, as nginx has it (send_timeout).
 type responseTracker struct {
 	http.ResponseWriter
 	started bool
+	timeout time.Duration // the server's WriteTimeout; 0 for none
+	http2   bool
+	own     bool // the handler set a deadline: leave it alone
+}
+
+// arm gives the client the write timeout from now on.
+func (t *responseTracker) arm() {
+	if t.timeout > 0 && !t.own {
+		_ = http.NewResponseController(t.ResponseWriter).SetWriteDeadline(time.Now().Add(t.timeout))
+	}
+}
+
+// disarm takes the deadline away while nothing is being written.
+func (t *responseTracker) disarm() {
+	if t.timeout > 0 && !t.own {
+		_ = http.NewResponseController(t.ResponseWriter).SetWriteDeadline(time.Time{})
+	}
+}
+
+// written is called after a write. In HTTP/1 a deadline that passes between
+// two writes does nothing; in HTTP/2 it ends the stream.
+func (t *responseTracker) written() {
+	if t.http2 {
+		t.disarm()
+	}
+}
+
+// SetWriteDeadline is what http.ResponseController calls: a deadline of the
+// handler's own replaces the server's write timeout.
+func (t *responseTracker) SetWriteDeadline(at time.Time) error {
+	err := http.NewResponseController(t.ResponseWriter).SetWriteDeadline(at)
+	t.own = t.own || err == nil
+	return err
 }
 
 func (t *responseTracker) WriteHeader(code int) {
@@ -59,16 +103,42 @@ func (t *responseTracker) WriteHeader(code int) {
 
 func (t *responseTracker) Write(b []byte) (int, error) {
 	t.started = true
+	t.arm()
+	defer t.written()
 	return t.ResponseWriter.Write(b)
 }
+
+// sendChunk is how much of a file goes out under one write timeout.
+const sendChunk = 1 << 20
 
 // ReadFrom keeps the sendfile fast path of http.ServeFile and c.File.
 func (t *responseTracker) ReadFrom(r io.Reader) (int64, error) {
 	t.started = true
-	if rf, ok := t.ResponseWriter.(io.ReaderFrom); ok {
+	rf, ok := t.ResponseWriter.(io.ReaderFrom)
+	if !ok {
+		return io.Copy(struct{ io.Writer }{t}, r) // through Write
+	}
+	if t.timeout <= 0 || t.own {
 		return rf.ReadFrom(r)
 	}
-	return io.Copy(t.ResponseWriter, r)
+	// In pieces, each with the time of a write: a file may take as long as
+	// it does. sendfile wants the file itself, or one LimitedReader around it.
+	left := int64(math.MaxInt64)
+	if l, ok := r.(*io.LimitedReader); ok {
+		r, left = l.R, l.N
+		defer func() { l.N = left }()
+	}
+	var sent int64
+	for left > 0 {
+		t.arm()
+		part := min(left, sendChunk)
+		n, err := rf.ReadFrom(&io.LimitedReader{R: r, N: part})
+		sent, left = sent+n, left-n
+		if err != nil || n < part {
+			return sent, err
+		}
+	}
+	return sent, nil
 }
 
 func (t *responseTracker) Flush() { _ = t.FlushError() }
@@ -78,12 +148,15 @@ func (t *responseTracker) FlushError() error {
 		return http.ErrNotSupported
 	}
 	t.started = true
+	t.arm()
+	defer t.written()
 	return http.NewResponseController(t.ResponseWriter).Flush()
 }
 
 func (t *responseTracker) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	conn, rw, err := http.NewResponseController(t.ResponseWriter).Hijack()
 	t.started = t.started || !errors.Is(err, http.ErrNotSupported) // HTTP/2: nothing was sent
+	t.own = t.own || err == nil                                    // the connection is the handler's now
 	return conn, rw, err
 }
 
@@ -179,11 +252,6 @@ func bodyAllowed(code int) bool {
 // channel, a cycle) becomes a 500 instead of a 200 with an empty body.
 func writeJSON(c *Ctx, w http.ResponseWriter, code int, v any) {
 	if !bodyAllowed(code) {
-		w.WriteHeader(code)
-		return
-	}
-	if v == nil {
-		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(code)
 		return
 	}

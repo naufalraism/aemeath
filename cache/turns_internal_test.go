@@ -47,6 +47,31 @@ func TestTurnsEndWhenNobodyPassesOn(t *testing.T) {
 	})
 }
 
+// The one who leaves takes the turn away from nobody.
+func TestTurnsAreKeptForThoseWhoWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var turns turns
+		first, _ := turns.take(t.Context(), "s")
+		at := 0
+		for i := range 2 {
+			go func() {
+				time.Sleep(time.Duration(i) * time.Millisecond)
+				pass, _ := turns.take(t.Context(), "s")
+				at++
+				if at != 1 {
+					t.Error("two have the turn")
+				}
+				time.Sleep(time.Second / 2)
+				at--
+				pass()
+			}()
+		}
+		time.Sleep(500 * time.Microsecond) // the second waits, the third is not there yet
+		first()
+		time.Sleep(time.Minute)
+	})
+}
+
 func TestTurnsForgetWhoLeft(t *testing.T) {
 	var turns turns
 	pass, _ := turns.take(context.Background(), "s")

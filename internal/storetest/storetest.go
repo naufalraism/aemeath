@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -114,6 +115,9 @@ func Run(t *testing.T, newStore func(t *testing.T) Store) {
 	// A float64 holds whole numbers up to 2^53. The id of a user over that came
 	// back as the id of another user.
 	t.Run("large whole numbers", func(t *testing.T) {
+		if strconv.IntSize == 32 {
+			t.Skip("no int holds them")
+		}
 		s := newStore(t)
 		app := aemeath.New()
 		app.Use(session.Middleware(session.Config{Store: s.Store, Insecure: true}))

@@ -42,10 +42,7 @@ func (s *SessionStore) Load(ctx context.Context, id string) (map[string]any, boo
 		return nil, false, err
 	}
 	data, err := exactjson.Object(raw)
-	if err != nil {
-		return nil, false, nil // a corrupt entry counts as no session
-	}
-	return data, true, nil
+	return data, err == nil, nil // a corrupt entry counts as no session
 }
 
 // Save implements session.Store.

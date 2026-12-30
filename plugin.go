@@ -24,7 +24,7 @@ type pluginID struct {
 // Apply would add its readiness checks and shutdown hooks a second time.
 // Check the error: a plugin that fails leaves the app half configured.
 func (a *App) RegisterPlugin(p Plugin) error {
-	if v := reflect.ValueOf(p); v.Kind() == reflect.Pointer && !v.IsNil() {
+	if v := reflect.ValueOf(p); v.Kind() == reflect.Pointer {
 		a.depsMu.Lock()
 		if a.plugins == nil {
 			a.plugins = map[pluginID]bool{}

@@ -54,5 +54,5 @@ func validURL(s string) bool {
 		return false
 	}
 	u, err := url.Parse(s)
-	return err == nil && u.Host != ""
+	return err == nil && u.Host != "" // http://user@/ has none
 }

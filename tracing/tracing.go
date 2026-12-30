@@ -25,8 +25,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -158,9 +160,7 @@ func New(cfg Config) *Tracer {
 	// The exporter goroutine starts with the first span to export, so a
 	// Tracer that is created but never used, or has no Endpoint, costs nothing.
 	t := &Tracer{cfg: cfg, queue: make(chan *Span, cfg.QueueSize), done: make(chan struct{}), flushCh: make(chan chan struct{})}
-	if cfg.Logger != nil {
-		t.logger.Store(cfg.Logger)
-	}
+	t.logger.Store(cfg.Logger)
 	return t
 }
 
@@ -189,23 +189,8 @@ func (t *Tracer) Dropped() uint64 { return t.dropped.Load() }
 
 func randHex(n int) string {
 	b := make([]byte, n)
-	for {
-		if _, err := rand.Read(b); err != nil {
-			panic("tracing: crypto/rand failed: " + err.Error())
-		}
-		if !allZero(b) { // all-zero ids are invalid in W3C Trace Context
-			return hex.EncodeToString(b)
-		}
-	}
-}
-
-func allZero(b []byte) bool {
-	for _, x := range b {
-		if x != 0 {
-			return false
-		}
-	}
-	return true
+	_, _ = rand.Read(b) // never fails
+	return hex.EncodeToString(b)
 }
 
 func isHex(s string, n int) bool {
@@ -258,6 +243,10 @@ func FromContext(ctx context.Context) *Span {
 	return s
 }
 
+// sample decides whether a trace that starts here is recorded.
+func (t *Tracer) sample() bool { return randFloat() < t.cfg.SampleRatio }
+
+// randFloat returns a random number from 0 up to, and without, 1.
 func randFloat() float64 {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
@@ -271,7 +260,7 @@ func randFloat() float64 {
 func (t *Tracer) newSpan(name string, kind int, traceID, parentID string, sampled bool) *Span {
 	if traceID == "" {
 		traceID = randHex(16)
-		sampled = t.cfg.SampleRatio >= 1 || randFloat() < t.cfg.SampleRatio
+		sampled = t.sample()
 	}
 	return &Span{traceID: traceID, spanID: randHex(8), parentID: parentID, name: strings.Clone(name), start: time.Now(), attrs: map[string]string{}, sampled: sampled, kind: kind, tracer: t}
 }
@@ -315,13 +304,10 @@ func (s *Span) End() {
 func (t *Tracer) Middleware() aemeath.Middleware {
 	return func(next aemeath.HandlerFunc) aemeath.HandlerFunc {
 		return func(c *aemeath.Ctx) (err error) {
-			traceID, parent, sampled, ok := parseTraceparent(c.R.Header.Get("traceparent"))
-			if !ok {
-				traceID, parent, sampled = "", "", false
-			}
+			traceID, parent, sampled, _ := parseTraceparent(c.R.Header.Get("traceparent")) // "" starts a new trace
 			span := t.newSpan(c.R.Method, 2, traceID, parent, sampled)
-			if ok && t.cfg.IgnoreIncomingSampling {
-				span.sampled = t.cfg.SampleRatio >= 1 || randFloat() < t.cfg.SampleRatio
+			if t.cfg.IgnoreIncomingSampling {
+				span.sampled = t.sample()
 			}
 			c.R = c.R.WithContext(context.WithValue(c.R.Context(), ctxKey{}, span))
 			sw := &statusCapture{ResponseWriter: c.W, status: 200}
@@ -376,7 +362,7 @@ func clip(s string) string {
 
 // finishRequestSpan names the request span after its route and ends it.
 func finishRequestSpan(c *aemeath.Ctx, span *Span, status int, panicked bool) {
-	route := c.R.Pattern
+	route := c.R.Pattern // "GET /users/{id}", or "/" of a ServeMux around the app
 	if _, rest, ok := strings.Cut(route, " "); ok {
 		route = rest
 	}
@@ -462,7 +448,6 @@ func (t *Tracer) start() bool {
 func (t *Tracer) loop() {
 	defer t.wg.Done()
 	tick := time.NewTicker(t.cfg.FlushInterval)
-	defer tick.Stop()
 	var batch []*Span
 	flush := func() {
 		if len(batch) > 0 {
@@ -510,7 +495,7 @@ func (t *Tracer) loop() {
 // returns at once.
 func (t *Tracer) Flush(ctx context.Context) error {
 	t.mu.Lock()
-	idle := !t.started || t.closed
+	idle := !t.started
 	t.mu.Unlock()
 	if idle {
 		return nil
@@ -534,17 +519,13 @@ func (t *Tracer) Flush(ctx context.Context) error {
 // Shutdown flushes pending spans and stops the exporter.
 func (t *Tracer) Shutdown(ctx context.Context) error {
 	t.mu.Lock()
-	if t.closed {
-		t.mu.Unlock()
-		return nil
-	}
+	again := t.closed
 	t.closed = true
-	started := t.started
 	t.mu.Unlock()
-	close(t.done)
-	if !started {
+	if again {
 		return nil
 	}
+	close(t.done)
 	fin := make(chan struct{})
 	go func() { t.wg.Wait(); close(fin) }()
 	select {
@@ -562,17 +543,12 @@ type kv struct {
 
 func str(k, v string) kv { return kv{k, map[string]any{"stringValue": v}} }
 
-func (t *Tracer) payload(spans []*Span) ([]byte, error) {
+func (t *Tracer) payload(spans []*Span) []byte {
 	out := make([]map[string]any, 0, len(spans))
 	for _, s := range spans {
 		s.mu.Lock()
-		keys := make([]string, 0, len(s.attrs))
-		for k := range s.attrs {
-			keys = append(keys, k)
-		}
-		sortStrings(keys)
-		attrs := make([]kv, 0, len(keys))
-		for _, k := range keys {
+		attrs := make([]kv, 0, len(s.attrs))
+		for _, k := range slices.Sorted(maps.Keys(s.attrs)) {
 			attrs = append(attrs, str(k, s.attrs[k]))
 		}
 		sp := map[string]any{
@@ -590,18 +566,11 @@ func (t *Tracer) payload(spans []*Span) ([]byte, error) {
 		s.mu.Unlock()
 		out = append(out, sp)
 	}
-	return json.Marshal(map[string]any{"resourceSpans": []any{map[string]any{
+	body, _ := json.Marshal(map[string]any{"resourceSpans": []any{map[string]any{
 		"resource":   map[string]any{"attributes": []kv{str("service.name", t.cfg.ServiceName)}},
 		"scopeSpans": []any{map[string]any{"scope": map[string]any{"name": "aemeath"}, "spans": out}},
-	}}})
-}
-
-func sortStrings(s []string) {
-	for i := 1; i < len(s); i++ {
-		for j := i; j > 0 && s[j] < s[j-1]; j-- {
-			s[j], s[j-1] = s[j-1], s[j]
-		}
-	}
+	}}}) // texts and numbers: this cannot fail
+	return body
 }
 
 func (t *Tracer) export(spans []*Span) {
@@ -613,13 +582,7 @@ func (t *Tracer) export(spans []*Span) {
 			t.dropped.Add(uint64(len(spans)))
 		}
 	}()
-	body, err := t.payload(spans)
-	if err != nil {
-		t.log().Error("aemeath/tracing: encoding spans failed", "spans", len(spans), "error", err)
-		t.dropped.Add(uint64(len(spans)))
-		return
-	}
-	req, err := http.NewRequest(http.MethodPost, t.cfg.Endpoint, bytes.NewReader(body))
+	req, err := http.NewRequest(http.MethodPost, t.cfg.Endpoint, bytes.NewReader(t.payload(spans)))
 	if err != nil {
 		t.log().Error("aemeath/tracing: cannot build the export request", "endpoint", t.cfg.Endpoint, "error", err)
 		t.dropped.Add(uint64(len(spans)))

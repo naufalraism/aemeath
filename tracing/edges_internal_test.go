@@ -15,6 +15,8 @@ func TestHeadersOfTheWrongShape(t *testing.T) {
 	for h, want := range map[string]bool{
 		"00-" + parentTrace + "-" + span:                false,
 		"00-" + parentTrace:                             false,
+		"01":                                            false,
+		"01-" + parentTrace:                             false,
 		"00":                                            false,
 		"0-" + parentTrace + "-" + span + "-01":         false,
 		"0g-" + parentTrace + "-" + span + "-01":        false,
@@ -37,9 +39,6 @@ func TestHeadersOfTheWrongShape(t *testing.T) {
 		if ok != want || (ok && (trace != parentTrace || parent != span)) || (!ok && trace+parent != "") {
 			t.Errorf("%q: %q %q %v, want %v", h, trace, parent, ok, want)
 		}
-	}
-	if allZero([]byte{0, 1}) || allZero([]byte{1, 0}) || !allZero([]byte{0, 0}) {
-		t.Error("allZero")
 	}
 }
 
@@ -105,10 +104,7 @@ func TestAttributesComeSorted(t *testing.T) {
 		s.SetAttr(k, "v")
 	}
 	s.SetError()
-	b, err := tr.payload([]*Span{s})
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := tr.payload([]*Span{s})
 	last := -1
 	for _, k := range []string{"a", "b", "c", "d", "e"} {
 		at := strings.Index(string(b), `"key":"`+k+`"`)
