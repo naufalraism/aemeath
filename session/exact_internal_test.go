@@ -58,10 +58,12 @@ func (n *noted) Delete(ctx context.Context, id string) error {
 type visitor struct {
 	app    *aemeath.App
 	cookie *http.Cookie
+	sent   int
 }
 
 func (v *visitor) do(h aemeath.HandlerFunc) *httptest.ResponseRecorder {
-	path := fmt.Sprintf("/%p/%d", v, time.Now().UnixNano())
+	v.sent++ // not the time: two requests can have the same one on Windows
+	path := fmt.Sprintf("/%p/%d", v, v.sent)
 	v.app.Handle("POST", path, h)
 	r := httptest.NewRequest("POST", path, nil)
 	if v.cookie != nil {

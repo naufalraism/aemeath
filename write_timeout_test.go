@@ -3,6 +3,7 @@ package aemeath_test
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -144,6 +145,16 @@ func TestWorkMayTakeLongerThanTheWriteTimeout(t *testing.T) {
 	}
 }
 
+// always is a reader that never ends.
+type always byte
+
+func (a always) Read(b []byte) (int, error) {
+	for i := range b {
+		b[i] = byte(a)
+	}
+	return len(b), nil
+}
+
 // A client that stops reading is still given up after the write timeout,
 // however the answer is sent, and one that reads slowly gets all of it.
 func TestAClientThatDoesNotReadIsGivenUp(t *testing.T) {
@@ -152,25 +163,39 @@ func TestAClientThatDoesNotReadIsGivenUp(t *testing.T) {
 	if err := os.WriteFile(name, big, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	ended := make(chan time.Duration, 1)
+	// Windows takes one write of any size, and only the next one waits for the
+	// client: so these write until they are stopped.
+	part := big[:1<<20]
+	endless := func(w io.Writer) error {
+		for {
+			if _, err := w.Write(part); err != nil {
+				return err
+			}
+		}
+	}
+	type end struct {
+		took time.Duration
+		err  error
+	}
+	ended := make(chan end, 1)
 	app := aemeath.New()
 	app.SetLogger(slog.New(slog.DiscardHandler))
 	app.Use(func(next aemeath.HandlerFunc) aemeath.HandlerFunc {
 		return func(c *aemeath.Ctx) error {
 			start := time.Now()
-			defer func() { ended <- time.Since(start) }()
-			return next(c)
+			err := next(c)
+			ended <- end{time.Since(start), err}
+			return err
 		}
 	})
-	app.Handle("GET", "/write", func(c *aemeath.Ctx) error { _, err := c.W.Write(big); return err })
+	app.Handle("GET", "/write", func(c *aemeath.Ctx) error { return endless(c.W) })
 	app.Handle("GET", "/file", func(c *aemeath.Ctx) error { return c.File(name) })
-	app.Handle("GET", "/copy", func(c *aemeath.Ctx) error { _, err := io.Copy(c.W, bytes.NewReader(big)); return err })
+	app.Handle("GET", "/copy", func(c *aemeath.Ctx) error { _, err := io.Copy(c.W, always('x')); return err })
 	app.Handle("GET", "/own", func(c *aemeath.Ctx) error { // a limit of its own stays
 		if err := http.NewResponseController(c.W).SetWriteDeadline(time.Now().Add(3 * testWriteTimeout)); err != nil {
 			return err
 		}
-		_, err := c.W.Write(big)
-		return err
+		return endless(c.W)
 	})
 	srv := httptest.NewUnstartedServer(app)
 	srv.Config = app.NewServer("")
@@ -185,9 +210,12 @@ func TestAClientThatDoesNotReadIsGivenUp(t *testing.T) {
 		_ = conn.(*net.TCPConn).SetReadBuffer(4096)
 		_, _ = fmt.Fprintf(conn, "GET %s HTTP/1.1\r\nHost: x\r\n\r\n", path)
 		select {
-		case took := <-ended:
-			if took < want-50*time.Millisecond || took > want+3*time.Second {
-				t.Errorf("%s: given up after %v, want about %v", path, took, want)
+		case e := <-ended:
+			if e.took < want-50*time.Millisecond || e.took > want+3*time.Second {
+				t.Errorf("%s: given up after %v, want about %v (%v)", path, e.took, want, e.err)
+			}
+			if path != "/file" && !errors.Is(e.err, os.ErrDeadlineExceeded) { // http.ServeContent keeps its error
+				t.Errorf("%s: given up with %v", path, e.err)
 			}
 		case <-time.After(10 * time.Second):
 			t.Errorf("%s: the handler still waits for a client that does not read", path)
