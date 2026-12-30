@@ -1,0 +1,2366 @@
+{
+ "components": {
+  "schemas": {
+   "Anonymous": {
+    "properties": {},
+    "type": "object"
+   },
+   "AnonymousInput": {
+    "properties": {},
+    "type": "object"
+   },
+   "ApiError": {
+    "properties": {
+     "How": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "How"
+    ],
+    "type": "object"
+   },
+   "ApiErrorInput": {
+    "properties": {
+     "How": {
+      "nullable": true,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Client": {
+    "properties": {
+     "Who": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "Who"
+    ],
+    "type": "object"
+   },
+   "ClientInput": {
+    "properties": {
+     "Who": {
+      "nullable": true,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CornerAddress": {
+    "properties": {
+     "city": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "city"
+    ],
+    "type": "object"
+   },
+   "CornerAddressInput": {
+    "properties": {
+     "city": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "city"
+    ],
+    "type": "object"
+   },
+   "CornerBoth": {
+    "properties": {
+     "at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "big": {
+      "pattern": "^-?\\d+$",
+      "type": "string"
+     },
+     "codes": {
+      "items": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "type": "array"
+     },
+     "must": {
+      "nullable": true,
+      "pattern": "^-?\\d+$",
+      "type": "string"
+     }
+    },
+    "required": [
+     "at",
+     "codes",
+     "big",
+     "must"
+    ],
+    "type": "object"
+   },
+   "CornerFree": {
+    "properties": {
+     "zip": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "zip"
+    ],
+    "type": "object"
+   },
+   "CornerFreeInput": {
+    "properties": {
+     "zip": {
+      "maxLength": 5,
+      "nullable": true,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CornerInline": {
+    "properties": {
+     "V": {
+      "format": "int64",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "V"
+    ],
+    "type": "object"
+   },
+   "CornerInlineInput": {
+    "properties": {
+     "V": {
+      "format": "int64",
+      "nullable": true,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "CornerNode": {
+    "properties": {
+     "all": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/CornerNode"
+      },
+      "type": "object"
+     },
+     "next": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CornerNode"
+       },
+       {
+        "enum": [
+         null
+        ],
+        "nullable": true,
+        "type": "object"
+       }
+      ]
+     }
+    },
+    "required": [
+     "next",
+     "all"
+    ],
+    "type": "object"
+   },
+   "CornerRules": {
+    "properties": {
+     "address": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/CornerAddress"
+       }
+      ],
+      "description": "where it goes"
+     },
+     "address_p": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CornerAddress"
+       },
+       {
+        "enum": [
+         null
+        ],
+        "nullable": true,
+        "type": "object"
+       }
+      ],
+      "description": "or not"
+     },
+     "any_l": {
+      "items": {},
+      "type": "array"
+     },
+     "any_m": {
+      "additionalProperties": {},
+      "type": "object"
+     },
+     "arr_req": {
+      "items": {
+       "$ref": "#/components/schemas/CornerAddress"
+      },
+      "type": "array"
+     },
+     "bytes": {
+      "items": {
+       "format": "byte",
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "bytes_min": {
+      "format": "byte",
+      "type": "string"
+     },
+     "bytes_req": {
+      "format": "byte",
+      "type": "string"
+     },
+     "deep": {
+      "items": {
+       "items": {
+        "items": {
+         "items": {
+          "items": {
+           "items": {
+            "items": {
+             "items": {
+              "items": {
+               "items": {
+                "format": "int64",
+                "type": "integer"
+               },
+               "type": "array"
+              },
+              "type": "array"
+             },
+             "type": "array"
+            },
+            "type": "array"
+           },
+           "type": "array"
+          },
+          "type": "array"
+         },
+         "type": "array"
+        },
+        "type": "array"
+       },
+       "type": "array"
+      },
+      "type": "array"
+     },
+     "exact": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "f32_open": {
+      "maximum": 3.4028235677973366e+38,
+      "minimum": -3.4028235677973366e+38,
+      "type": "number"
+     },
+     "f64_big": {
+      "type": "number"
+     },
+     "f64_most": {
+      "type": "number"
+     },
+     "fold": {
+      "type": "string"
+     },
+     "free": {
+      "$ref": "#/components/schemas/CornerFree"
+     },
+     "free_l": {
+      "items": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/CornerFree"
+        },
+        {
+         "enum": [
+          null
+         ],
+         "nullable": true,
+         "type": "object"
+        }
+       ]
+      },
+      "type": "array"
+     },
+     "i64_big": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "i8_edge": {
+      "maximum": 127,
+      "minimum": -128,
+      "type": "integer"
+     },
+     "i8_open": {
+      "maximum": 127,
+      "minimum": -128,
+      "type": "integer"
+     },
+     "i8_wide": {
+      "maximum": 127,
+      "minimum": -128,
+      "type": "integer"
+     },
+     "inline": {
+      "properties": {
+       "in": {
+        "$ref": "#/components/schemas/CornerInline"
+       },
+       "param": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "in",
+       "param"
+      ],
+      "type": "object"
+     },
+     "json_id": {
+      "example": [
+       1
+      ]
+     },
+     "kanji": {
+      "$ref": "#/components/schemas/Anonymous"
+     },
+     "level_min": {
+      "type": "string"
+     },
+     "level_one": {
+      "example": "high",
+      "type": "string"
+     },
+     "list_len": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "list_req0": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "long": {
+      "example": 5,
+      "format": "int64",
+      "type": "integer"
+     },
+     "map_req": {
+      "additionalProperties": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "type": "object"
+     },
+     "multi": {
+      "type": "string"
+     },
+     "one_float": {
+      "type": "number"
+     },
+     "one_max": {
+      "type": "string"
+     },
+     "one_p": {
+      "nullable": true,
+      "type": "string"
+     },
+     "params": {
+      "properties": {
+       "Q": {
+        "type": "string"
+       },
+       "h": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "Q",
+       "h"
+      ],
+      "type": "object"
+     },
+     "quoted": {
+      "example": "7",
+      "pattern": "^-?\\d+$",
+      "type": "string"
+     },
+     "quoted_b": {
+      "example": "true",
+      "pattern": "^(true|false)$",
+      "type": "string"
+     },
+     "quoted_i": {
+      "nullable": true,
+      "pattern": "^-?\\d+$",
+      "type": "string"
+     },
+     "quoted_l": {
+      "items": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "type": "array"
+     },
+     "quoted_n": {
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][-+]?\\d+)?$",
+      "type": "string"
+     },
+     "quoted_p": {
+      "nullable": true,
+      "pattern": "^-?\\d+$",
+      "type": "string"
+     },
+     "quoted_r": {
+      "nullable": true,
+      "pattern": "^\\d+$",
+      "type": "string"
+     },
+     "quoted_w": {
+      "nullable": true,
+      "type": "string"
+     },
+     "raw": {
+      "example": "\"x\""
+     },
+     "raw_msg": {
+      "example": "{\"a\":1}"
+     },
+     "raw_p": {
+      "items": {},
+      "type": "array"
+     },
+     "req0": {
+      "type": "string"
+     },
+     "req3": {
+      "type": "string"
+     },
+     "req_len": {
+      "type": "string"
+     },
+     "req_max": {
+      "type": "string"
+     },
+     "text_id": {
+      "type": "string"
+     },
+     "tighter": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "u16_same": {
+      "maximum": 65535,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "u8_both": {
+      "maximum": 255,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "u8_low": {
+      "maximum": 255,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "when": {
+      "description": "the day",
+      "example": "2026-12-30T08:00:00Z",
+      "format": "date-time",
+      "type": "string"
+     },
+     "wide": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "wide_l": {
+      "items": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "type": "array"
+     },
+     "word": {
+      "example": "x",
+      "type": "string"
+     },
+     "word_min": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "i8_wide",
+     "i8_edge",
+     "i8_open",
+     "u8_low",
+     "u8_both",
+     "u16_same",
+     "i64_big",
+     "f64_big",
+     "f64_most",
+     "f32_open",
+     "req0",
+     "req3",
+     "req_len",
+     "req_max",
+     "list_req0",
+     "list_len",
+     "map_req",
+     "multi",
+     "fold",
+     "one_p",
+     "one_max",
+     "one_float",
+     "level_one",
+     "level_min",
+     "word",
+     "word_min",
+     "raw",
+     "raw_msg",
+     "long",
+     "when",
+     "quoted",
+     "quoted_p",
+     "quoted_r",
+     "quoted_b",
+     "quoted_n",
+     "wide",
+     "wide_l",
+     "quoted_l",
+     "quoted_i",
+     "text_id",
+     "json_id",
+     "tighter",
+     "exact",
+     "bytes_req",
+     "bytes_min",
+     "raw_p",
+     "kanji",
+     "address",
+     "address_p",
+     "free",
+     "free_l",
+     "any_l",
+     "any_m",
+     "arr_req",
+     "deep",
+     "bytes",
+     "inline",
+     "params"
+    ],
+    "type": "object"
+   },
+   "Error": {
+    "properties": {
+     "error": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error"
+    ],
+    "type": "object"
+   },
+   "Error2": {
+    "properties": {
+     "Why": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "Why"
+    ],
+    "type": "object"
+   },
+   "ErrorInput": {
+    "properties": {
+     "Why": {
+      "nullable": true,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "FieldError": {
+    "properties": {
+     "field": {
+      "description": "Name of the invalid field, e.g. address.city or items[0].name",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "param": {
+      "description": "The rule's value, e.g. 50 for max=50; absent for rules without one",
+      "type": "string"
+     },
+     "rule": {
+      "description": "The validation rule that failed",
+      "type": "string"
+     }
+    },
+    "required": [
+     "field",
+     "rule",
+     "message"
+    ],
+    "type": "object"
+   },
+   "FieldError2": {
+    "properties": {
+     "Which": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "Which"
+    ],
+    "type": "object"
+   },
+   "FieldErrorInput": {
+    "properties": {
+     "Which": {
+      "nullable": true,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ValidationError": {
+    "properties": {
+     "error": {
+      "type": "string"
+     },
+     "errors": {
+      "items": {
+       "$ref": "#/components/schemas/FieldError"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "error",
+     "errors"
+    ],
+    "type": "object"
+   },
+   "ValidationError2": {
+    "properties": {
+     "What": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "What"
+    ],
+    "type": "object"
+   },
+   "ValidationErrorInput": {
+    "properties": {
+     "What": {
+      "nullable": true,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "title": "Everything",
+  "version": "1"
+ },
+ "openapi": "3.0.3",
+ "paths": {
+  "/a/{id}/b/{id2}": {
+   "delete": {
+    "operationId": "deleteAByIdBById2",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id2",
+      "required": true,
+      "schema": {
+       "format": "int64",
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/both": {
+   "get": {
+    "operationId": "getBoth",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "at",
+      "required": false,
+      "schema": {
+       "format": "date-time",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "codes",
+      "required": false,
+      "schema": {
+       "items": {
+        "format": "int64",
+        "type": "integer"
+       },
+       "maxItems": 3,
+       "type": "array"
+      }
+     },
+     {
+      "in": "query",
+      "name": "big",
+      "required": false,
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "must",
+      "required": true,
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CornerBoth"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/form-optional": {
+   "post": {
+    "operationId": "postFormOptional",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-H",
+      "required": true,
+      "schema": {
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "properties": {
+         "t": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "boolean"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "413": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Request body too large"
+     },
+     "415": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Unsupported Content-Type"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/form/{id}": {
+   "post": {
+    "operationId": "postFormById",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "X-H",
+      "required": true,
+      "schema": {
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "properties": {
+         "file": {
+          "format": "binary",
+          "type": "string"
+         },
+         "files": {
+          "items": {
+           "format": "binary",
+           "type": "string"
+          },
+          "maxItems": 2,
+          "type": "array"
+         },
+         "kind": {
+          "enum": [
+           "a",
+           "b"
+          ],
+          "type": "string"
+         },
+         "maybe": {
+          "format": "binary",
+          "type": "string"
+         },
+         "need": {
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "type": "array"
+         },
+         "num": {
+          "format": "int64",
+          "type": "integer"
+         },
+         "title": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "need",
+         "file"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "413": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Request body too large"
+     },
+     "415": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Unsupported Content-Type"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/head": {
+   "get": {
+    "operationId": "getHead",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "items": {
+        "format": "int64",
+        "type": "integer"
+       },
+       "minItems": 1,
+       "type": "array"
+      }
+     },
+     {
+      "in": "query",
+      "name": "s",
+      "required": false,
+      "schema": {
+       "minLength": 2,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {},
+         "type": "array"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   },
+   "head": {
+    "operationId": "headHead",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/list-x": {
+   "get": {
+    "operationId": "getListX2",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-H",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/CornerFree"
+           },
+           {
+            "enum": [
+             null
+            ],
+            "nullable": true,
+            "type": "object"
+           }
+          ]
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/list_x": {
+   "get": {
+    "operationId": "getListX",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-H",
+      "required": true,
+      "schema": {
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/CornerFree"
+           },
+           {
+            "enum": [
+             null
+            ],
+            "nullable": true,
+            "type": "object"
+           }
+          ]
+         },
+         "type": "array"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/map": {
+   "put": {
+    "operationId": "putMap",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": {
+         "$ref": "#/components/schemas/CornerAddressInput"
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "$ref": "#/components/schemas/CornerAddress"
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "413": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Request body too large"
+     },
+     "415": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Unsupported Content-Type"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/names": {
+   "post": {
+    "operationId": "postNames",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "A": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/ApiErrorInput"
+           },
+           {
+            "enum": [
+             null
+            ],
+            "nullable": true,
+            "type": "object"
+           }
+          ]
+         },
+         "C": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/ClientInput"
+           },
+           {
+            "enum": [
+             null
+            ],
+            "nullable": true,
+            "type": "object"
+           }
+          ]
+         },
+         "E": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/ErrorInput"
+           },
+           {
+            "enum": [
+             null
+            ],
+            "nullable": true,
+            "type": "object"
+           }
+          ]
+         },
+         "F": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/FieldErrorInput"
+           },
+           {
+            "enum": [
+             null
+            ],
+            "nullable": true,
+            "type": "object"
+           }
+          ]
+         },
+         "V": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/ValidationErrorInput"
+           },
+           {
+            "enum": [
+             null
+            ],
+            "nullable": true,
+            "type": "object"
+           }
+          ]
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "A": {
+           "$ref": "#/components/schemas/ApiError"
+          },
+          "C": {
+           "$ref": "#/components/schemas/Client"
+          },
+          "E": {
+           "$ref": "#/components/schemas/Error2"
+          },
+          "F": {
+           "$ref": "#/components/schemas/FieldError2"
+          },
+          "V": {
+           "$ref": "#/components/schemas/ValidationError2"
+          }
+         },
+         "required": [
+          "E",
+          "F",
+          "V",
+          "A",
+          "C"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "413": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Request body too large"
+     },
+     "415": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Unsupported Content-Type"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/no-body": {
+   "get": {
+    "operationId": "getNoBody",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "format": "int64",
+         "type": "integer"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/node": {
+   "get": {
+    "operationId": "getNode",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CornerNode"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/only-in": {
+   "post": {
+    "operationId": "postOnlyIn",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "kept": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/CornerFreeInput"
+           },
+           {
+            "enum": [
+             null
+            ],
+            "nullable": true,
+            "type": "object"
+           }
+          ]
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "413": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Request body too large"
+     },
+     "415": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Unsupported Content-Type"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/op": {
+   "get": {
+    "operationId": "日本",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "format": "int64",
+         "type": "integer"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/op2": {
+   "get": {
+    "operationId": "9_é-~x",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "format": "int64",
+         "type": "integer"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/raw": {
+   "get": {
+    "operationId": "getRaw",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Success"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  },
+  "/rules": {
+   "post": {
+    "operationId": "postRules",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "address": {
+          "allOf": [
+           {
+            "$ref": "#/components/schemas/CornerAddressInput"
+           }
+          ],
+          "description": "where it goes"
+         },
+         "address_p": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/CornerAddressInput"
+           },
+           {
+            "enum": [
+             null
+            ],
+            "nullable": true,
+            "type": "object"
+           }
+          ],
+          "description": "or not"
+         },
+         "any_l": {
+          "items": {},
+          "nullable": true,
+          "type": "array"
+         },
+         "any_m": {
+          "additionalProperties": {},
+          "nullable": true,
+          "type": "object"
+         },
+         "arr_req": {
+          "items": {
+           "$ref": "#/components/schemas/CornerAddressInput"
+          },
+          "minItems": 2,
+          "type": "array"
+         },
+         "bytes": {
+          "items": {
+           "format": "byte",
+           "type": "string"
+          },
+          "nullable": true,
+          "type": "array"
+         },
+         "bytes_min": {
+          "format": "byte",
+          "minLength": 4,
+          "type": "string"
+         },
+         "bytes_req": {
+          "format": "byte",
+          "minLength": 1,
+          "type": "string"
+         },
+         "deep": {
+          "items": {
+           "items": {
+            "items": {
+             "items": {
+              "items": {
+               "items": {
+                "items": {
+                 "items": {
+                  "items": {
+                   "items": {
+                    "format": "int64",
+                    "type": "integer"
+                   },
+                   "type": "array"
+                  },
+                  "type": "array"
+                 },
+                 "type": "array"
+                },
+                "type": "array"
+               },
+               "type": "array"
+              },
+              "type": "array"
+             },
+             "type": "array"
+            },
+            "type": "array"
+           },
+           "type": "array"
+          },
+          "nullable": true,
+          "type": "array"
+         },
+         "exact": {
+          "format": "int64",
+          "minimum": 9007199254740993,
+          "nullable": true,
+          "type": "integer"
+         },
+         "f32_open": {
+          "exclusiveMaximum": true,
+          "exclusiveMinimum": true,
+          "maximum": 1,
+          "minimum": 0,
+          "nullable": true,
+          "type": "number"
+         },
+         "f64_big": {
+          "maximum": 1000000000000000000000,
+          "nullable": true,
+          "type": "number"
+         },
+         "f64_most": {
+          "exclusiveMinimum": true,
+          "maximum": 10000000000000000000000,
+          "minimum": -100000000000000000000,
+          "nullable": true,
+          "type": "number"
+         },
+         "fold": {
+          "nullable": true,
+          "type": "string"
+         },
+         "free": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/CornerFreeInput"
+           },
+           {
+            "enum": [
+             null
+            ],
+            "nullable": true,
+            "type": "object"
+           }
+          ]
+         },
+         "free_l": {
+          "items": {
+           "$ref": "#/components/schemas/CornerFreeInput"
+          },
+          "minItems": 1,
+          "nullable": true,
+          "type": "array"
+         },
+         "i64_big": {
+          "format": "int64",
+          "maximum": 9223372036854775807,
+          "minimum": 9007199254740993,
+          "nullable": true,
+          "type": "integer"
+         },
+         "i8_edge": {
+          "exclusiveMaximum": true,
+          "exclusiveMinimum": true,
+          "maximum": 127,
+          "minimum": -128,
+          "nullable": true,
+          "type": "integer"
+         },
+         "i8_open": {
+          "maximum": 127,
+          "minimum": -128,
+          "nullable": true,
+          "type": "integer"
+         },
+         "i8_wide": {
+          "maximum": 127,
+          "minimum": -128,
+          "nullable": true,
+          "type": "integer"
+         },
+         "inline": {
+          "nullable": true,
+          "properties": {
+           "in": {
+            "anyOf": [
+             {
+              "$ref": "#/components/schemas/CornerInlineInput"
+             },
+             {
+              "enum": [
+               null
+              ],
+              "nullable": true,
+              "type": "object"
+             }
+            ]
+           },
+           "param": {
+            "nullable": true,
+            "type": "string"
+           }
+          },
+          "type": "object"
+         },
+         "json_id": {
+          "example": [
+           1
+          ]
+         },
+         "kanji": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/AnonymousInput"
+           },
+           {
+            "enum": [
+             null
+            ],
+            "nullable": true,
+            "type": "object"
+           }
+          ]
+         },
+         "level_min": {
+          "nullable": true,
+          "type": "string"
+         },
+         "level_one": {
+          "example": "high",
+          "nullable": true,
+          "type": "string"
+         },
+         "list_len": {
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+         },
+         "list_req0": {
+          "items": {
+           "type": "string"
+          },
+          "minItems": 0,
+          "type": "array"
+         },
+         "long": {
+          "example": 5,
+          "format": "int64",
+          "minimum": 1,
+          "nullable": true,
+          "type": "integer"
+         },
+         "map_req": {
+          "additionalProperties": {
+           "format": "int64",
+           "type": "integer"
+          },
+          "minProperties": 1,
+          "type": "object"
+         },
+         "multi": {
+          "nullable": true,
+          "type": "string"
+         },
+         "one_float": {
+          "enum": [
+           1.5,
+           2,
+           null
+          ],
+          "nullable": true,
+          "type": "number"
+         },
+         "one_max": {
+          "enum": [
+           "a",
+           null
+          ],
+          "maxLength": 2,
+          "nullable": true,
+          "type": "string"
+         },
+         "one_p": {
+          "enum": [
+           "a",
+           "b",
+           null
+          ],
+          "nullable": true,
+          "type": "string"
+         },
+         "params": {
+          "nullable": true,
+          "properties": {
+           "Q": {
+            "nullable": true,
+            "type": "string"
+           },
+           "h": {
+            "nullable": true,
+            "type": "string"
+           }
+          },
+          "type": "object"
+         },
+         "quoted": {
+          "example": "7",
+          "nullable": true,
+          "pattern": "^-?\\d+$",
+          "type": "string"
+         },
+         "quoted_b": {
+          "example": "true",
+          "nullable": true,
+          "pattern": "^(true|false)$",
+          "type": "string"
+         },
+         "quoted_i": {
+          "nullable": true,
+          "pattern": "^-?\\d+$",
+          "type": "string"
+         },
+         "quoted_l": {
+          "items": {
+           "format": "int64",
+           "type": "integer"
+          },
+          "nullable": true,
+          "type": "array"
+         },
+         "quoted_n": {
+          "nullable": true,
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][-+]?\\d+)?$",
+          "type": "string"
+         },
+         "quoted_p": {
+          "nullable": true,
+          "pattern": "^-?\\d+$",
+          "type": "string"
+         },
+         "quoted_r": {
+          "pattern": "^\\d+$",
+          "type": "string"
+         },
+         "quoted_w": {
+          "nullable": true,
+          "type": "string"
+         },
+         "raw": {
+          "example": "\"x\""
+         },
+         "raw_msg": {
+          "example": "{\"a\":1}"
+         },
+         "raw_p": {
+          "items": {},
+          "nullable": true,
+          "type": "array"
+         },
+         "req0": {
+          "minLength": 0,
+          "type": "string"
+         },
+         "req3": {
+          "minLength": 3,
+          "type": "string"
+         },
+         "req_len": {
+          "maxLength": 3,
+          "minLength": 3,
+          "type": "string"
+         },
+         "req_max": {
+          "maxLength": 3,
+          "minLength": 1,
+          "type": "string"
+         },
+         "text_id": {
+          "nullable": true,
+          "type": "string"
+         },
+         "tighter": {
+          "format": "int64",
+          "maximum": 7,
+          "minimum": 5,
+          "nullable": true,
+          "type": "integer"
+         },
+         "u16_same": {
+          "maximum": 65535,
+          "minimum": 0,
+          "nullable": true,
+          "type": "integer"
+         },
+         "u8_both": {
+          "exclusiveMaximum": true,
+          "exclusiveMinimum": true,
+          "maximum": 9,
+          "minimum": 3,
+          "nullable": true,
+          "type": "integer"
+         },
+         "u8_low": {
+          "maximum": 255,
+          "minimum": 0,
+          "nullable": true,
+          "type": "integer"
+         },
+         "when": {
+          "description": "the day",
+          "example": "2026-12-30T08:00:00Z",
+          "format": "date-time",
+          "nullable": true,
+          "type": "string"
+         },
+         "wide": {
+          "minimum": 0,
+          "nullable": true,
+          "type": "integer"
+         },
+         "wide_l": {
+          "items": {
+           "format": "int64",
+           "type": "integer"
+          },
+          "nullable": true,
+          "type": "array"
+         },
+         "word": {
+          "enum": [
+           "x",
+           "y",
+           null
+          ],
+          "example": "x",
+          "nullable": true,
+          "type": "string"
+         },
+         "word_min": {
+          "minLength": 2,
+          "type": "string"
+         }
+        },
+        "required": [
+         "req0",
+         "req3",
+         "req_len",
+         "req_max",
+         "list_req0",
+         "list_len",
+         "map_req",
+         "word_min",
+         "quoted_r",
+         "bytes_req",
+         "bytes_min",
+         "address",
+         "arr_req"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CornerRules"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Malformed request (for example an invalid JSON body or parameter)"
+     },
+     "413": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Request body too large"
+     },
+     "415": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Unsupported Content-Type"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ValidationError"
+        }
+       }
+      },
+      "description": "Validation failed"
+     },
+     "500": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Internal server error"
+     }
+    }
+   }
+  }
+ }
+}

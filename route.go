@@ -27,8 +27,8 @@ func errorsFull(errs []FieldError, limit int) bool {
 // capErrors trims errs to the limit (a field with several failing rules can
 // add more than one past the check).
 func capErrors(errs []FieldError, limit int) []FieldError {
-	if limit > 0 && len(errs) > limit {
-		return errs[:limit]
+	if limit > 0 {
+		return errs[:min(len(errs), limit)]
 	}
 	return errs
 }
@@ -262,7 +262,6 @@ func (g *Group) target(path string, opts []RouteOption) (*App, string, []RouteOp
 // group's middlewares and options apply.
 func Route[In, Out any](r Router, method, path string, fn func(*Ctx, In) (Out, error), opts ...RouteOption) Endpoint[In, Out] {
 	a, full, merged := r.target(path, opts)
-	checkMethod(method, full)
 	cfg := newRouteConfig(merged)
 	if cfg.status < 200 || cfg.status > 599 {
 		panic(fmt.Sprintf("aemeath: %s %s: Status(%d) is not a status a successful response can have; use 200 to 599", method, full, cfg.status))
@@ -441,7 +440,7 @@ func bind(c *Ctx, in any, info *inputInfo) (err error) {
 	}
 
 	v := reflect.ValueOf(in).Elem()
-	for v.Kind() == reflect.Pointer {
+	for v.Kind() == reflect.Pointer { // null, or no body
 		if v.IsNil() {
 			v.Set(reflect.New(v.Type().Elem()))
 		}
@@ -501,7 +500,7 @@ func bindParams(c *Ctx, v reflect.Value, info *inputInfo) (zeros [][]int, err er
 		fv, _ := fieldByPath(v, pf.Path, true)
 		fv.SetZero() // a client can never set these through the JSON body
 
-		if src == "query" && fv.Kind() == reflect.Slice && !isBytes(fv.Type()) && !isTextType(fv.Type()) {
+		if src == "query" && fv.Kind() == reflect.Slice && isRepeated(fv.Type(), len(c.R.URL.Query()[name])) {
 			vals := c.R.URL.Query()[name]
 			if len(vals) == 0 {
 				continue
@@ -550,16 +549,23 @@ func bindParams(c *Ctx, v reflect.Value, info *inputInfo) (zeros [][]int, err er
 
 var textUnmarshalerType = reflect.TypeFor[encoding.TextUnmarshaler]()
 
+// isRepeated reports whether n values fill a t one by one (?tag=a&tag=b). A list
+// that reads itself from text (?ids=1,2 with UnmarshalText) does so when there
+// is one.
+func isRepeated(t reflect.Type, n int) bool {
+	return t.Kind() == reflect.Slice && (n > 1 || !readsText(t))
+}
+
 // paramFillable reports whether setField can fill a field of type t from one
 // text value; a query parameter may also be a slice of such values (?tag=a&tag=b).
 func paramFillable(t reflect.Type, query bool) bool {
-	if query && t.Kind() == reflect.Slice && !isBytes(t) && !isTextType(t) {
+	if query && t.Kind() == reflect.Slice && !isBytes(t) && !readsText(t) {
 		return paramFillable(t.Elem(), false) // query=false: a slice of slices is refused
 	}
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
-	if reflect.PointerTo(t).Implements(textUnmarshalerType) {
+	if readsText(t) {
 		return true
 	}
 	switch t.Kind() {
@@ -590,7 +596,7 @@ func hasNUL(v reflect.Value) bool {
 	case reflect.String:
 		return strings.IndexByte(v.String(), 0) >= 0
 	case reflect.Pointer, reflect.Interface:
-		return !v.IsNil() && hasNUL(v.Elem())
+		return hasNUL(v.Elem())
 	case reflect.Struct:
 		for i := range v.NumField() {
 			if hasNUL(v.Field(i)) {
@@ -617,12 +623,10 @@ func hasNUL(v reflect.Value) bool {
 // Types implementing encoding.TextUnmarshaler (time.Time, UUID types, ...) are supported.
 func setField(fv reflect.Value, raw string) error {
 	if fv.Kind() == reflect.Pointer {
-		if fv.IsNil() {
-			fv.Set(reflect.New(fv.Type().Elem()))
-		}
+		fv.Set(reflect.New(fv.Type().Elem()))
 		return setField(fv.Elem(), raw)
 	}
-	if fv.CanAddr() && fv.Addr().Type().Implements(textUnmarshalerType) {
+	if fv.Addr().Type().Implements(textUnmarshalerType) {
 		return fv.Addr().Interface().(encoding.TextUnmarshaler).UnmarshalText([]byte(raw))
 	}
 	switch fv.Kind() {
@@ -664,7 +668,7 @@ func setField(fv reflect.Value, raw string) error {
 			return err
 		}
 		fv.SetBool(b)
-	default:
+	default: // several values for a list that only reads itself from one text
 		return fmt.Errorf("type %s is not supported", fv.Kind())
 	}
 	return nil

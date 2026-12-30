@@ -2,6 +2,7 @@ package aemeath
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -34,14 +35,14 @@ func (a *App) TypeScriptClient() string {
 	for _, e := range g.order {
 		if e.inName != "" {
 			fmt.Fprintf(&b, "export interface %s {\n", e.inName)
-			for _, line := range g.fields(e.typ, 0, true) {
+			for _, line := range g.fields(e.typ, true) {
 				fmt.Fprintf(&b, "  %s;\n", line)
 			}
 			b.WriteString("}\n\n")
 		}
 		if e.outName != "" {
 			fmt.Fprintf(&b, "export interface %s {\n", e.outName)
-			for _, line := range g.fields(e.typ, 0, false) {
+			for _, line := range g.fields(e.typ, false) {
 				fmt.Fprintf(&b, "  %s;\n", line)
 			}
 			b.WriteString("}\n\n")
@@ -106,25 +107,14 @@ func writeFileIfChanged(path string, content []byte) error {
 	if err != nil {
 		return err
 	}
-	tmpName := tmp.Name()
-	if _, err := tmp.Write(content); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(tmpName)
-		return err
+	_, err = tmp.Write(content)
+	if err = errors.Join(err, tmp.Close(), os.Chmod(tmp.Name(), 0o644)); err == nil {
+		err = os.Rename(tmp.Name(), path)
 	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmpName)
-		return err
+	if err != nil {
+		_ = os.Remove(tmp.Name())
 	}
-	if err := os.Chmod(tmpName, 0o644); err != nil {
-		_ = os.Remove(tmpName)
-		return err
-	}
-	if err := os.Rename(tmpName, path); err != nil {
-		_ = os.Remove(tmpName)
-		return err
-	}
-	return nil
+	return err
 }
 
 // EnableClient registers the generated TypeScript sources:
@@ -345,10 +335,9 @@ func (g *tsGen) scanInput(t reflect.Type, method string) {
 	}
 	json := bodyMethod(method) && len(formFields(t)) == 0 // one body: a form or JSON
 	for _, f := range flatFields(t) {
-		if isFileType(f.Type) {
-			continue
-		}
-		if src, _ := paramSource(f.StructField); src != "" || json || formName(f.StructField) != "" {
+		// json:"-" keeps a field to the server: so does its type. Parameters and
+		// form values are texts and numbers, which have no type to declare.
+		if json && !jsonSkipped(f.StructField) {
 			g.scanType(f.Type, true)
 		}
 	}
@@ -365,7 +354,7 @@ func (g *tsGen) scanType(t reflect.Type, input bool) {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
-	if isCustomJSON(t) || isTextType(t) {
+	if isCustomJSON(t) || travelsAsText(t, input) {
 		return
 	}
 	switch t.Kind() {
@@ -413,9 +402,6 @@ func (g *tsGen) scanType(t reflect.Type, input bool) {
 func (g *tsGen) assignNames() {
 	for _, e := range g.order {
 		base := upperFirst(tsIdent(typeName(e.typ)))
-		if base == "" {
-			base = "Anonymous"
-		}
 		both := e.useIn && e.useOut
 		if e.useIn {
 			name := base
@@ -438,10 +424,7 @@ func (g *tsGen) assignNames() {
 // with the whole path of its arguments, Page[github.com/you/shop/models.User];
 // here that is PageUser.
 func typeName(t reflect.Type) string {
-	base, args, generic := strings.Cut(t.Name(), "[")
-	if !generic {
-		return base
-	}
+	base, args, _ := strings.Cut(t.Name(), "[")
 	for _, arg := range strings.FieldsFunc(args, func(r rune) bool { return strings.ContainsRune("[],* {};", r) }) {
 		base += upperFirst(arg[strings.LastIndexByte(arg, '.')+1:])
 	}
@@ -465,17 +448,14 @@ func (g *tsGen) register(t reflect.Type, input bool) string {
 	return e.outName
 }
 
-func (g *tsGen) typeRef(t reflect.Type, depth int, input bool) string {
-	if depth > maxSchemaDepth {
-		return "unknown"
-	}
+func (g *tsGen) typeRef(t reflect.Type, input bool) string {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 	if isCustomJSON(t) {
 		return "unknown" // MarshalJSON / json.RawMessage: any JSON value
 	}
-	if isTextType(t) {
+	if travelsAsText(t, input) {
 		return "string"
 	}
 	if t == jsonNumberType {
@@ -490,20 +470,18 @@ func (g *tsGen) typeRef(t reflect.Type, depth int, input bool) string {
 		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
 		reflect.Float32, reflect.Float64:
 		return "number"
-	case reflect.Slice:
+	case reflect.Slice, reflect.Array:
 		if isBytes(t) {
 			return "string"
 		}
-		return "Array<" + g.elemRef(t.Elem(), depth+1, input) + ">"
-	case reflect.Array:
-		return "Array<" + g.elemRef(t.Elem(), depth+1, input) + ">"
+		return "Array<" + g.elemRef(t.Elem(), input) + ">"
 	case reflect.Map:
-		return "Record<string, " + g.elemRef(t.Elem(), depth+1, input) + ">"
+		return "Record<string, " + g.elemRef(t.Elem(), input) + ">"
 	case reflect.Struct:
 		if t.Name() != "" {
 			return g.register(t, input)
 		}
-		lines := g.fields(t, depth+1, input)
+		lines := g.fields(t, input)
 		if len(lines) == 0 {
 			return "Record<string, never>"
 		}
@@ -514,33 +492,30 @@ func (g *tsGen) typeRef(t reflect.Type, depth int, input bool) string {
 
 // elemRef is the type of an element of a slice, array or map. In a response,
 // a nil pointer inside a collection is JSON null.
-func (g *tsGen) elemRef(t reflect.Type, depth int, input bool) string {
-	ref := g.typeRef(t, depth, input)
+func (g *tsGen) elemRef(t reflect.Type, input bool) string {
+	ref := g.typeRef(t, input)
 	if !input && elemNullable(t) && ref != "unknown" {
 		ref += " | null"
 	}
 	return ref
 }
 
-func (g *tsGen) fields(t reflect.Type, depth int, input bool) []string {
+func (g *tsGen) fields(t reflect.Type, input bool) []string {
 	var lines []string
 	for _, f := range nestedFields(t) {
-		if line, ok := g.field(f, depth, input); ok {
+		if line, ok := g.field(f, input); ok {
 			lines = append(lines, line)
 		}
 	}
 	return lines
 }
 
-func (g *tsGen) field(f reflect.StructField, depth int, input bool) (string, bool) {
-	if !f.IsExported() {
-		return "", false
-	}
+func (g *tsGen) field(f reflect.StructField, input bool) (string, bool) {
 	if jsonSkipped(f) {
 		return "", false
 	}
 	name := jsonName(f)
-	typ := g.fieldType(f, depth, input)
+	typ := g.fieldType(f, input)
 	opt := outputOptional(f)
 	if input {
 		opt = !inputRequired(f)
@@ -550,7 +525,7 @@ func (g *tsGen) field(f reflect.StructField, depth int, input bool) (string, boo
 
 // fieldType is the TypeScript type of a field: a literal union for `oneof`
 // (input only), otherwise the plain type, plus null where Go can send null.
-func (g *tsGen) fieldType(f reflect.StructField, depth int, input bool) string {
+func (g *tsGen) fieldType(f reflect.StructField, input bool) string {
 	typ := ""
 	if input {
 		typ = oneofUnion(f)
@@ -559,7 +534,7 @@ func (g *tsGen) fieldType(f reflect.StructField, depth int, input bool) string {
 		}
 	}
 	if typ == "" {
-		typ = g.typeRef(f.Type, depth, input)
+		typ = g.typeRef(f.Type, input)
 		if jsonQuoted(f) {
 			typ = "string" // `json:",string"`: the number travels as a JSON string
 		}
@@ -581,7 +556,7 @@ func emptyIsAbsent(f reflect.StructField) bool {
 
 // oneofUnion turns `validate:"oneof=a b c"` into "a" | "b" | "c".
 func oneofUnion(f reflect.StructField) string {
-	if !strings.Contains(f.Tag.Get("validate"), "oneof") || wireClass(f.Type) == kindOther {
+	if wireClass(f.Type) == kindOther {
 		return ""
 	}
 	_, rules := parseRules(reflect.TypeOf(struct{}{}), f)
@@ -609,12 +584,12 @@ func oneofUnion(f reflect.StructField) string {
 // int and uint are left out too, although they are 64 bits on a 64-bit
 // server: they hold counts and auto-increment ids, and a note on every int
 // would be ignored (see docs/guide/typescript.md, "Large integers").
-func wide64(f reflect.StructField) bool {
+func wide64(f reflect.StructField, input bool) bool {
 	t := f.Type
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
-	if jsonQuoted(f) || t == reflect.TypeFor[time.Duration]() || isCustomJSON(t) || isTextType(t) {
+	if jsonQuoted(f) || t == reflect.TypeFor[time.Duration]() || isCustomJSON(t) || travelsAsText(t, input) {
 		return false
 	}
 	return t.Kind() == reflect.Int64 || t.Kind() == reflect.Uint64
@@ -646,7 +621,7 @@ func tsDoc(f reflect.StructField, input bool) string {
 	if ex := f.Tag.Get("example"); ex != "" {
 		parts = append(parts, "@example "+ex)
 	}
-	if wide64(f) {
+	if wide64(f, input) {
 		parts = append(parts, "("+f.Type.String()+": above 2^53 a JavaScript number loses precision; tag the Go field `json:\",string\"` to send it as a string)")
 	}
 	if len(parts) == 0 {
@@ -691,17 +666,17 @@ func (g *tsGen) operation(s routeSpec, name string) tsOp {
 			src, pname := paramSource(f)
 			switch {
 			case src == "path":
-				pathP = append(pathP, tsDoc(f, true)+tsField(pname, g.fieldType(f, 1, true), false))
+				pathP = append(pathP, tsDoc(f, true)+tsField(pname, g.fieldType(f, true), false))
 				declared[pname] = true
 			case src == "query":
 				opt := !hasRequired(f)
-				queryP = append(queryP, tsDoc(f, true)+tsField(pname, g.fieldType(f, 1, true), opt))
+				queryP = append(queryP, tsDoc(f, true)+tsField(pname, g.fieldType(f, true), opt))
 				if !opt {
 					queryReq = true
 				}
 			case src == "header":
 				opt := !hasRequired(f)
-				headerP = append(headerP, tsDoc(f, true)+tsField(pname, g.fieldType(f, 1, true), opt))
+				headerP = append(headerP, tsDoc(f, true)+tsField(pname, g.fieldType(f, true), opt))
 				if !opt {
 					headerReq = true
 				}
@@ -715,7 +690,7 @@ func (g *tsGen) operation(s routeSpec, name string) tsOp {
 				case fileHeaderSliceType:
 					ty = "(File | Blob)[]"
 				default:
-					ty = g.fieldType(f, 1, true)
+					ty = g.fieldType(f, true)
 				}
 				if isFileType(f.Type) && acceptsNull(f, true) {
 					ty += " | null" // as in the Zod schema; the client leaves it out
@@ -726,7 +701,7 @@ func (g *tsGen) operation(s routeSpec, name string) tsOp {
 					formReq = true
 				}
 			case bodyMethod(s.method) && len(formFields(t)) == 0:
-				if line, ok := g.field(f, 1, true); ok {
+				if line, ok := g.field(f, true); ok {
 					bodyP = append(bodyP, line)
 					if inputRequired(f) {
 						bodyReq = true
@@ -738,7 +713,6 @@ func (g *tsGen) operation(s routeSpec, name string) tsOp {
 	for _, m := range pathParamRe.FindAllStringSubmatch(s.path, -1) {
 		if !declared[m[1]] {
 			pathP = append(pathP, tsField(m[1], "string", false))
-			declared[m[1]] = true
 		}
 	}
 
@@ -765,7 +739,7 @@ func (g *tsGen) operation(s routeSpec, name string) tsOp {
 		needInput = needInput || bodyReq
 	} else if wholeBody(s) { // a list, a map or one value
 		bodyReq = typeNeedsValue(t)
-		segs = append(segs, "body"+optMark(!bodyReq)+": "+g.typeRef(t, 1, true))
+		segs = append(segs, "body"+optMark(!bodyReq)+": "+g.typeRef(t, true))
 		needInput = needInput || bodyReq
 	}
 	sig, arg := "", "{}"
@@ -801,7 +775,7 @@ func (g *tsGen) outType(s routeSpec) string {
 	case s.out == reflect.TypeFor[Handled]():
 		return "unknown"
 	}
-	out := g.typeRef(s.out, 0, false)
+	out := g.typeRef(s.out, false)
 	if elemNullable(s.out) && out != "unknown" {
 		out += " | null" // a handler that returns nil without an error
 	}
@@ -819,7 +793,7 @@ func optMark(opt bool) string {
 // is what Zod's .optional() produces, so the types also compile with
 // exactOptionalPropertyTypes (z.ZodType<T> annotations check them).
 func tsField(name, typ string, opt bool) string {
-	if opt && typ != "unknown" && typ != "any" {
+	if opt && typ != "unknown" {
 		typ += " | undefined"
 	}
 	return tsKey(name) + optMark(opt) + ": " + typ
@@ -847,13 +821,14 @@ func hasJSONOption(f reflect.StructField, name string) bool {
 
 // jsonQuoted reports whether encoding/json sends the field as a JSON string
 // because of the `,string` option, which applies to numbers and booleans
-// (directly or through one unnamed pointer).
+// (directly or through one pointer; before encoding/json on v2, one without a
+// name).
 func jsonQuoted(f reflect.StructField) bool {
 	if !hasJSONOption(f, "string") {
 		return false
 	}
 	t := f.Type
-	if t.Kind() == reflect.Pointer && t.Name() == "" {
+	if t.Kind() == reflect.Pointer && (t.Name() == "" || jsonV2) {
 		t = t.Elem()
 	}
 	if t == jsonNumberType {
@@ -896,7 +871,7 @@ func hasOmitEmpty(f reflect.StructField) bool {
 // encoding/json then writes the text's own JSON inside a string, "\"x\"".
 func doubleQuoted(f reflect.StructField) bool {
 	t := f.Type
-	if t.Kind() == reflect.Pointer && t.Name() == "" {
+	if t.Kind() == reflect.Pointer && (t.Name() == "" || jsonV2) {
 		t = t.Elem()
 	}
 	return hasJSONOption(f, "string") && t.Kind() == reflect.String && t != jsonNumberType && !isTextType(t) && !isCustomJSON(t)
@@ -913,10 +888,8 @@ func (s routeSpec) opID() string {
 		b.WriteString("Root")
 	}
 	for _, seg := range strings.Split(trimmed, "/") {
-		if seg == "" {
-			continue
-		}
-		if m := pathParamRe.FindStringSubmatch(seg); m != nil && m[0] == seg {
+		if m := pathParamRe.FindStringSubmatch(seg); m != nil { // a wildcard is a whole segment
+
 			fmt.Fprintf(&b, "By%s", pascal(m[1]))
 			continue
 		}
@@ -968,11 +941,8 @@ func acceptsNull(f reflect.StructField, input bool) bool {
 	if !input {
 		return f.Type.Kind() == reflect.Pointer || (nilIsNull && nilable(f.Type))
 	}
-	if src, _ := paramSource(f); src != "" || formName(f) != "" || isFileType(f.Type) {
+	if src, _ := paramSource(f); src != "" || formName(f) != "" {
 		return pointerLike && !hasRequired(f)
-	}
-	if f.Type.Kind() == reflect.Pointer {
-		return !hasRequired(f)
 	}
 	return !inputRequired(f)
 }

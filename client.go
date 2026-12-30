@@ -77,11 +77,7 @@ func (e Endpoint[In, Out]) Call(ctx context.Context, c *Client, in In) (Out, err
 	if len(enc.query) > 0 {
 		target += "?" + enc.query.Encode()
 	}
-	var rd io.Reader
-	if enc.body != nil {
-		rd = bytes.NewReader(enc.body)
-	}
-	req, err := http.NewRequestWithContext(ctx, e.Method, target, rd)
+	req, err := http.NewRequestWithContext(ctx, e.Method, target, bytes.NewReader(enc.body))
 	if err != nil {
 		return out, err
 	}
@@ -115,7 +111,7 @@ func (e Endpoint[In, Out]) Call(ctx context.Context, c *Client, in In) (Out, err
 	if len(data) > maxClientResponseBytes {
 		return out, fmt.Errorf("aemeath: response exceeds %d bytes", maxClientResponseBytes)
 	}
-	if res.StatusCode < 200 || res.StatusCode > 299 {
+	if res.StatusCode/100 != 2 {
 		he := &HTTPError{}
 		_ = json.Unmarshal(data, he)
 		he.Code = res.StatusCode
@@ -144,13 +140,11 @@ type encodedRequest struct {
 // encoding.TextMarshaler (time.Time, UUID types, ...) use it, and a value it
 // refuses has no text to send.
 func formatParam(v reflect.Value) (string, error) {
-	if v.CanInterface() {
-		p := reflect.New(v.Type()) // has the methods of the value and of the pointer
-		p.Elem().Set(v)
-		if tm, ok := p.Interface().(encoding.TextMarshaler); ok {
-			b, err := tm.MarshalText()
-			return string(b), err
-		}
+	p := reflect.New(v.Type()) // has the methods of the value and of the pointer
+	p.Elem().Set(v)
+	if tm, ok := p.Interface().(encoding.TextMarshaler); ok {
+		b, err := tm.MarshalText()
+		return string(b), err
 	}
 	// By kind, not fmt.Sprint: that asks String and Error, so time.Second
 	// went out as "1s" and an enum as its name, which the server refuses.
@@ -180,12 +174,8 @@ func badParam(src, name string, err error) error {
 func encodeRequest(method, pattern string, in any) (encodedRequest, error) {
 	enc := encodedRequest{path: openAPIPath(pattern), query: url.Values{}, header: http.Header{}}
 	v := reflect.ValueOf(in)
-	for v.IsValid() && (v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface) {
-		if v.IsNil() {
-			v = reflect.Value{}
-			break
-		}
-		v = v.Elem()
+	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
+		v = v.Elem() // of nil: not valid
 	}
 	if !v.IsValid() {
 		return enc, nil
@@ -205,7 +195,9 @@ func encodeRequest(method, pattern string, in any) (encodedRequest, error) {
 		if src == "" {
 			continue
 		}
-		paramNames = append(paramNames, jsonName(ff.StructField))
+		if !jsonSkipped(ff.StructField) { // else not in the body, where its name may be another field's
+			paramNames = append(paramNames, jsonName(ff.StructField))
+		}
 		fv, ok := fieldByPath(v, ff.Path, false)
 		emptyPath := func() error {
 			if strings.Contains(pattern, "{"+name+"...}") { // the rest of the address, which may be nothing
@@ -238,7 +230,7 @@ func encodeRequest(method, pattern string, in any) (encodedRequest, error) {
 		}
 
 		// Repeated query keys for slices: ?tag=a&tag=b
-		if src == "query" && !nilPtr && raw.Kind() == reflect.Slice && !isBytes(raw.Type()) && !isTextType(raw.Type()) {
+		if src == "query" && raw.Kind() == reflect.Slice && !isTextType(raw.Type()) {
 			for j := 0; j < raw.Len(); j++ {
 				e := raw.Index(j)
 				for e.Kind() == reflect.Pointer && !e.IsNil() {

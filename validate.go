@@ -73,10 +73,7 @@ func exactRat(s string, f float64) *big.Rat {
 	if math.Abs(f) < exactFloatLimit {
 		return nil
 	}
-	r, ok := new(big.Rat).SetString(s)
-	if !ok {
-		return nil
-	}
+	r, _ := new(big.Rat).SetString(s) // nil for what is no number
 	return r
 }
 
@@ -259,7 +256,7 @@ func wireClass(t reflect.Type) kindClass {
 		t = t.Elem()
 	}
 	class := classOf(t)
-	if isCustomJSON(t) || t == jsonNumberType || (class != kindString && isTextType(t)) {
+	if isCustomJSON(t) || t == jsonNumberType || (class != kindString && readsText(t)) {
 		return kindOther
 	}
 	return class
@@ -284,7 +281,7 @@ func emptyIsMissing(f reflect.StructField) reflect.Kind {
 		return reflect.Invalid
 	case t.Kind() != reflect.String && t.Kind() != reflect.Slice && t.Kind() != reflect.Map:
 		return reflect.Invalid
-	case isTextType(t), isBytes(t):
+	case readsText(t), isBytes(t):
 		return reflect.String // net.IP, []byte: a list in Go, text in JSON
 	}
 	return t.Kind()
@@ -408,7 +405,7 @@ func parseRules(owner reflect.Type, f reflect.StructField) (required bool, rules
 		}
 		rules = append(rules, r)
 	}
-	why := unsatisfiable(rules, class)
+	why := unsatisfiable(rules)
 	if why == "" && hasRule(rules, "oneof") && len(oneofAllowed(f.Type, rules)) == 0 {
 		why = "every oneof value breaks another rule"
 	}
@@ -452,15 +449,14 @@ values:
 	return allowed
 }
 
-// unsatisfiable explains why no value can pass rules together (min above
-// max, gt=5 with lt=5, oneof values all outside the bounds), or returns "".
+// unsatisfiable explains why no value can pass the bounds in rules together
+// (min above max, gt=5 with lt=5), or returns "". For oneof see oneofAllowed.
 // For numbers min and max mean gte and lte; for strings, slices and maps they
 // bound the length, as len does.
-func unsatisfiable(rules []rule, class kindClass) string {
+func unsatisfiable(rules []rule) string {
 	lo, hi := math.Inf(-1), math.Inf(1)
 	loOpen, hiOpen := false, false
-	var oneof *rule
-	for i, r := range rules {
+	for _, r := range rules {
 		if r.needsExact() {
 			return "" // beyond 2^53 two different bounds look equal here
 		}
@@ -488,27 +484,10 @@ func unsatisfiable(rules []rule, class kindClass) string {
 			if r.num < hi {
 				hi, hiOpen = r.num, false
 			}
-		case "oneof":
-			oneof = &rules[i]
 		}
-	}
-	inside := func(x float64) bool {
-		return (x > lo || (x == lo && !loOpen)) && (x < hi || (x == hi && !hiOpen))
 	}
 	if lo > hi || (lo == hi && (loOpen || hiOpen)) {
 		return "the lower bound is not below the upper one"
-	}
-	if oneof != nil {
-		for i, o := range oneof.set {
-			x := float64(utf8.RuneCountInString(o))
-			if class == kindNumber {
-				x = oneof.nums[i]
-			}
-			if inside(x) {
-				return ""
-			}
-		}
-		return "every oneof value breaks another rule"
 	}
 	return ""
 }
@@ -518,19 +497,14 @@ func isAbsent(v reflect.Value) bool {
 	switch v.Kind() {
 	case reflect.Pointer, reflect.Interface:
 		return v.IsNil()
-	case reflect.String:
+	case reflect.String, reflect.Slice, reflect.Map:
 		return v.Len() == 0
-	case reflect.Slice, reflect.Map:
-		return v.IsNil() || v.Len() == 0
 	}
 	return v.IsZero()
 }
 
 func deref(v reflect.Value) reflect.Value {
-	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
-		if v.IsNil() {
-			return reflect.Value{}
-		}
+	for v.Kind() == reflect.Pointer {
 		v = v.Elem()
 	}
 	return v
@@ -921,11 +895,8 @@ func (p *fieldPath) name(last string) string {
 	return b.String()
 }
 
-// cutText is s up to n bytes, whole characters only.
+// cutText is the first n bytes of the longer s, whole characters only.
 func cutText(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
 	for n > 0 && !utf8.RuneStart(s[n]) {
 		n--
 	}
@@ -936,11 +907,8 @@ func cutText(s string, n int) string {
 // maps, keeping the matching part of the JSON body alongside.
 func (p *typePlan) validateNested(v reflect.Value, at *fieldPath, sent any, errs *[]FieldError, limit int, needSent *bool) {
 	v = deref(v)
-	if !v.IsValid() {
-		return
-	}
 	var empty reflect.Value // see nullAsEmpty
-	switch v.Kind() {
+	switch v.Kind() {       // of a nil pointer: none of these
 	case reflect.Struct:
 		p.validate(v, at, sent, nil, errs, limit, needSent)
 	case reflect.Slice, reflect.Array:
@@ -986,7 +954,7 @@ func (p *typePlan) validateNested(v reflect.Value, at *fieldPath, sent any, errs
 // is checked like {}, or its required fields would not be asked for. One empty
 // struct, kept in empty, serves all items of a list.
 func nullAsEmpty(v reflect.Value, empty *reflect.Value) reflect.Value {
-	if v.Kind() != reflect.Pointer || deref(v).IsValid() {
+	if deref(v).IsValid() {
 		return v
 	}
 	if !empty.IsValid() {

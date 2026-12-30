@@ -71,7 +71,7 @@ func jsonNameGroups(all []flatField) [][]int {
 	byName := map[string][]int{}
 	var names []string
 	for i, f := range all {
-		if jsonSkipped(f.StructField) || !f.IsExported() {
+		if jsonSkipped(f.StructField) {
 			continue
 		}
 		n := jsonName(f.StructField)
@@ -141,7 +141,7 @@ func checkJSONNames(t reflect.Type, seen map[reflect.Type]bool) {
 	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array || t.Kind() == reflect.Map {
 		t = t.Elem()
 	}
-	if t.Kind() != reflect.Struct || seen[t] || t == timeType || isCustomJSON(t) {
+	if t.Kind() != reflect.Struct || seen[t] || t == timeType || hasOwnJSON(t) {
 		return
 	}
 	seen[t] = true
@@ -153,7 +153,7 @@ func checkJSONNames(t reflect.Type, seen map[reflect.Type]bool) {
 			panic(fmt.Sprintf("aemeath: %s.%s: the string option of `json:%q` is for numbers and booleans; on text, encoding/json sends \"\\\"x\\\"\" and refuses \"x\"; remove it", t, f.Name, f.Tag.Get("json")))
 		}
 		if ex := f.Tag.Get("example"); ex != "" {
-			if _, err := exampleValue(f.StructField, ex); err != nil {
+			if _, err := exampleValue(f.StructField, ex, true); err != nil {
 				panic(fmt.Sprintf("aemeath: %s.%s: example %q is not a value of type %s: %v", t, f.Name, ex, f.Type, err))
 			}
 		}
@@ -316,33 +316,54 @@ var (
 // about what travels on the wire, so the generators describe it as unknown.
 // time.Time is excluded: its JSON form is known.
 //
-// So is a list or map of itself (type Menu map[string]Menu): TypeScript has no
-// short way to write it.
+// So is a list or map of itself (type Menu map[string]Menu): the generators
+// would write it for ever.
 func isCustomJSON(t reflect.Type) bool {
 	if t == timeType {
 		return false
 	}
-	if madeOfItself(t) {
-		return true
-	}
+	return hasOwnJSON(t) || madeOfItself(t)
+}
+
+// hasOwnJSON reports whether t has a MarshalJSON or UnmarshalJSON method.
+func hasOwnJSON(t reflect.Type) bool {
 	p := reflect.PointerTo(t)
 	return t.Implements(jsonMarshalerType) || p.Implements(jsonMarshalerType) || p.Implements(jsonUnmarshalerType)
 }
 
-// madeOfItself reports whether t is a list or map that leads back to t itself.
-// A plain list of one ([]Menu) is not: that is a list of something unknown.
+// madeOfItself reports whether t leads back to t itself through pointers,
+// lists, maps and structs without a name:
+//
+//	type Tree []struct { Name string; Children Tree }
+//
+// A plain list of one ([]Menu) is not: that is a list of something unknown. A
+// struct with a name ends the search, since the generators refer to it by name.
 func madeOfItself(t reflect.Type) bool {
-	if t.Name() == "" || !endless(t) {
+	if (t.Name() == "") != (t.Kind() == reflect.Struct) {
 		return false
 	}
 	seen := map[reflect.Type]bool{}
-	for e := t.Elem(); !seen[e]; e = e.Elem() {
-		if e == t {
-			return true
+	var leadsBack func(e reflect.Type) bool
+	leadsBack = func(e reflect.Type) bool {
+		if seen[e] {
+			return e == t
 		}
 		seen[e] = true
+		switch e.Kind() {
+		case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map:
+			return leadsBack(e.Elem())
+		case reflect.Struct:
+			if e.Name() == "" {
+				for _, f := range nestedFields(e) {
+					if !jsonSkipped(f) && leadsBack(f.Type) {
+						return true
+					}
+				}
+			}
+		}
+		return false
 	}
-	return false // the round is further on, without t
+	return leadsBack(t)
 }
 
 // pointerRound returns the pointer that an endless t ends in when nothing but
@@ -703,7 +724,7 @@ func jsEscape(b *strings.Builder, src string, i *int, inClass, ci bool) bool {
 			*i = len(src)
 		}
 		for _, r := range lit {
-			if strings.ContainsRune(jsSyntax, r) || (inClass && r == '-') {
+			if strings.ContainsRune(jsSyntax, r) { // never in a class: Go refuses \Q there
 				b.WriteByte('\\')
 			}
 			b.WriteRune(r)
@@ -730,6 +751,22 @@ func isBytes(t reflect.Type) bool {
 	}
 	p := reflect.PointerTo(t.Elem())
 	return !p.Implements(jsonMarshalerType) && !p.Implements(textMarshalerType)
+}
+
+// readsText reports whether a t is read from text, through UnmarshalText: a
+// parameter, a form value, a string in a JSON body.
+func readsText(t reflect.Type) bool {
+	return reflect.PointerTo(t).Implements(textUnmarshalerType) // time.Time does
+}
+
+// travelsAsText reports whether a t is text in a JSON input, or in a response.
+// Most types with MarshalText have UnmarshalText too, but not all: encoding/json
+// writes an int with only MarshalText as "red", and reads it as a number.
+func travelsAsText(t reflect.Type, input bool) bool {
+	if input {
+		return readsText(t)
+	}
+	return isTextType(t)
 }
 
 // isTextType reports whether encoding/json serializes t as a JSON string

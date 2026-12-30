@@ -21,9 +21,6 @@ const jsonV2 = true
 // the run of letters, digits and underscores it starts with, and when it
 // does not start with one, there is no name.
 func tagJSONName(tag string) string {
-	if tag == "" || tag[0] == ',' {
-		return ""
-	}
 	n := len(tag) - len(strings.TrimLeftFunc(tag, func(r rune) bool {
 		return !strings.ContainsRune(",\\'\"`", r)
 	}))
@@ -37,8 +34,5 @@ func tagJSONName(tag string) string {
 			return r == '_' || unicode.IsLetter(r) || unicode.IsNumber(r)
 		}))]
 	}
-	if !utf8.ValidString(name) {
-		name = string([]rune(name))
-	}
-	return name
+	return string([]rune(name)) // invalid UTF-8 as U+FFFD
 }
