@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"mime/multipart"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -238,6 +239,9 @@ func corners(log io.Writer) *aemeath.App {
 }
 
 func TestGeneratorsWriteTheCorners(t *testing.T) {
+	if strconv.IntSize == 32 {
+		t.Skip("the files have what an int holds in 64 bits")
+	}
 	compareGenerated(t, corners(io.Discard), "testdata/corners/")
 }
 

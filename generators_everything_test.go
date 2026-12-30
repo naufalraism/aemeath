@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -188,6 +189,9 @@ func everything() *aemeath.App {
 // What the generators write for every kind of field, rule and route, against
 // testdata/everything. UPDATE_EVERYTHING=1 writes it: read the difference.
 func TestGeneratorsWriteEverything(t *testing.T) {
+	if strconv.IntSize == 32 {
+		t.Skip("the files have what an int holds in 64 bits")
+	}
 	compareGenerated(t, everything(), "testdata/everything/")
 }
 

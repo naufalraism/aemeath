@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -18,6 +19,9 @@ import (
 )
 
 func TestGrowthOf(t *testing.T) {
+	if strconv.IntSize == 32 {
+		t.Skip("the sizes are those of 64 bits")
+	}
 	type big struct{ A [100]int64 }
 	type tree struct {
 		Name string

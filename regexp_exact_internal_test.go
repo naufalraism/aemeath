@@ -22,13 +22,25 @@ func TestEveryEscapeIsTranslated(t *testing.T) {
 		`\#\:\_\-\~`:            `#:_-~`,
 		`(?P<n>a)(?<m>b)`:       `(a)(b)`,
 		`(?ii)a`:                `a`,
+		`[ad][xs][^wd]`:         `[ad][xs][^wd]`,
+		`\77\177\01-`:           `\u{3f}\u{7f}\u{1}-`,
 	} {
 		if _, err := regexp.Compile(src); err != nil {
 			t.Errorf("%s is no pattern for Go: %v", src, err)
 			continue
 		}
-		if got, _, ok := jsRegexp(src); !ok || got != want {
-			t.Errorf("jsRegexp(%s) = %s %v, want %s", src, got, ok, want)
+		flags := "u"
+		if src == `(?ii)a` {
+			flags = "ui" // a flag given twice is a SyntaxError
+		}
+		if got, f, ok := jsRegexp(src); !ok || got != want || f != flags {
+			t.Errorf("jsRegexp(%s) = %s %s %v, want %s %s", src, got, f, ok, want, flags)
+		}
+	}
+	// Names only Go knows (Letter is L there) are left to the server.
+	for _, src := range []string{`a\p{Letter}`, `a\p{ASCII}`, `a\p{latin}`} {
+		if got, _, ok := jsRegexp(src); ok && regexp.MustCompile(src) != nil {
+			t.Errorf("jsRegexp(%s) = %s", src, got)
 		}
 	}
 }

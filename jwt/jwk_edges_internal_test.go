@@ -33,6 +33,14 @@ func TestJWKsThatAreNoKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	x, y := point[1:33], point[33:]
+	ec384, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if point, err = ec384.PublicKey.Bytes(); err != nil {
+		t.Fatal(err)
+	}
+	x384, y384 := point[1:49], point[49:]
 	off := append([]byte(nil), y...)
 	off[31] ^= 1
 	pub, _, _ := ed25519.GenerateKey(rand.Reader)
@@ -47,6 +55,11 @@ func TestJWKsThatAreNoKeys(t *testing.T) {
 		"RSA E of 1":       {jwkJSON{Kty: "RSA", N: strong(2048), E: "AQ"}, false},
 		"RSA without E":    {jwkJSON{Kty: "RSA", N: strong(2048)}, false},
 		"RSA N not base64": {jwkJSON{Kty: "RSA", N: strong(2048) + "!", E: "AQAB"}, false},
+		"RSA 3072":         {jwkJSON{Kty: "RSA", N: strong(3072), E: "AQAB"}, true},
+		"RSA 3072 junk":    {jwkJSON{Kty: "RSA", N: strong(3072) + "!", E: "AQAB"}, false},
+		"P-384":            {jwkJSON{Kty: "EC", Crv: "P-384", X: e(x384), Y: e(y384)}, true},
+		"P-384 X junk":     {jwkJSON{Kty: "EC", Crv: "P-384", X: e(x384) + "!", Y: e(y384)}, false},
+		"P-384 Y junk":     {jwkJSON{Kty: "EC", Crv: "P-384", X: e(x384), Y: e(y384) + "!"}, false},
 		"RSA E not base64": {jwkJSON{Kty: "RSA", N: strong(2048), E: "AQAB!"}, false},
 		"EC":               {jwkJSON{Kty: "EC", Crv: "P-256", X: e(x), Y: e(y)}, true},
 		"EC X too long":    {jwkJSON{Kty: "EC", Crv: "P-256", X: e(append([]byte{0}, x...)), Y: e(y)}, false},
@@ -81,6 +94,7 @@ func TestJWKSThatCannotBeUsed(t *testing.T) {
 		`{"keys":[` + strings.Replace(good, "%s", `,"use":"sig"`, 1) + `]}`: true,
 		`{"keys":[` + strings.Replace(good, "%s", `,"use":"enc"`, 1) + `]}`: false,
 		`{"keys":[{"kty":"OKP","crv":"Ed25519","x":"AA"}]}`:                 false,
+		`{"keys":[` + strings.Replace(good, "%s", "", 1) + `,5]}`:           false,
 		`{"keys":[]}`: false, `{}`: false, `not JSON`: false, ``: false, `[]`: false,
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) }))
