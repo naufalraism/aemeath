@@ -144,12 +144,16 @@ func TestServeOverTLSOrNot(t *testing.T) {
 	if srv.Handler != http.Handler(app) {
 		t.Errorf("the server answers with %T", srv.Handler)
 	}
+
+	// The server ends by itself here: no signal comes that could be first. A
+	// port that is a name is looked up, which takes long on macOS.
+	notifySignals = func(chan<- os.Signal, ...os.Signal) {}
 	for name, cfg := range map[string]*tls.Config{
 		"none":        nil,
 		"empty":       {},
 		"certificate": {Certificates: []tls.Certificate{{}}},
 	} {
-		srv := &http.Server{Addr: "nowhere:x", TLSConfig: cfg, ReadHeaderTimeout: time.Second}
+		srv := &http.Server{Addr: "127.0.0.1:99999", TLSConfig: cfg, ReadHeaderTimeout: time.Second}
 		if err := app.Serve(srv); err == nil {
 			t.Errorf("%s: an address that is none", name)
 		}
